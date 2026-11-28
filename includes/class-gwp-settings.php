@@ -128,6 +128,7 @@ class GWP_Settings {
 		wp_localize_script( 'gwp-settings', 'GWP_SETTINGS', array(
 			'ajax'  => admin_url( 'admin-ajax.php' ),
 			'nonce' => wp_create_nonce( 'gwp_nonce' ),
+			'rssPacks' => GWP_Rss::packs(),
 		) );
 	}
 
@@ -585,6 +586,24 @@ class GWP_Settings {
 						<button type="button" class="button-link gwp-rss-preset" data-name="Anime News Network" data-label="ANN" data-url="https://www.animenewsnetwork.com/all/rss.xml?ann-edition=us" data-include="anime, manga, film" data-exclude="">ANN semua berita</button>
 					</span>
 				</p>
+				<details class="gwp-rss-bulk" id="gwp_rss_bulk">
+					<summary><strong>Impor / ekspor massal</strong> — tambahkan banyak feed sekaligus, atau salin daftar feed ke website lain</summary>
+					<p><strong>Paket siap pakai:</strong>
+						<?php foreach ( GWP_Rss::packs() as $gwp_pk => $gwp_pack ) : ?>
+							<button type="button" class="button gwp-rss-pack" data-pack="<?php echo esc_attr( $gwp_pk ); ?>"><?php echo esc_html( $gwp_pack['title'] . ' (' . count( $gwp_pack['feeds'] ) . ' feed)' ); ?></button>
+						<?php endforeach; ?>
+					</p>
+					<p class="description">Atau tempel daftar sendiri — satu feed per baris: <code>Nama | URL | Label | kata kunci | kecualikan | kategori</code> (hanya URL juga boleh; baris diawali <code>#</code> diabaikan), atau JSON hasil <em>Ekspor</em> dari website lain.</p>
+					<textarea id="gwp_rss_bulk_text" rows="7" class="large-text code" placeholder="Newswire Korea – Musik | https://api.newswire.co.kr/rss/industry/1205 | Newswire | 컴백, 앨범, 콘서트 | 채용&#10;https://www.soompi.com/feed"></textarea>
+					<p>
+						<button type="button" class="button button-primary" id="gwp_rss_import">Impor &amp; simpan</button>
+						<label style="margin:0 10px"><input type="checkbox" id="gwp_rss_replace"> Ganti semua feed yang ada</label>
+						<label class="button" style="cursor:pointer">Muat file (.json/.txt)<input type="file" id="gwp_rss_file" accept=".json,.txt,.csv,text/plain,application/json" style="display:none"></label>
+						<button type="button" class="button" id="gwp_rss_export">Ekspor daftar sekarang</button>
+						<button type="button" class="button" id="gwp_rss_download">Unduh .json</button>
+						<span id="gwp_rss_bulk_status" style="margin-left:6px"></span>
+					</p>
+				</details>
 				<p class="description">
 					<strong>URL feed:</strong> alamat RSS/Atom; boleh juga alamat halaman biasa, plugin mencari feed-nya otomatis. Bila halaman tidak punya RSS (mis. kategori PR TIMES seperti <code>https://prtimes.jp/entertainment/</code>), daftar rilis dibaca langsung dari halamannya; saringan kata kunci lalu hanya memeriksa judul.<br>
 					<strong>Kata kunci:</strong> pisahkan dengan koma; item masuk bila judul/isi/kategori memuat <em>salah satu</em> kata (bahasa Jepang juga bisa). Kosong = semua item.<br>
@@ -647,6 +666,9 @@ class GWP_Settings {
 			.gwp-rss-table td label { display:block; margin-bottom:4px; }
 			.gwp-rss-table input, .gwp-rss-table textarea { margin-bottom:4px; }
 			.gwp-rss-presets { margin-left:10px; }
+			.gwp-rss-bulk { margin:12px 0; padding:8px 12px; background:#f6f7f7; border:1px solid #dcdcde; border-radius:4px; }
+			.gwp-rss-bulk summary { cursor:pointer; }
+			.gwp-rss-pack { margin:0 4px 4px 0 !important; }
 		</style>
 		<?php
 	}

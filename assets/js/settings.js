@@ -202,9 +202,94 @@
 				$r.find('.gwp-rss-label').val(v.label || '');
 				$r.find('.gwp-rss-include').val(v.include || '');
 				$r.find('.gwp-rss-exclude').val(v.exclude || '');
+				$r.find('.gwp-rss-cats').val(v.cats || '');
+				if (v.enabled === 0 || v.enabled === '0' || v.enabled === false) { $r.find('.gwp-rss-enabled').prop('checked', false); }
 			}
 			return $r;
 		}
+
+		/* ---- Impor / ekspor massal ---- */
+		function currentFeeds() {
+			return $tb.find('tr').map(function () {
+				var $r = $(this);
+				var url = $.trim($r.find('.gwp-rss-url').val() || '');
+				if (!url) { return null; }
+				return {
+					name: $r.find('.gwp-rss-name').val(), url: url, label: $r.find('.gwp-rss-label').val(),
+					include: $r.find('.gwp-rss-include').val(), exclude: $r.find('.gwp-rss-exclude').val(),
+					cats: $r.find('.gwp-rss-cats').val(), enabled: $r.find('.gwp-rss-enabled').is(':checked') ? 1 : 0
+				};
+			}).get();
+		}
+		function parseBulk(text) {
+			text = $.trim(text || '');
+			if (!text) { return []; }
+			if (text.charAt(0) === '[' || text.charAt(0) === '{') {
+				var j = JSON.parse(text);
+				if (!$.isArray(j)) { j = j.feeds || j.rss_feeds || [j]; }
+				return j.filter(function (f) { return f && f.url; });
+			}
+			return text.split(/\r?\n/).map(function (line) {
+				line = $.trim(line);
+				if (!line || line.charAt(0) === '#') { return null; }
+				var p = line.split('|').map(function (x) { return $.trim(x); });
+				if (p.length === 1) { return /^https?:\/\//i.test(p[0]) ? { url: p[0] } : null; }
+				var ui = /^https?:\/\//i.test(p[0]) ? 0 : 1; // boleh "URL | Nama ..." atau "Nama | URL ..."
+				return { name: ui ? p[0] : (p[1] || ''), url: p[ui], label: p[2] || '', include: p[3] || '', exclude: p[4] || '', cats: p[5] || '' };
+			}).filter(function (f) { return f && /^https?:\/\//i.test(f.url); });
+		}
+		function bulkStatus(t, err) { $('#gwp_rss_bulk_status').css('color', err ? '#b32d2e' : '#008a20').text(t); }
+		function importFeeds(list, replace) {
+			if (!list.length) { bulkStatus('Tidak ada feed yang bisa dibaca dari teks ini.', true); return; }
+			if (replace) {
+				if (!window.confirm('Ganti SEMUA feed yang ada dengan ' + list.length + ' feed ini?')) { return; }
+				$tb.empty();
+			}
+			var have = {}, added = 0, skipped = 0;
+			currentFeeds().forEach(function (f) { have[f.url.replace(/\/+$/, '').toLowerCase()] = 1; });
+			list.forEach(function (f) {
+				var k = String(f.url).replace(/\/+$/, '').toLowerCase();
+				if (have[k]) { skipped++; return; }
+				have[k] = 1;
+				addRow(f).find('.gwp-rss-status').text('Diimpor.');
+				added++;
+			});
+			if (!added) { bulkStatus('Semua feed (' + skipped + ') sudah ada di daftar — tidak ada yang ditambahkan.', true); return; }
+			bulkStatus(added + ' feed ditambahkan' + (skipped ? ', ' + skipped + ' dilewati (sudah ada)' : '') + '. Menyimpan…');
+			// Simpan langsung lewat tombol simpan pengaturan (halaman kembali ke tab RSS).
+			setTimeout(function () { $tb.closest('form').find('[type=submit]').first().trigger('click'); }, 400);
+		}
+		$('.gwp-rss-pack').on('click', function () {
+			var pack = (GWP_SETTINGS.rssPacks || {})[$(this).data('pack')];
+			if (!pack) { return; }
+			$('#gwp_rss_bulk_text').val(JSON.stringify(pack.feeds, null, 2));
+			bulkStatus('Paket "' + pack.title + '" dimuat ke kotak teks (' + pack.feeds.length + ' feed). Periksa/ubah bila perlu, lalu klik Impor & simpan.');
+		});
+		$('#gwp_rss_import').on('click', function () {
+			var list;
+			try { list = parseBulk($('#gwp_rss_bulk_text').val()); } catch (e) { bulkStatus('JSON tidak valid: ' + e.message, true); return; }
+			importFeeds(list, $('#gwp_rss_replace').is(':checked'));
+		});
+		$('#gwp_rss_file').on('change', function () {
+			var f = this.files && this.files[0];
+			if (!f) { return; }
+			var rd = new FileReader();
+			rd.onload = function () { $('#gwp_rss_bulk_text').val(rd.result); bulkStatus('File "' + f.name + '" dimuat. Klik Impor & simpan.'); };
+			rd.readAsText(f);
+			this.value = '';
+		});
+		$('#gwp_rss_export').on('click', function () {
+			var list = currentFeeds();
+			$('#gwp_rss_bulk_text').val(JSON.stringify(list, null, 2)).trigger('focus').select();
+			bulkStatus(list.length + ' feed diekspor ke kotak teks — salin, lalu tempel di Impor pada website lain.');
+		});
+		$('#gwp_rss_download').on('click', function () {
+			var blob = new Blob([JSON.stringify(currentFeeds(), null, 2)], { type: 'application/json' });
+			var a = document.createElement('a');
+			a.href = URL.createObjectURL(blob);
+			a.download = 'rss-feeds-' + window.location.hostname + '.json';
+			document.body.appendChild(a); a.click(); a.remove();
+		});
 		$('#gwp_rss_add').on('click', function () { addRow().find('.gwp-rss-name').trigger('focus'); });
 		$('.gwp-rss-preset').on('click', function () {
 			var d = $(this).data();

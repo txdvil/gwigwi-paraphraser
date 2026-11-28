@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.22.0
+Stable tag: 1.23.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.23.0 =
+* Baru: Impor / ekspor massal feed RSS (Pengaturan → RSS). Tempel daftar feed (satu per baris atau JSON), muat dari file, lalu Impor & simpan sekali klik. Ekspor/unduh .json untuk menyalin daftar feed ke website lain.
+* Paket feed siap pakai: K-pop & budaya pop Korea (Newswire Korea, MCST, PR TIMES K-POP, Soompi, Koreaboo, Korea.net), Anime & pop culture Jepang, Travel & kuliner Jepang.
+* Batas feed RSS dinaikkan dari 30 menjadi 60.
 
 = 1.22.0 =
 * Baru: update otomatis dari GitHub (repo txdvil/gwigwi-paraphraser). Notifikasi update muncul di halaman Plugins seperti plugin biasa; bisa update satu klik atau otomatis.

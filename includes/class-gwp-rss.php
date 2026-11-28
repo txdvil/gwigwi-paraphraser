@@ -50,7 +50,7 @@ class GWP_Rss {
 	/** Dipanggil dari GWP_Settings::sanitize(). */
 	public static function sanitize_feeds( $rows ) {
 		$out = array();
-		foreach ( array_slice( (array) $rows, 0, 30 ) as $r ) {
+		foreach ( array_slice( (array) $rows, 0, 60 ) as $r ) {
 			$url = esc_url_raw( trim( (string) ( $r['url'] ?? '' ) ) );
 			if ( ! $url ) {
 				continue;
@@ -68,6 +68,45 @@ class GWP_Rss {
 			);
 		}
 		return $out;
+	}
+
+	/** Paket feed siap pakai untuk impor massal (Pengaturan → RSS → Impor / ekspor massal). */
+	public static function packs() {
+		$kr_inc = '아이돌, 걸그룹, 보이그룹, 케이팝, K팝, K-POP, 컴백, 데뷔, 앨범, 음원, 콘서트, 월드투어, 팬미팅, 드라마, OST, 넷플릭스, 한류';
+		$kr_exc = '채용, 모집, 입찰';
+		$jp_exc = '求人, 採用';
+		return array(
+			'kpop'   => array(
+				'title' => 'K-pop & budaya pop Korea',
+				'feeds' => array(
+					array( 'name' => 'Newswire Korea – Selebriti', 'label' => 'Newswire', 'url' => 'https://api.newswire.co.kr/rss/industry/1207', 'include' => $kr_inc, 'exclude' => $kr_exc ),
+					array( 'name' => 'Newswire Korea – Musik', 'label' => 'Newswire', 'url' => 'https://api.newswire.co.kr/rss/industry/1205', 'include' => $kr_inc, 'exclude' => $kr_exc ),
+					array( 'name' => 'Newswire Korea – Siaran/TV', 'label' => 'Newswire', 'url' => 'https://api.newswire.co.kr/rss/industry/1213', 'include' => $kr_inc, 'exclude' => $kr_exc ),
+					array( 'name' => 'Newswire Korea – Film', 'label' => 'Newswire', 'url' => 'https://api.newswire.co.kr/rss/industry/1206', 'include' => $kr_inc . ', 영화, 개봉', 'exclude' => $kr_exc ),
+					array( 'name' => 'Newswire Korea – English', 'label' => 'Newswire EN', 'url' => 'https://api.newswire.co.kr/rss/english', 'include' => 'K-pop, K-drama, idol, concert, album, Hallyu, webtoon', 'exclude' => '' ),
+					array( 'name' => 'Kementerian Kebudayaan Korea (MCST)', 'label' => 'MCST', 'url' => 'http://www.mcst.go.kr/common/rss/press.jsp', 'include' => $kr_inc . ', 대중문화, 콘텐츠', 'exclude' => $kr_exc ),
+					array( 'name' => 'PR TIMES – K-POP', 'label' => 'PR TIMES', 'url' => 'https://prtimes.jp/topics/keywords/K-POP', 'include' => '', 'exclude' => $jp_exc ),
+					array( 'name' => 'Soompi (berita, sumber ide)', 'label' => 'Soompi · ide', 'url' => 'https://www.soompi.com/feed', 'include' => '', 'exclude' => '' ),
+					array( 'name' => 'Koreaboo (berita, sumber ide)', 'label' => 'Koreaboo · ide', 'url' => 'https://www.koreaboo.com/feed/', 'include' => '', 'exclude' => '' ),
+					array( 'name' => 'Korea.net – Culture', 'label' => 'Korea.net', 'url' => 'https://www.korea.net/koreanet/rss/news/7', 'include' => 'K-pop, Hallyu, drama, concert, idol, film, webtoon, BTS', 'exclude' => '' ),
+				),
+			),
+			'anime'  => array(
+				'title' => 'Anime, manga & pop culture Jepang',
+				'feeds' => array(
+					array( 'name' => 'PR TIMES Entertainment', 'label' => 'PR TIMES', 'url' => 'https://prtimes.jp/entertainment/', 'include' => 'アニメ, 漫画, マンガ, コミック, 劇場版, 声優, 原作, ライトノベル', 'exclude' => $jp_exc ),
+					array( 'name' => 'ANN Press Release', 'label' => 'ANN PR', 'url' => 'https://www.animenewsnetwork.com/press-release/rss.xml?ann-edition=us', 'include' => '', 'exclude' => '' ),
+					array( 'name' => 'Anime News Network', 'label' => 'ANN', 'url' => 'https://www.animenewsnetwork.com/all/rss.xml?ann-edition=us', 'include' => 'anime, manga, film', 'exclude' => '' ),
+				),
+			),
+			'travel' => array(
+				'title' => 'Travel & kuliner Jepang',
+				'feeds' => array(
+					array( 'name' => 'PR TIMES Gourmet', 'label' => 'PR TIMES', 'url' => 'https://prtimes.jp/gourmet/', 'include' => '期間限定, 季節限定, 新発売, 新メニュー, コラボ, オープン', 'exclude' => $jp_exc ),
+					array( 'name' => 'PR TIMES Lifestyle', 'label' => 'PR TIMES', 'url' => 'https://prtimes.jp/lifestyle/', 'include' => 'ホテル, 旅館, 観光, 旅行, 開業, 桜, 紅葉, イルミネーション, 花火, 祭り, インバウンド', 'exclude' => $jp_exc ),
+				),
+			),
+		);
 	}
 
 	private static function clean_terms( $s ) {

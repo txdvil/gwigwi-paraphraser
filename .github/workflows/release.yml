@@ -8,7 +8,7 @@ name: Release plugin
 on:
   push:
     branches: [main]
-    paths: [gwigwi-paraphraser.php]
+    paths: [gwigwi-paraphraser.php, .github/workflows/release.yml]
     tags: ["v*"]
   release:
     types: [published]

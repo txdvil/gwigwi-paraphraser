@@ -576,9 +576,9 @@
 		});
 	}
 
-	function loadInbox() {
+	function loadInbox(include) {
 		$('#gwp_inbox_list').html('<li class="gwp-hint">Memuat…</li>');
-		return post('gwp_inbox_list', {}).then(function (items) {
+		return post('gwp_inbox_list', { include: typeof include === 'number' ? include : 0 }).then(function (items) {
 			inboxItems = items;
 			renderInbox();
 		}, function (e) {
@@ -1376,15 +1376,16 @@
 		});
 		$('#gwp_url').on('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); fetchUrl(); } })
 			.on('paste', function () { var el = this; setTimeout(function () { if (/^https?:\/\/\S+$/i.test($.trim(el.value))) { fetchUrl(); } }, 50); });
-		loadInbox().then(function () {
-			// Dibuka dari widget Dashboard: langsung proses rilis yang dipilih.
-			var auto = parseInt(GWP.autoInbox, 10);
+		var autoId = parseInt(GWP.autoInbox, 10) || 0;
+		loadInbox(autoId).then(function () {
+			// Dibuka dari Kotak Masuk / widget Dashboard: langsung proses rilis yang dipilih.
+			var auto = autoId;
 			if (!auto) { return; }
+			document.getElementById('gwp_box').scrollIntoView({ behavior: 'smooth', block: 'start' });
 			if (inboxItems.some(function (x) { return x.id === auto; })) {
-				document.getElementById('gwp_box').scrollIntoView({ behavior: 'smooth', block: 'start' });
 				processInbox(auto);
 			} else {
-				status('Rilis dari Dashboard sudah diproses atau diabaikan.', '');
+				status('Rilis ini sudah diproses atau diabaikan sebelumnya, jadi tidak dimuat. Pilih rilis lain dari Kotak Masuk di bawah.', 'warn');
 			}
 			if (window.history && history.replaceState) {
 				history.replaceState(null, '', window.location.href.replace(/([?&])gwp_inbox=\d+&?/, '$1').replace(/[?&]$/, ''));

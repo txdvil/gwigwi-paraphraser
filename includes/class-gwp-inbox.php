@@ -1350,7 +1350,14 @@ class GWP_Inbox {
 		if ( class_exists( 'GWP_Rss' ) ) {
 			GWP_Rss::maybe_translate_later();
 		}
-		$posts = self::new_items( 50 );
+		$posts = self::new_items( 100 );
+		// Item yang dibuka dari Kotak Masuk/Dashboard selalu ikut dimuat, walau di luar 100 terbaru
+		// atau lebih tua dari batas hari (mis. feed RSS yang ramai).
+		$inc = isset( $_POST['include'] ) ? (int) $_POST['include'] : 0; // phpcs:ignore
+		if ( $inc && self::CPT === get_post_type( $inc ) && 'new' === get_post_meta( $inc, '_gwp_state', true )
+			&& ! in_array( $inc, wp_list_pluck( $posts, 'ID' ), true ) ) {
+			array_unshift( $posts, get_post( $inc ) );
+		}
 		wp_send_json_success( array_map( array( __CLASS__, 'summary' ), $posts ) );
 	}
 

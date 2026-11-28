@@ -150,7 +150,9 @@
 			$c.append('<p class="gwp-wr-meta">' + num(r.imp) + ' impresi · ' + num(r.clk) + ' klik · posisi rata-rata ' + r.pos + '</p>');
 			$c.append($('<p class="gwp-wr-meta">').text('Yang muncul sekarang: ').append($('<a target="_blank" rel="noopener">').attr('href', r.page_url).text(r.page)));
 			var $a = $('<div class="gwp-wr-actions">');
-			if (r.idea) {
+			if (r.idea === 'done') {
+				$a.append('<span class="gwp-wr-note">✓ Sudah dibuatkan draft artikel</span>');
+			} else if (r.idea) {
 				$a.append($('<a class="button">').attr('href', GWPS.ideasUrl).text('✓ Sudah jadi ide — buka Ide Artikel'));
 			} else {
 				var $sel = $('<select class="gwp-seo-fmt">');
@@ -167,7 +169,9 @@
 			$c.append('<p class="gwp-wr-meta">' + num(r.now) + ' impresi dalam 7 hari · ' + (r.growth === null ? '<strong>baru muncul</strong> (minggu lalu 0)' : 'naik <strong>' + r.growth + '%</strong> (minggu lalu ' + num(r.prev) + ')') + ' · posisi ' + r.pos + ' · ' + num(r.clk) + ' klik</p>');
 			$c.append($('<p class="gwp-wr-meta">').text(r.covered ? 'Sudah ada artikel yang pas: ' : 'Yang muncul sekarang (kurang pas): ').append($('<a target="_blank" rel="noopener">').attr('href', r.page_url).text(r.page)));
 			var $ra = $('<div class="gwp-wr-actions">');
-			if (r.idea) {
+			if (r.idea === 'done') {
+				$ra.append('<span class="gwp-wr-note">✓ Sudah dibuatkan draft artikel</span>');
+			} else if (r.idea) {
 				$ra.append($('<a class="button">').attr('href', GWPS.ideasUrl).text('✓ Sudah jadi ide — buka Ide Artikel'));
 			} else {
 				var $rs = $('<select class="gwp-seo-fmt">');

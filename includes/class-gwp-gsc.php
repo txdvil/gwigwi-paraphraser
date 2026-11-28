@@ -394,6 +394,9 @@ class GWP_Gsc {
 
 		// 3) Kata kunci tanpa artikel khusus → ide baru. 5) Kanibalisasi.
 		$ideas_kw = array();
+		foreach ( GWP_Writer::done() as $k => $pid ) {
+			$ideas_kw[ $k ] = 'done';
+		}
 		foreach ( GWP_Writer::all() as $iid => $it ) {
 			if ( ! empty( $it['kw'] ) ) {
 				$ideas_kw[ mb_strtolower( $it['kw'] ) ] = $iid;

@@ -191,7 +191,8 @@
 		}).then(function (r) {
 			delete polling[id];
 			if (op === 'draft' && r.edit_url) {
-				status('✓ Draft dibuat: ' + r.cek + ' penanda [CEK], ' + r.todo + ' penanda [TAMBAHKAN]. <a href="' + esc(r.edit_url) + '" target="_blank">Buka draft</a>', 'ok');
+				status('✓ Draft "' + esc(r.title || '') + '" dibuat dan dihapus dari daftar ide: ' + r.cek + ' penanda [CEK], ' + r.todo + ' penanda [TAMBAHKAN]. Tambahkan gambar unggulan sebelum terbit. <a class="button button-small" href="' + esc(r.edit_url) + '" target="_blank">Buka draft</a>' + (r.note ? ' ' + esc(r.note) : ''), 'ok');
+				window.scrollTo({ top: 0, behavior: 'smooth' });
 			}
 			return load();
 		}, function (e) {

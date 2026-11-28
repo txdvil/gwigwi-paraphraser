@@ -64,6 +64,20 @@ class GWP_Writer {
 		return $a[ $id ];
 	}
 
+	/** Kata kunci ide yang sudah menjadi draft (agar Search Console/AI tidak mengusulkannya lagi). */
+	public static function done() {
+		$d = get_option( 'gwp_ideas_done', array() );
+		return is_array( $d ) ? $d : array();
+	}
+
+	public static function mark_done( $r, $pid ) {
+		$d = self::done();
+		foreach ( array_filter( array( $r['kw'] ?? '', $r['title'] ?? '' ) ) as $k ) {
+			$d[ mb_strtolower( trim( $k ) ) ] = (int) $pid;
+		}
+		update_option( 'gwp_ideas_done', array_slice( $d, -500, null, true ), false );
+	}
+
 	public static function remove( $id ) {
 		$a = self::all();
 		unset( $a[ $id ] );
@@ -138,8 +152,7 @@ class GWP_Writer {
 			<div class="gwp-wr-filter">
 				<button type="button" class="button-link is-active" data-f="all">Semua</button> ·
 				<button type="button" class="button-link" data-f="idea">Ide</button> ·
-				<button type="button" class="button-link" data-f="outlined">Outline siap</button> ·
-				<button type="button" class="button-link" data-f="drafted">Sudah jadi draft</button>
+				<button type="button" class="button-link" data-f="outlined">Outline siap</button>
 			</div>
 			<div id="gwp_wr_list" class="gwp-wr-list"><p class="description">Memuat…</p></div>
 		</div>
@@ -170,7 +183,18 @@ class GWP_Writer {
 	/** Data untuk tampilan (tanpa catatan riset yang panjang). */
 	public static function rows() {
 		$out = array();
-		foreach ( self::all() as $id => $r ) {
+		$all = self::all();
+		$old = array_filter( $all, function ( $r ) {
+			return 'drafted' === ( $r['status'] ?? '' );
+		} );
+		if ( $old ) { // versi lama menyimpan ide yang sudah jadi draft: pindahkan ke daftar "selesai".
+			foreach ( $old as $id => $r ) {
+				self::mark_done( $r, (int) ( $r['post_id'] ?? 0 ) );
+				unset( $all[ $id ] );
+			}
+			update_option( self::OPT, $all, false );
+		}
+		foreach ( $all as $id => $r ) {
 			$busy = ! empty( $r['busy'] ) && ( time() - (int) ( $r['busy_since'] ?? 0 ) ) < self::STALE;
 			$row  = array(
 				'id'       => $id,
@@ -311,7 +335,7 @@ class GWP_Writer {
 		} catch ( Throwable $e ) {
 			$res = new WP_Error( 'gwp_fatal', 'Kesalahan server: ' . $e->getMessage() );
 		}
-		if ( 'ideas' !== $op ) {
+		if ( 'ideas' !== $op && self::get( $id ) ) { // ide yang sudah jadi draft sudah dihapus
 			$upd = array( 'busy' => '', 'busy_since' => 0 );
 			if ( is_wp_error( $res ) ) {
 				$upd['error'] = $res->get_error_message();
@@ -417,6 +441,7 @@ class GWP_Writer {
 		}
 
 		$existing = self::existing_titles( '' !== $seed ? $seed : '', 40 );
+		$done_kw  = array_slice( array_keys( self::done() ), -60 );
 		$fmt_line = 'campur' === $a['format']
 			? 'Campur format secara seimbang: ' . implode( ', ', array_keys( $fmts ) ) . '.'
 			: 'Semua ide memakai format: ' . $a['format'] . ' (' . $fmts[ $a['format'] ] . ').';
@@ -450,6 +475,7 @@ class GWP_Writer {
 		$brief .= $rise_txt ? "\nKATA KUNCI YANG SEDANG NAIK DI SEARCH CONSOLE (7 hari terakhir vs 7 hari sebelumnya):\n{$rise_txt}\n" : '';
 		$brief .= $trend_txt ? "\nGOOGLE TRENDS — SEDANG MELONJAK HARI INI:\n{$trend_txt}\n" : '';
 		$brief .= $existing ? "\nJUDUL ARTIKEL YANG SUDAH ADA DI SITUS (jangan diulang):\n- " . implode( "\n- ", wp_list_pluck( $existing, 'title' ) ) . "\n" : '';
+		$brief .= $done_kw ? "\nKATA KUNCI/JUDUL YANG SUDAH DIBUATKAN DRAFT (jangan diulang):\n- " . implode( "\n- ", $done_kw ) . "\n" : '';
 		$brief .= $notes ? "\nHASIL RISET WEB (tren & pertanyaan populer):\n{$notes}\n" : '';
 
 		$sources = array( 'gsc', 'rising', 'trend', 'web', 'ai' );
@@ -782,12 +808,12 @@ class GWP_Writer {
 
 		$cek  = substr_count( $content, '[CEK:' );
 		$todo = substr_count( $content, '[TAMBAHKAN:' );
-		self::put( $a['id'], array(
-			'status'  => 'drafted',
-			'post_id' => (int) $pid,
-			'note'    => trim( GWP_AI::$note . ' Draft: ' . $cek . ' penanda [CEK], ' . $todo . ' penanda [TAMBAHKAN]. Tambahkan gambar unggulan sebelum terbit.' ),
-		) );
+		// Ide sudah menjadi draft: hapus dari daftar, catat kata kuncinya agar tidak diusulkan lagi.
+		self::mark_done( $r, (int) $pid );
+		self::remove( $a['id'] );
 		return array(
+			'title'    => $title,
+			'note'     => GWP_AI::$note,
 			'id'       => $a['id'],
 			'post_id'  => (int) $pid,
 			'edit_url' => get_edit_post_link( $pid, 'raw' ),

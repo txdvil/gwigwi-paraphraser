@@ -1,0 +1,67 @@
+# Rilis plugin otomatis.
+#  - Push tag versi (mis. v1.22.0)                      → rilis baru + zip dibuat otomatis.
+#  - Atau buat rilis lewat website GitHub (Releases → Draft a new release, tag v1.22.0) → zip ditambahkan ke rilis itu.
+# Website WordPress yang memasang plugin ini akan melihat rilis tersebut sebagai update.
+name: Release plugin
+
+on:
+  push:
+    tags:
+      - "v*"
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tentukan tag
+        run: |
+          TAG="${{ github.event.release.tag_name || github.ref_name }}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VER=${TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Cek nomor versi
+        run: |
+          HEADER=$(grep -m1 -E '^\s*\*\s*Version:' gwigwi-paraphraser.php | sed -E 's/.*Version:\s*//' | tr -d '[:space:]')
+          CONST=$(grep -m1 "define( 'GWP_VERSION'" gwigwi-paraphraser.php | sed -E "s/.*'GWP_VERSION', '([^']+)'.*/\1/")
+          echo "Tag: $VER | Header: $HEADER | GWP_VERSION: $CONST"
+          if [ "$VER" != "$HEADER" ] || [ "$VER" != "$CONST" ]; then
+            echo "::error::Versi di gwigwi-paraphraser.php ($HEADER / $CONST) tidak sama dengan tag ($VER)."
+            exit 1
+          fi
+
+      - name: Buat zip
+        run: |
+          mkdir -p build/gwigwi-paraphraser
+          tar --exclude=.git --exclude=.github --exclude=build --exclude=.gitignore --exclude=README.md -cf - . | tar -xf - -C build/gwigwi-paraphraser
+          cd build && zip -qr "gwigwi-paraphraser-$VER.zip" gwigwi-paraphraser
+
+      - name: Ambil catatan rilis dari readme.txt
+        run: |
+          awk -v v="= $VER =" '$0==v{f=1;next} /^= [0-9]/{if(f)exit} f' readme.txt > build/notes.md
+          [ -s build/notes.md ] || echo "Rilis $VER" > build/notes.md
+          cat build/notes.md
+
+      - name: Terbitkan / lengkapi rilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "build/gwigwi-paraphraser-$VER.zip" --clobber
+            # Isi catatan rilis dari readme.txt bila rilis dibuat tanpa deskripsi.
+            if [ -z "$(gh release view "$TAG" --json body -q .body)" ]; then
+              gh release edit "$TAG" --notes-file build/notes.md
+            fi
+          else
+            gh release create "$TAG" "build/gwigwi-paraphraser-$VER.zip" --title "$TAG" --notes-file build/notes.md
+          fi

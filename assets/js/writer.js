@@ -1,0 +1,283 @@
+/* global jQuery, GWPW */
+(function ($) {
+	'use strict';
+
+	var items = [];
+	var filter = 'all';
+	var polling = {}; // id ide → job
+
+	function post(action, data) {
+		return $.ajax({
+			url: GWPW.ajax,
+			method: 'POST',
+			timeout: 120000,
+			data: $.extend({ action: action, nonce: GWPW.nonce }, data || {})
+		}).then(function (res) {
+			if (res && res.success) { return res.data; }
+			return $.Deferred().reject({ message: (res && res.data && res.data.message) || 'Terjadi kesalahan.' }).promise();
+		}, function (xhr) {
+			var m = (xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message) || ('Permintaan gagal (' + (xhr.status || 'jaringan') + ').');
+			return $.Deferred().reject({ message: m }).promise();
+		});
+	}
+
+	/** Jalankan proses latar belakang lalu pantau sampai selesai. */
+	function runJob(action, data, onTick) {
+		var d = $.Deferred();
+		var started = Date.now();
+		var misses = 0;
+		post(action, data).then(function (r) {
+			(function tick() {
+				setTimeout(function () {
+					post('gwp_wr_poll', { job: r.job }).then(function (p) {
+						misses = 0;
+						if (p.status === 'running') {
+							if (onTick) { onTick(Math.round((Date.now() - started) / 1000)); }
+							if (Date.now() - started > 12 * 60 * 1000) { d.reject({ message: 'Proses terlalu lama (>12 menit).' }); return; }
+							tick();
+						} else if (p.status === 'done') {
+							d.resolve(p.data || {});
+						} else if (p.status === 'lost') {
+							d.reject({ message: 'Status proses hilang. Muat ulang halaman.' });
+						} else {
+							d.reject({ message: p.message || 'Gagal.' });
+						}
+					}, function (e) {
+						if (++misses < 5) { tick(); } else { d.reject(e); }
+					});
+				}, 3000);
+			})();
+		}, d.reject);
+		return d.promise();
+	}
+
+	function esc(s) { return $('<div>').text(s == null ? '' : String(s)).html(); }
+
+	function status(html, cls) {
+		$('#gwp_wr_status').attr('class', 'gwp-wr-status' + (cls ? ' is-' + cls : '')).html(html || '');
+	}
+
+	var STATUS_LABEL = { idea: 'Ide', outlined: 'Outline siap', drafted: 'Draft dibuat' };
+	var BUSY_LABEL = { outline: 'Riset web & menyusun outline…', draft: 'Menulis draft…' };
+
+	function load() {
+		return post('gwp_wr_list').then(function (d) {
+			items = d.items || [];
+			render();
+			// Proses yang masih berjalan (mis. setelah halaman dimuat ulang): pantau daftarnya.
+			if (items.some(function (x) { return x.busy && !polling[x.id]; })) {
+				setTimeout(load, 5000);
+			}
+		}, function (e) {
+			$('#gwp_wr_list').html('<p class="gwp-wr-err">' + esc(e.message) + '</p>');
+		});
+	}
+
+	function render() {
+		var $l = $('#gwp_wr_list').empty();
+		var list = items.filter(function (x) { return filter === 'all' || x.status === filter; });
+		if (!list.length) {
+			$l.append('<p class="description">' + (items.length ? 'Tidak ada ide di filter ini.' : 'Belum ada ide. Isi topik di atas lalu klik <strong>Cari ide</strong>.') + '</p>');
+			return;
+		}
+		list.forEach(function (it) { $l.append(card(it)); });
+	}
+
+	function card(it) {
+		var fmt = GWPW.formats[it.format] || it.format;
+		var $c = $('<div class="gwp-wr-card">').attr('data-id', it.id).addClass('is-' + it.status);
+		var busy = it.busy || polling[it.id];
+
+		var $head = $('<div class="gwp-wr-head">');
+		$head.append($('<span class="gwp-wr-badge">').text(fmt));
+		$head.append($('<span class="gwp-wr-state">').text(STATUS_LABEL[it.status] || it.status));
+		$head.append($('<span class="gwp-wr-date">').text(it.created + (it.seed ? ' · topik: ' + it.seed : '')));
+		$head.append($('<button type="button" class="button-link gwp-wr-del" title="Hapus ide">×</button>'));
+		$c.append($head);
+
+		if (it.status === 'drafted') {
+			$c.append($('<h3 class="gwp-wr-title">').text(it.title));
+		} else {
+			$c.append($('<input type="text" class="gwp-wr-title-in">').val(it.title));
+		}
+		var ev = [];
+		if (it.gsc && it.gsc.imp) {
+			var qs = (it.gsc.queries || []).map(function (q) { return q.q + ' (' + q.imp + ' impresi, posisi ' + q.pos + ')'; }).join('\n');
+			ev.push($('<span class="gwp-wr-ev is-gsc">').attr('title', 'Kata kunci di Search Console:\n' + qs).text((it.gsc.rising ? '🔥📈 ' : '📈 ') + Number(it.gsc.imp).toLocaleString('id-ID') + ' impresi · posisi ' + it.gsc.pos + (it.gsc.rising ? ' · sedang naik' : '')));
+		} else if (it.source === 'gsc' || it.source === 'rising') {
+			ev.push($('<span class="gwp-wr-ev is-gsc">').text(it.source === 'rising' ? '🔥📈 Dari kata kunci yang sedang naik' : '📈 Dari Search Console'));
+		}
+		if (it.trend) {
+			var news = (it.trend.news || []).map(function (n) { return n.title; }).join('\n');
+			ev.push($('<span class="gwp-wr-ev is-trend">').attr('title', news ? 'Berita:\n' + news : '').text('🔥 Google Trends ' + ((GWPW.geos && GWPW.geos[it.trend.geo]) || it.trend.geo) + ': ' + it.trend.title + (it.trend.traffic ? ' · ' + it.trend.traffic + ' pencarian' : '')));
+		} else if (it.source === 'trend') {
+			ev.push($('<span class="gwp-wr-ev is-trend">').text('🔥 Dari Google Trends'));
+		}
+		if (it.source === 'web' && !ev.length) { ev.push($('<span class="gwp-wr-ev">').text('🌐 Dari riset web')); }
+		if (ev.length) { $c.append($('<p class="gwp-wr-evs">').append(ev)); }
+
+		var meta = [];
+		if (it.kw) { meta.push('🔑 ' + esc(it.kw)); }
+		if (it.angle) { meta.push(esc(it.angle)); }
+		if (meta.length) { $c.append('<p class="gwp-wr-meta">' + meta.join(' · ') + '</p>'); }
+
+		if (it.similar && it.similar.length && it.status !== 'drafted') {
+			var $s = $('<p class="gwp-wr-similar">⚠ Mirip artikel yang sudah ada: </p>');
+			it.similar.forEach(function (p, i) {
+				if (i) { $s.append(', '); }
+				$s.append($('<a target="_blank" rel="noopener">').attr('href', p.url).text(p.title + (p.st !== 'publish' ? ' (' + p.st + ')' : '')));
+			});
+			$c.append($s);
+		}
+
+		if (it.error) { $c.append($('<p class="gwp-wr-err">').text('✗ ' + it.error)); }
+		if (it.note && !it.error) { $c.append($('<p class="gwp-wr-note">').text(it.note)); }
+
+		var $act = $('<div class="gwp-wr-actions">');
+		if (busy) {
+			$act.append('<span class="spinner is-active"></span><span class="gwp-wr-busy">' + esc(BUSY_LABEL[it.busy] || polling[it.id] || 'Memproses…') + '</span>');
+		} else if (it.status === 'idea') {
+			$act.append('<input type="text" class="gwp-wr-extra" placeholder="Catatan untuk AI (opsional), mis. fokus untuk pemula">');
+			$act.append('<button type="button" class="button button-primary gwp-wr-outline">Riset &amp; buat outline</button>');
+		}
+		if (it.status === 'outlined' || (it.status === 'drafted' && it.outline)) {
+			var $det = $('<details class="gwp-wr-outline-box">').prop('open', it.status === 'outlined');
+			$det.append('<summary>Outline' + (it.sources.length ? ' · ' + it.sources.length + ' sumber riset' : '') + '</summary>');
+			$det.append($('<textarea class="gwp-wr-outline-text" rows="14">').val(it.outline).prop('readonly', it.status === 'drafted'));
+			if (it.sources.length) {
+				var $ul = $('<ol class="gwp-wr-sources">');
+				it.sources.forEach(function (s) {
+					$ul.append($('<li>').append($('<a target="_blank" rel="noopener nofollow">').attr('href', s.url).text(s.title || s.url)));
+				});
+				$det.append('<p class="description">Sumber riset (akan dicantumkan sebagai Referensi dengan rel="nofollow"):</p>').append($ul);
+			}
+			$c.append($det);
+		}
+		if (it.status === 'outlined' && !busy) {
+			$act.append('<label>Panjang <select class="gwp-wr-length"><option value="pendek">Pendek (600–800)</option><option value="sedang">Sedang (1000–1400)</option><option value="panjang">Panjang (1600–2200)</option></select></label>');
+			$act.find('.gwp-wr-length').val(it.length || 'sedang');
+			$act.append('<input type="text" class="gwp-wr-extra" placeholder="Instruksi tambahan (opsional)">');
+			$act.append('<button type="button" class="button button-primary gwp-wr-draft">Tulis draft</button>');
+			$act.append('<button type="button" class="button gwp-wr-outline">Riset ulang</button>');
+		}
+		if (it.status === 'drafted' && it.edit_url) {
+			$act.append($('<a class="button button-primary" target="_blank">').attr('href', it.edit_url).text(it.post_st === 'publish' ? 'Buka artikel' : 'Buka draft'));
+		}
+		$c.append($act);
+		return $c;
+	}
+
+	function find(id) { return items.filter(function (x) { return x.id === id; })[0]; }
+
+	function startStep(id, op, extra) {
+		var $c = $('.gwp-wr-card[data-id="' + id + '"]');
+		var data = { id: id, extra: extra || '' };
+		var it = find(id);
+		if (op === 'draft') {
+			data.outline = $c.find('.gwp-wr-outline-text').val();
+			data.length = $c.find('.gwp-wr-length').val();
+		}
+		var title = $.trim($c.find('.gwp-wr-title-in').val() || '');
+		var pre = (title && it && title !== it.title) ? post('gwp_wr_save', { id: id, title: title }) : $.Deferred().resolve().promise();
+		pre.then(function () {
+			var label = op === 'draft' ? 'Menulis draft…' : 'Riset web & menyusun outline…';
+			polling[id] = label;
+			if (it) { it.error = ''; it.title = title || it.title; }
+			render();
+			return runJob('gwp_wr_' + op, data, function (sec) {
+				polling[id] = label + ' (' + sec + ' detik)';
+				$('.gwp-wr-card[data-id="' + id + '"] .gwp-wr-busy').text(polling[id]);
+			});
+		}).then(function (r) {
+			delete polling[id];
+			if (op === 'draft' && r.edit_url) {
+				status('✓ Draft dibuat: ' + r.cek + ' penanda [CEK], ' + r.todo + ' penanda [TAMBAHKAN]. <a href="' + esc(r.edit_url) + '" target="_blank">Buka draft</a>', 'ok');
+			}
+			return load();
+		}, function (e) {
+			delete polling[id];
+			status(esc(e.message), 'error');
+			load();
+		});
+	}
+
+	$(function () {
+		load();
+
+		$('#gwp_wr_go').on('click', function () {
+			var seed = $.trim($('#gwp_wr_seed').val());
+			var gsc = $('#gwp_wr_gsc').is(':checked');
+			var trends = $('#gwp_wr_trends').is(':checked');
+			if (!seed && !gsc && !trends) {
+				status('Isi topik, atau centang Search Console / Google Trends untuk ide tanpa topik.', 'error');
+				$('#gwp_wr_seed').trigger('focus');
+				return;
+			}
+			var $b = $(this).prop('disabled', true);
+			var web = $('#gwp_wr_web').is(':checked') && !!seed;
+			var src = [];
+			if (gsc) { src.push('Search Console'); }
+			if (trends) { src.push('Google Trends'); }
+			if (web) { src.push('riset web'); }
+			var label = 'Mencari ide' + (src.length ? ' (' + src.join(', ') + ')' : '') + '…';
+			status('<span class="spinner is-active"></span> ' + label, 'busy');
+			runJob('gwp_wr_ideas', {
+				seed: seed,
+				format: $('#gwp_wr_format').val(),
+				count: $('#gwp_wr_count').val(),
+				web: web ? 1 : 0,
+				gsc: gsc ? 1 : 0,
+				trends: trends ? 1 : 0,
+				geo: $('#gwp_wr_geo').val()
+			}, function (sec) {
+				status('<span class="spinner is-active"></span> ' + label + ' ' + sec + ' detik', 'busy');
+			}).then(function (r) {
+				var info = [];
+				if (gsc) { info.push(r.gsc + ' kata kunci Search Console'); }
+				if (trends) { info.push(r.trends + ' topik Google Trends'); }
+				status('✓ ' + r.count + ' ide baru' + (info.length ? ' dari ' + info.join(' & ') : '') + '.' + (r.warn ? ' ⚠ ' + esc(r.warn) : '') + (r.note ? ' ' + esc(r.note) : ''), r.warn ? 'warn' : 'ok');
+				filter = 'all';
+				$('.gwp-wr-filter button').removeClass('is-active').filter('[data-f="all"]').addClass('is-active');
+				return load();
+			}, function (e) {
+				status(esc(e.message), 'error');
+			}).always(function () { $b.prop('disabled', false); });
+		});
+		$('#gwp_wr_seed').on('keydown', function (e) {
+			if (e.key === 'Enter') { e.preventDefault(); $('#gwp_wr_go').trigger('click'); }
+		});
+
+		$('.gwp-wr-filter').on('click', 'button', function () {
+			filter = $(this).data('f');
+			$('.gwp-wr-filter button').removeClass('is-active');
+			$(this).addClass('is-active');
+			render();
+		});
+
+		$('#gwp_wr_list').on('click', '.gwp-wr-outline', function () {
+			var $c = $(this).closest('.gwp-wr-card');
+			var id = $c.data('id');
+			if ($(this).text() === 'Riset ulang' && !window.confirm('Riset ulang akan mengganti outline dan sumber yang sekarang. Lanjutkan?')) { return; }
+			startStep(id, 'outline', $c.find('.gwp-wr-extra').val());
+		}).on('click', '.gwp-wr-draft', function () {
+			var $c = $(this).closest('.gwp-wr-card');
+			startStep($c.data('id'), 'draft', $c.find('.gwp-wr-extra').val());
+		}).on('click', '.gwp-wr-del', function () {
+			var $c = $(this).closest('.gwp-wr-card');
+			var it = find($c.data('id'));
+			if (!window.confirm('Hapus ide ini' + (it && it.post_id ? ' (draft artikelnya tidak ikut terhapus)' : '') + '?')) { return; }
+			post('gwp_wr_delete', { id: $c.data('id') }).then(load);
+		}).on('change', '.gwp-wr-title-in', function () {
+			var $c = $(this).closest('.gwp-wr-card');
+			var v = $.trim($(this).val());
+			if (v) { post('gwp_wr_save', { id: $c.data('id'), title: v }).then(function () { var it = find($c.data('id')); if (it) { it.title = v; } }); }
+		}).on('change', '.gwp-wr-outline-text', function () {
+			var $c = $(this).closest('.gwp-wr-card');
+			var v = $(this).val();
+			post('gwp_wr_save', { id: $c.data('id'), outline: v }).then(function () { var it = find($c.data('id')); if (it) { it.outline = v; } });
+		}).on('change', '.gwp-wr-length', function () {
+			var $c = $(this).closest('.gwp-wr-card');
+			post('gwp_wr_save', { id: $c.data('id'), length: $(this).val() });
+		});
+	});
+})(jQuery);

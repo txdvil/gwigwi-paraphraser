@@ -1,0 +1,996 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Ide Artikel: artikel original (listicle, tips & trik, panduan evergreen, perbandingan, explainer).
+ *   1. Cari ide judul dari kata kunci (opsional: cek tren di web).
+ *   2. Outline: riset fakta dengan pencarian web → kerangka yang bisa diedit.
+ *   3. Draft: AI menulis dari outline + catatan riset → post draft (kategori, tag, SEO, link internal, referensi nofollow).
+ * Semua langkah dijalankan manual (klik), khusus administrator.
+ */
+class GWP_Writer {
+
+	const CAP   = 'manage_options';
+	const OPT   = 'gwp_ideas';
+	const KEEP  = 150;
+	const STALE = 900; // detik: proses dianggap macet setelah 15 menit.
+
+	public static function formats() {
+		return array(
+			'listicle'     => 'Listicle',
+			'tips'         => 'Tips & trik',
+			'panduan'      => 'Panduan evergreen',
+			'perbandingan' => 'Perbandingan',
+			'explainer'    => 'Explainer (Apa itu…)',
+		);
+	}
+
+	public static function init() {
+		foreach ( array( 'ideas', 'outline', 'draft' ) as $op ) {
+			add_action( 'wp_ajax_gwp_wr_' . $op, array( __CLASS__, 'ajax_start' ) );
+		}
+		add_action( 'wp_ajax_gwp_wr_poll', array( __CLASS__, 'ajax_poll' ) );
+		add_action( 'wp_ajax_gwp_wr_list', array( __CLASS__, 'ajax_list' ) );
+		add_action( 'wp_ajax_gwp_wr_save', array( __CLASS__, 'ajax_save' ) );
+		add_action( 'wp_ajax_gwp_wr_delete', array( __CLASS__, 'ajax_delete' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+	}
+
+	/* ---------- Penyimpanan ---------- */
+
+	public static function all() {
+		$a = get_option( self::OPT, array() );
+		return is_array( $a ) ? $a : array();
+	}
+
+	public static function get( $id ) {
+		$a = self::all();
+		return $a[ $id ] ?? null;
+	}
+
+	public static function put( $id, $data ) {
+		$a        = self::all();
+		$a[ $id ] = array_merge( $a[ $id ] ?? array(), $data );
+		uasort( $a, function ( $x, $y ) {
+			return ( $y['created'] ?? 0 ) <=> ( $x['created'] ?? 0 );
+		} );
+		if ( count( $a ) > self::KEEP ) {
+			// Buang yang paling lama, utamakan ide yang belum dipakai.
+			$a = array_slice( $a, 0, self::KEEP, true );
+		}
+		update_option( self::OPT, $a, false );
+		return $a[ $id ];
+	}
+
+	public static function remove( $id ) {
+		$a = self::all();
+		unset( $a[ $id ] );
+		update_option( self::OPT, $a, false );
+	}
+
+	/* ---------- Halaman ---------- */
+
+	public static function assets( $hook ) {
+		if ( empty( GWP_Admin_Menu::$hooks['ideas'] ) || $hook !== GWP_Admin_Menu::$hooks['ideas'] ) {
+			return;
+		}
+		wp_enqueue_style( 'gwp-writer', GWP_URL . 'assets/css/writer.css', array(), GWP_VERSION );
+		wp_enqueue_script( 'gwp-writer', GWP_URL . 'assets/js/writer.js', array( 'jquery' ), GWP_VERSION, true );
+		wp_localize_script( 'gwp-writer', 'GWPW', array(
+			'ajax'    => admin_url( 'admin-ajax.php' ),
+			'nonce'   => wp_create_nonce( 'gwp_writer' ),
+			'formats' => self::formats(),
+			'hasKey'  => GWP_AI::has_key(),
+			'geos'    => GWP_Trends::geos(),
+		) );
+	}
+
+	public static function render() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( 'Hanya administrator.' );
+		}
+		$o = GWP_Settings::get();
+		?>
+		<div class="wrap gwp-wr">
+			<h1>Ide Artikel</h1>
+			<p class="description">Niche situs: <strong><?php echo esc_html( GWP_Settings::niche() ); ?></strong> (<a href="<?php echo esc_url( GWP_Admin_Menu::settings_url( 'tulisan' ) ); ?>">ubah</a>).<br>Buat artikel original (bukan dari rilis): cari ide judul → riset fakta di web &amp; outline → draft lengkap. Hasil selalu berupa <strong>draft</strong> untuk Anda edit, tambahkan pengalaman/opini pribadi, dan beri gambar sebelum terbit.</p>
+			<?php if ( ! GWP_AI::has_key() ) : ?>
+				<div class="notice notice-error"><p>API key AI belum diisi. <a href="<?php echo esc_url( GWP_Admin_Menu::settings_url( 'ai' ) ); ?>">Buka Pengaturan</a>.</p></div>
+			<?php endif; ?>
+
+			<div class="gwp-wr-form postbox">
+				<div class="inside">
+					<div class="gwp-wr-row">
+						<label class="gwp-wr-seed">Topik / kata kunci
+							<input type="text" id="gwp_wr_seed" class="regular-text" placeholder="<?php echo esc_attr( 'mis. kata kunci seputar ' . mb_strimwidth( GWP_Settings::niche(), 0, 60, '…' ) . ' — atau kosongkan' ); ?>">
+						</label>
+						<label>Format
+							<select id="gwp_wr_format">
+								<option value="campur">Campur semua format</option>
+								<?php foreach ( self::formats() as $k => $v ) : ?>
+									<option value="<?php echo esc_attr( $k ); ?>"><?php echo esc_html( $v ); ?></option>
+								<?php endforeach; ?>
+							</select>
+						</label>
+						<label>Jumlah ide
+							<select id="gwp_wr_count"><option>5</option><option selected>10</option><option>15</option></select>
+						</label>
+					</div>
+					<div class="gwp-wr-sources-opt">
+						<strong>Sumber data ide:</strong>
+						<label><input type="checkbox" id="gwp_wr_gsc" <?php checked( GWP_Gsc::connected() ); ?> <?php disabled( ! GWP_Gsc::connected() ); ?>> 📈 Google Search Console — kata kunci yang sudah dicari &amp; sedang naik
+							<?php if ( ! GWP_Gsc::connected() ) : ?><a href="<?php echo esc_url( admin_url( 'admin.php?page=gwp-seo' ) ); ?>">(hubungkan dulu)</a><?php endif; ?></label>
+						<label><input type="checkbox" id="gwp_wr_trends"> 🔥 Google Trends — topik viral hari ini di
+							<select id="gwp_wr_geo"><?php foreach ( GWP_Trends::geo_options() as $gk => $gv ) : ?><option value="<?php echo esc_attr( $gk ); ?>" <?php selected( implode( ',', GWP_Settings::trends_geos() ), $gk ); ?>><?php echo esc_html( $gv ); ?></option><?php endforeach; ?></select></label>
+						<label><input type="checkbox" id="gwp_wr_web" checked> 🌐 Riset web — tren &amp; pertanyaan populer tentang topik (ada biaya pencarian kecil)</label>
+					</div>
+					<p class="description">Topik boleh dikosongkan bila Search Console atau Google Trends dicentang: ide diambil dari kata kunci yang belum punya artikel, yang sedang naik, dan topik viral yang relevan.</p>
+					<p>
+						<button type="button" class="button button-primary" id="gwp_wr_go" <?php disabled( ! GWP_AI::has_key() ); ?>>Cari ide</button>
+						<span id="gwp_wr_status" class="gwp-wr-status"></span>
+					</p>
+					<p class="description">Bahasa artikel: <?php echo esc_html( 'id' === $o['language'] ? 'Bahasa Indonesia' : 'English' ); ?> · Penyedia AI: <?php echo esc_html( 'claude' === $o['provider'] ? 'Claude' : 'Gemini' ); ?> (pencarian web: <?php echo esc_html( 'claude' === $o['provider'] ? 'Claude web search' : 'Google Search' ); ?>). Outline &amp; draft masing-masing 1–2 panggilan AI; outline memakai pencarian web.</p>
+				</div>
+			</div>
+
+			<div class="gwp-wr-filter">
+				<button type="button" class="button-link is-active" data-f="all">Semua</button> ·
+				<button type="button" class="button-link" data-f="idea">Ide</button> ·
+				<button type="button" class="button-link" data-f="outlined">Outline siap</button> ·
+				<button type="button" class="button-link" data-f="drafted">Sudah jadi draft</button>
+			</div>
+			<div id="gwp_wr_list" class="gwp-wr-list"><p class="description">Memuat…</p></div>
+		</div>
+		<?php
+	}
+
+	/* ---------- AJAX ---------- */
+
+	private static function guard() {
+		check_ajax_referer( 'gwp_writer', 'nonce' );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_send_json_error( array( 'message' => 'Hanya administrator.' ), 403 );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 600 ); // phpcs:ignore
+		}
+	}
+
+	private static function param( $k ) {
+		return isset( $_POST[ $k ] ) ? sanitize_textarea_field( wp_unslash( $_POST[ $k ] ) ) : ''; // phpcs:ignore
+	}
+
+	public static function ajax_list() {
+		self::guard();
+		wp_send_json_success( array( 'items' => self::rows() ) );
+	}
+
+	/** Data untuk tampilan (tanpa catatan riset yang panjang). */
+	public static function rows() {
+		$out = array();
+		foreach ( self::all() as $id => $r ) {
+			$busy = ! empty( $r['busy'] ) && ( time() - (int) ( $r['busy_since'] ?? 0 ) ) < self::STALE;
+			$row  = array(
+				'id'       => $id,
+				'title'    => $r['title'] ?? '',
+				'kw'       => $r['kw'] ?? '',
+				'format'   => $r['format'] ?? 'panduan',
+				'angle'    => $r['angle'] ?? '',
+				'seed'     => $r['seed'] ?? '',
+				'status'   => $r['status'] ?? 'idea',
+				'outline'  => $r['outline'] ?? '',
+				'sources'  => array_values( (array) ( $r['sources'] ?? array() ) ),
+				'similar'  => array_values( (array) ( $r['similar'] ?? array() ) ),
+				'source'   => $r['source'] ?? '',
+				'gsc'      => ! empty( $r['gsc'] ) && is_array( $r['gsc'] ) ? $r['gsc'] : null,
+				'trend'    => $r['trend'] ?? null,
+				'length'   => $r['length'] ?? 'sedang',
+				'busy'     => $busy ? (string) $r['busy'] : '',
+				'error'    => $r['error'] ?? '',
+				'note'     => $r['note'] ?? '',
+				'created'  => wp_date( 'j M Y H:i', (int) ( $r['created'] ?? time() ) ),
+				'post_id'  => (int) ( $r['post_id'] ?? 0 ),
+				'edit_url' => '',
+				'post_st'  => '',
+			);
+			if ( $row['post_id'] && get_post( $row['post_id'] ) ) {
+				$row['edit_url'] = get_edit_post_link( $row['post_id'], 'raw' );
+				$row['post_st']  = get_post_status( $row['post_id'] );
+			} elseif ( $row['post_id'] ) {
+				$row['post_id'] = 0;
+				$row['status']  = $row['outline'] ? 'outlined' : 'idea';
+			}
+			$out[] = $row;
+		}
+		return $out;
+	}
+
+	public static function ajax_save() {
+		self::guard();
+		$id = sanitize_key( self::param( 'id' ) );
+		$r  = self::get( $id );
+		if ( ! $r ) {
+			wp_send_json_error( array( 'message' => 'Ide tidak ditemukan.' ) );
+		}
+		$data = array();
+		if ( isset( $_POST['title'] ) ) { // phpcs:ignore
+			$t = sanitize_text_field( self::param( 'title' ) );
+			if ( '' !== $t ) {
+				$data['title'] = $t;
+			}
+		}
+		if ( isset( $_POST['outline'] ) ) { // phpcs:ignore
+			$data['outline'] = mb_substr( self::param( 'outline' ), 0, 8000 );
+		}
+		if ( isset( $_POST['length'] ) && in_array( $_POST['length'], array( 'pendek', 'sedang', 'panjang' ), true ) ) { // phpcs:ignore
+			$data['length'] = sanitize_key( $_POST['length'] ); // phpcs:ignore
+		}
+		self::put( $id, $data );
+		wp_send_json_success();
+	}
+
+	public static function ajax_delete() {
+		self::guard();
+		self::remove( sanitize_key( self::param( 'id' ) ) );
+		wp_send_json_success();
+	}
+
+	public static function ajax_poll() {
+		self::guard();
+		$job = sanitize_key( self::param( 'job' ) );
+		$st  = $job ? get_transient( 'gwp_wrjob_' . $job ) : false;
+		if ( ! $st ) {
+			wp_send_json_success( array( 'status' => 'lost' ) );
+		}
+		wp_send_json_success( $st );
+	}
+
+	/** Mulai proses di latar belakang (hindari timeout Cloudflare), browser memantau lewat gwp_wr_poll. */
+	public static function ajax_start() {
+		self::guard();
+		if ( ! GWP_AI::has_key() ) {
+			wp_send_json_error( array( 'message' => 'API key AI belum diisi.' ) );
+		}
+		$op = str_replace( 'gwp_wr_', '', sanitize_key( $_POST['action'] ?? '' ) ); // phpcs:ignore
+		$id = sanitize_key( self::param( 'id' ) );
+
+		if ( 'ideas' === $op ) {
+			$seed   = sanitize_text_field( self::param( 'seed' ) );
+			$flag   = function ( $k ) {
+				return ! empty( $_POST[ $k ] ) && '0' !== $_POST[ $k ]; // phpcs:ignore
+			};
+			$gsc    = $flag( 'gsc' ) && GWP_Gsc::connected();
+			$trends = $flag( 'trends' );
+			$geos   = array_values( array_intersect( array_map( 'strtoupper', explode( ',', self::param( 'geo' ) ) ), array_keys( GWP_Trends::geos() ) ) );
+			if ( '' === $seed && ! $gsc && ! $trends ) {
+				wp_send_json_error( array( 'message' => 'Isi topik, atau centang Search Console / Google Trends untuk ide tanpa topik.' ) );
+			}
+			$args = array(
+				'seed'   => $seed,
+				'format' => array_key_exists( self::param( 'format' ), self::formats() ) ? self::param( 'format' ) : 'campur',
+				'count'  => max( 3, min( 15, (int) self::param( 'count' ) ) ),
+				'web'    => $flag( 'web' ),
+				'gsc'    => $gsc,
+				'trends' => $trends,
+				'geos'   => $geos ? $geos : array( 'ID' ),
+			);
+		} else {
+			$r = self::get( $id );
+			if ( ! $r ) {
+				wp_send_json_error( array( 'message' => 'Ide tidak ditemukan.' ) );
+			}
+			if ( ! empty( $r['busy'] ) && ( time() - (int) ( $r['busy_since'] ?? 0 ) ) < self::STALE ) {
+				wp_send_json_error( array( 'message' => 'Ide ini masih diproses.' ) );
+			}
+			$args = array( 'id' => $id, 'extra' => self::param( 'extra' ) );
+			if ( 'draft' === $op ) {
+				$save = array();
+				if ( isset( $_POST['outline'] ) ) { // phpcs:ignore
+					$save['outline'] = mb_substr( self::param( 'outline' ), 0, 8000 );
+				}
+				if ( in_array( $_POST['length'] ?? '', array( 'pendek', 'sedang', 'panjang' ), true ) ) { // phpcs:ignore
+					$save['length'] = sanitize_key( $_POST['length'] ); // phpcs:ignore
+				}
+				if ( $save ) {
+					self::put( $id, $save );
+				}
+			}
+			self::put( $id, array( 'busy' => $op, 'busy_since' => time(), 'error' => '' ) );
+		}
+
+		$job = strtolower( wp_generate_password( 20, false, false ) );
+		set_transient( 'gwp_wrjob_' . $job, array( 'status' => 'running', 'op' => $op ), HOUR_IN_SECONDS );
+		GWP_Ajax::respond_and_continue( array( 'success' => true, 'data' => array( 'job' => $job ) ) );
+
+		// --- Browser sudah menerima jawaban; proses lanjut di server. ---
+		GWP_AI::$note = '';
+		try {
+			$res = call_user_func( array( __CLASS__, 'do_' . $op ), $args );
+		} catch ( Throwable $e ) {
+			$res = new WP_Error( 'gwp_fatal', 'Kesalahan server: ' . $e->getMessage() );
+		}
+		if ( 'ideas' !== $op ) {
+			$upd = array( 'busy' => '', 'busy_since' => 0 );
+			if ( is_wp_error( $res ) ) {
+				$upd['error'] = $res->get_error_message();
+			}
+			self::put( $id, $upd );
+		}
+		$state = is_wp_error( $res )
+			? array( 'status' => 'error', 'message' => $res->get_error_message() )
+			: array( 'status' => 'done', 'data' => $res );
+		set_transient( 'gwp_wrjob_' . $job, $state, HOUR_IN_SECONDS );
+		exit;
+	}
+
+	/* ---------- Langkah 1: ide judul ---------- */
+
+	public static function do_ideas( $a ) {
+		$fmts  = self::formats();
+		$lang  = self::lang();
+		$brand = GWP_Settings::brand();
+		$seed  = $a['seed'];
+		$warn  = array();
+
+		// --- Data Search Console ---
+		$gsc_rows = array(); // kata kunci yang dipakai untuk bukti per ide
+		$gsc_txt  = '';
+		$rise_txt = '';
+		if ( $a['gsc'] && GWP_Gsc::connected() ) {
+			if ( '' !== $seed ) {
+				$rel = GWP_Gsc::related( $seed, 60 );
+				if ( is_wp_error( $rel ) ) {
+					$warn[] = 'Search Console: ' . $rel->get_error_message();
+				} elseif ( $rel ) {
+					$gsc_rows = $rel;
+					$lines    = array();
+					foreach ( array_slice( $rel, 0, 50 ) as $r ) {
+						$lines[] = '- ' . $r['q'] . ' | ' . $r['imp'] . ' impresi | posisi ' . $r['pos'] . ' | muncul: ' . mb_strimwidth( $r['page'], 0, 70, '…' );
+					}
+					$gsc_txt = implode( "\n", $lines );
+				} else {
+					$warn[] = 'Belum ada kata kunci di Search Console yang mirip "' . $seed . '" (90 hari) — ide dibuat dari sumber lain. Coba topik yang lebih umum atau kata yang biasa diketik orang.';
+				}
+			}
+			$data = GWP_Gsc::fresh_data();
+			if ( is_wp_error( $data ) ) {
+				$warn[] = 'Search Console: ' . $data->get_error_message();
+			} else {
+				$opps  = $data['opps'];
+				$match = function ( $q ) use ( $seed ) {
+					return '' === $seed || GWP_Gsc::coverage( $seed, $q ) >= 0.5;
+				};
+				$lines = array();
+				foreach ( (array) ( $opps['rising'] ?? array() ) as $r ) {
+					if ( $match( $r['q'] ) && count( $lines ) < 25 ) {
+						$lines[]    = '- ' . $r['q'] . ' | ' . $r['now'] . ' impresi 7 hari (' . ( null === $r['growth'] ? 'baru muncul' : '+' . $r['growth'] . '%' ) . ') | posisi ' . $r['pos'] . ' | ' . ( $r['covered'] ? 'sudah ada artikel: ' . mb_strimwidth( $r['page'], 0, 60, '…' ) : 'belum ada artikel yang pas' );
+						$gsc_rows[] = array( 'q' => $r['q'], 'imp' => $r['now'], 'pos' => $r['pos'], 'rising' => true );
+					}
+				}
+				$rise_txt = implode( "\n", $lines );
+				if ( '' === $seed ) {
+					$lines = array();
+					foreach ( (array) ( $opps['gap'] ?? array() ) as $r ) {
+						if ( count( $lines ) < 40 ) {
+							$lines[]    = '- ' . $r['q'] . ' | ' . $r['imp'] . ' impresi/28 hari | posisi ' . $r['pos'] . ' | muncul: ' . mb_strimwidth( $r['page'], 0, 70, '…' );
+							$gsc_rows[] = array( 'q' => $r['q'], 'imp' => $r['imp'], 'pos' => $r['pos'] );
+						}
+					}
+					$gsc_txt = implode( "\n", $lines );
+				}
+			}
+		}
+
+		// --- Google Trends (Trending now) ---
+		$trends    = array();
+		$trend_txt = '';
+		if ( $a['trends'] ) {
+			foreach ( $a['geos'] as $g ) {
+				$t = GWP_Trends::fetch( $g );
+				if ( is_wp_error( $t ) ) {
+					$warn[] = $t->get_error_message();
+				} else {
+					$trends = array_merge( $trends, $t );
+				}
+			}
+			$trend_txt = $trends ? GWP_Trends::brief( $trends ) : '';
+		}
+
+		// --- Riset web ---
+		$notes = '';
+		if ( $a['web'] && '' !== $seed ) {
+			$prompt  = "Topik: {$seed}\nTanggal sekarang: " . wp_date( 'j F Y' ) . "\n\n";
+			$prompt .= 'Cari di web apa yang sedang banyak dicari dan dibahas orang tentang topik ini (terutama pembaca Indonesia bila relevan): pertanyaan yang sering diajukan, judul/sudut pandang populer, judul/produk/tempat yang sedang tren tahun ini, dan celah topik yang jarang dibahas. ';
+			$prompt .= 'Tulis temuan sebagai poin-poin ringkas (maks. 400 kata). Jangan menulis artikel.';
+			$r = GWP_AI::research( $prompt, 'Anda peneliti konten untuk media online ' . $brand . ' (topik: ' . GWP_Settings::niche() . ').', 4 );
+			if ( ! is_wp_error( $r ) ) {
+				$notes = mb_substr( $r['text'], 0, 6000 );
+			} else {
+				$warn[] = 'Riset web gagal: ' . mb_strimwidth( $r->get_error_message(), 0, 300, '…' );
+			}
+		}
+
+		if ( '' === $seed && '' === $gsc_txt && '' === $rise_txt && '' === $trend_txt ) {
+			return new WP_Error( 'gwp_wr', 'Tidak ada bahan ide: isi topik, atau pastikan Search Console / Google Trends bisa diambil. ' . implode( ' ', $warn ) );
+		}
+
+		$existing = self::existing_titles( '' !== $seed ? $seed : '', 40 );
+		$fmt_line = 'campur' === $a['format']
+			? 'Campur format secara seimbang: ' . implode( ', ', array_keys( $fmts ) ) . '.'
+			: 'Semua ide memakai format: ' . $a['format'] . ' (' . $fmts[ $a['format'] ] . ').';
+
+		$rules = array(
+			"Tulis judul dan focus_keyword dalam {$lang}.",
+			"Format yang dikenal: listicle (judul berangka, mis. '10 …'), tips (tips & trik/cara), panduan (panduan lengkap), perbandingan (A vs B), explainer (Apa itu …).",
+			'Judul jelas, spesifik, maks. ±65 karakter, tanpa clickbait. Untuk listicle sebut jumlahnya.',
+			'focus_keyword: 2–4 kata yang benar-benar diketik orang di Google. Bila ide menargetkan kata kunci dari Search Console, pakai kata kunci itu (boleh dirapikan) sebagai focus_keyword dan isi target_query dengan kata kunci aslinya persis.',
+			'angle: 1 kalimat sudut pandang/isi yang membuat artikel ini berbeda.',
+			'Hindari ide yang sama dengan judul artikel yang sudah ada di situs.',
+			'source: gsc = dari kata kunci Search Console (28/90 hari); rising = dari kata kunci yang SEDANG NAIK; trend = dari Google Trends; web = dari riset web; ai = ide sendiri.',
+		);
+		if ( $gsc_txt || $rise_txt ) {
+			$rules[] = 'PRIORITAS UTAMA: kata kunci Search Console yang impresinya besar tapi posisinya > 10 atau "belum ada artikel yang pas" — situs sudah dipercaya Google untuk topik itu, jadi artikel khusus berpeluang besar ranking. Kata kunci yang sudah ditangani artikel yang pas (posisi ≤ 10) jangan dijadikan ide baru. Gabungkan kata kunci yang maksudnya sama menjadi satu ide.';
+		}
+		if ( $rise_txt ) {
+			$rules[] = 'Kata kunci SEDANG NAIK boleh dijadikan ide yang lebih timely (mis. explainer "apa itu …", panduan cepat), selama masih berguna beberapa minggu ke depan.';
+		}
+		if ( $trend_txt ) {
+			$rules[] = 'GOOGLE TRENDS: pilih HANYA topik yang benar-benar relevan dengan niche ' . $brand . ' (' . GWP_Settings::niche() . '). Abaikan topik di luar niche itu, terutama politik, kriminal, bencana, dan olahraga/gosip yang tidak berkaitan. Bila tidak ada yang relevan, jangan memaksakan. Ide dari tren boleh timely (explainer/panduan cepat) — tapi tetap sudut pandang yang berguna, bukan menyalin berita.';
+		}
+		if ( ! $rise_txt && ! $trend_txt ) {
+			$rules[] = 'Utamakan topik EVERGREEN (tetap relevan berbulan-bulan); jangan mengusulkan berita sesaat (rumor, rilis minggu ini).';
+		}
+		$system = 'Anda editor SEO untuk media online ' . $brand . ' (topik: ' . GWP_Settings::niche() . ') dengan pembaca Indonesia. Semua ide harus sesuai niche ini. '
+			. "Tugas: mengusulkan ide artikel yang berpeluang ranking dan banyak dicari di Google.\nATURAN:\n- " . implode( "\n- ", $rules );
+
+		$brief  = ( '' !== $seed ? "Topik/kata kunci awal: {$seed}\n" : "Topik bebas: pilih dari data di bawah.\n" ) . "Jumlah ide: {$a['count']}\n{$fmt_line}\nTanggal sekarang: " . wp_date( 'j F Y' ) . "\n";
+		$brief .= $gsc_txt ? "\nKATA KUNCI DARI SEARCH CONSOLE " . ( '' !== $seed ? '(mengandung topik, 90 hari)' : '(punya impresi tapi belum ada artikel yang pas, 28 hari)' ) . " — kata kunci | impresi | posisi rata-rata | halaman situs yang muncul:\n{$gsc_txt}\n" : '';
+		$brief .= $rise_txt ? "\nKATA KUNCI YANG SEDANG NAIK DI SEARCH CONSOLE (7 hari terakhir vs 7 hari sebelumnya):\n{$rise_txt}\n" : '';
+		$brief .= $trend_txt ? "\nGOOGLE TRENDS — SEDANG MELONJAK HARI INI:\n{$trend_txt}\n" : '';
+		$brief .= $existing ? "\nJUDUL ARTIKEL YANG SUDAH ADA DI SITUS (jangan diulang):\n- " . implode( "\n- ", wp_list_pluck( $existing, 'title' ) ) . "\n" : '';
+		$brief .= $notes ? "\nHASIL RISET WEB (tren & pertanyaan populer):\n{$notes}\n" : '';
+
+		$sources = array( 'gsc', 'rising', 'trend', 'web', 'ai' );
+		$schema  = array(
+			'type'       => 'OBJECT',
+			'properties' => array(
+				'ideas' => array(
+					'type'  => 'ARRAY',
+					'items' => array(
+						'type'       => 'OBJECT',
+						'properties' => array(
+							'title'         => array( 'type' => 'STRING' ),
+							'focus_keyword' => array( 'type' => 'STRING' ),
+							'format'        => array( 'type' => 'STRING', 'enum' => array_keys( $fmts ) ),
+							'angle'         => array( 'type' => 'STRING' ),
+							'source'        => array( 'type' => 'STRING', 'enum' => $sources ),
+							'target_query'  => array( 'type' => 'STRING' ),
+						),
+						'required'         => array( 'title', 'focus_keyword', 'format', 'angle', 'source', 'target_query' ),
+						'propertyOrdering' => array( 'title', 'focus_keyword', 'format', 'angle', 'source', 'target_query' ),
+					),
+				),
+			),
+			'required'   => array( 'ideas' ),
+		);
+		$res = GWP_AI::generate_json( array( array( 'text' => $brief ) ), $system, $schema );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		$n   = 0;
+		$now = time();
+		foreach ( array_slice( (array) ( $res['ideas'] ?? array() ), 0, $a['count'] ) as $i => $idea ) {
+			$title = sanitize_text_field( $idea['title'] ?? '' );
+			if ( '' === $title ) {
+				continue;
+			}
+			$kw     = sanitize_text_field( $idea['focus_keyword'] ?? '' );
+			$fmt    = array_key_exists( $idea['format'] ?? '', $fmts ) ? $idea['format'] : ( 'campur' === $a['format'] ? 'panduan' : $a['format'] );
+			$src    = in_array( $idea['source'] ?? '', $sources, true ) ? $idea['source'] : 'ai';
+			$target = sanitize_text_field( $idea['target_query'] ?? '' );
+			$ev     = self::evidence( $gsc_rows, $kw, $target );
+			$trend  = 'trend' === $src ? self::trend_match( $trends, $title . ' ' . $kw . ' ' . $target ) : null;
+			$id     = 'i' . strtolower( wp_generate_password( 10, false, false ) );
+			self::put( $id, array(
+				'title'   => $title,
+				'kw'      => $kw,
+				'format'  => $fmt,
+				'angle'   => sanitize_text_field( $idea['angle'] ?? '' ),
+				'seed'    => '' !== $seed ? $seed : ( 'trend' === $src ? 'Google Trends' : 'Search Console' ),
+				'status'  => 'idea',
+				'source'  => $src,
+				'gsc'     => $ev,
+				'trend'   => $trend,
+				'similar' => self::similar( $kw ? $kw : $title ),
+				'created' => $now - $i, // urutan tetap sesuai usulan AI
+			) );
+			$n++;
+		}
+		if ( ! $n ) {
+			return new WP_Error( 'gwp_wr', 'AI tidak mengusulkan ide. Coba kata kunci lain.' . ( $warn ? ' ' . implode( ' ', $warn ) : '' ) );
+		}
+		return array(
+			'count'  => $n,
+			'web'    => '' !== $notes,
+			'gsc'    => count( $gsc_rows ),
+			'trends' => count( $trends ),
+			'warn'   => implode( ' ', $warn ),
+			'note'   => GWP_AI::$note,
+		);
+	}
+
+	/** Bukti Search Console untuk satu ide: kata kunci yang cocok, total impresi, posisi rata-rata. */
+	public static function evidence( $rows, $kw, $target ) {
+		if ( ! $rows ) {
+			return null;
+		}
+		$hit = array();
+		foreach ( $rows as $r ) {
+			$q = mb_strtolower( $r['q'] );
+			if ( ( '' !== $target && mb_strtolower( $target ) === $q )
+				|| ( '' !== $kw && GWP_Gsc::coverage( $kw, $q ) >= 0.75 && GWP_Gsc::coverage( $q, $kw ) >= 0.5 ) ) {
+				$hit[ $q ] = $r;
+			}
+		}
+		if ( ! $hit ) {
+			return null;
+		}
+		usort( $hit, function ( $a, $b ) {
+			return $b['imp'] <=> $a['imp'];
+		} );
+		$imp = 0;
+		$pw  = 0;
+		$top = array();
+		foreach ( $hit as $r ) {
+			$imp += (int) $r['imp'];
+			$pw  += (float) $r['pos'] * (int) $r['imp'];
+			if ( count( $top ) < 8 ) {
+				$top[] = array( 'q' => $r['q'], 'imp' => (int) $r['imp'], 'pos' => (float) $r['pos'] );
+			}
+		}
+		return array(
+			'imp'     => $imp,
+			'pos'     => round( $pw / max( 1, $imp ), 1 ),
+			'queries' => $top,
+			'rising'  => (bool) array_filter( $hit, function ( $r ) {
+				return ! empty( $r['rising'] );
+			} ),
+		);
+	}
+
+	/** Item Google Trends yang paling cocok dengan ide. */
+	public static function trend_match( $trends, $text ) {
+		$best  = null;
+		$score = 0;
+		foreach ( $trends as $t ) {
+			$s = GWP_Gsc::coverage( $t['title'], $text );
+			if ( $s > $score ) {
+				$score = $s;
+				$best  = $t;
+			}
+		}
+		return ( $best && $score >= 0.5 ) ? array( 'title' => $best['title'], 'traffic' => $best['traffic'], 'geo' => $best['geo'], 'news' => array_slice( $best['news'], 0, 2 ) ) : null;
+	}
+
+	/* ---------- Langkah 2: riset web + outline ---------- */
+
+	public static function do_outline( $a ) {
+		$r     = self::get( $a['id'] );
+		$fmts  = self::formats();
+		$fmt   = $r['format'] ?? 'panduan';
+		$lang  = self::lang();
+		$brand = GWP_Settings::brand();
+
+		$prompt  = "Judul artikel: {$r['title']}\nFormat: {$fmts[ $fmt ]}\nFocus keyword: {$r['kw']}\n" . ( ! empty( $r['angle'] ) ? "Sudut pandang: {$r['angle']}\n" : '' );
+		$prompt .= 'Tanggal sekarang: ' . wp_date( 'j F Y' ) . "\n" . ( $a['extra'] ? "Catatan penulis: {$a['extra']}\n" : '' ) . "\n";
+		$prompt .= 'Lakukan riset di web untuk artikel ini. Kumpulkan FAKTA yang akurat dan terbaru: nama resmi, judul resmi, angka, tanggal, harga, spesifikasi, lokasi, langkah-langkah, aturan, studio/pembuat, platform. '
+			. 'Utamakan sumber resmi dan media terpercaya; bila sumber saling bertentangan, sebutkan. Untuk listicle, kumpulkan kandidat item yang paling layak beserta fakta pendukung tiap item. '
+			. 'Tulis hasilnya sebagai CATATAN RISET berupa poin-poin (bukan artikel), sebutkan nama sumber di akhir tiap poin, maks. 1200 kata.';
+		$res = GWP_AI::research( $prompt, 'Anda peneliti fakta untuk media online ' . $brand . '. Teliti, jangan mengarang; tandai hal yang tidak pasti.', 6 );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		$notes   = mb_substr( $res['text'], 0, 14000 );
+		$sources = array();
+		foreach ( (array) $res['sources'] as $s ) {
+			$u = esc_url_raw( $s['url'] ?? '' );
+			if ( $u ) {
+				$sources[] = array( 'url' => $u, 'title' => sanitize_text_field( $s['title'] ?? '' ) );
+			}
+		}
+
+		$system = "Anda editor SEO media online {$brand}. Susun OUTLINE artikel dalam {$lang} dari catatan riset.\nATURAN:\n- "
+			. implode( "\n- ", array(
+				self::format_guide( $fmt ),
+				'Gunakan hanya fakta yang ada di catatan riset. Item/poin yang tidak didukung catatan jangan dimasukkan.',
+				'title: boleh memperbaiki judul agar lebih menarik dan sesuai isi (maks. ±65 karakter). Untuk listicle, jumlah item di judul harus sama dengan jumlah section item.',
+				'sections: tiap section punya heading (H2) dan 2–5 points singkat berisi fakta/isi yang akan ditulis (bukan kalimat panjang).',
+				'faq: 0–5 pertanyaan yang sering dicari (wajib 3–5 untuk panduan dan explainer).',
+			) );
+		$brief  = "Judul awal: {$r['title']}\nFocus keyword: {$r['kw']}\nFormat: {$fmts[ $fmt ]}\n" . ( ! empty( $r['angle'] ) ? "Sudut pandang: {$r['angle']}\n" : '' );
+		$brief .= $a['extra'] ? "Catatan penulis: {$a['extra']}\n" : '';
+		$brief .= self::gsc_brief( $r );
+		$brief .= "\nCATATAN RISET:\n{$notes}";
+		$schema = array(
+			'type'       => 'OBJECT',
+			'properties' => array(
+				'title'         => array( 'type' => 'STRING' ),
+				'focus_keyword' => array( 'type' => 'STRING' ),
+				'intro'         => array( 'type' => 'STRING' ),
+				'sections'      => array(
+					'type'  => 'ARRAY',
+					'items' => array(
+						'type'       => 'OBJECT',
+						'properties' => array(
+							'heading' => array( 'type' => 'STRING' ),
+							'points'  => array( 'type' => 'ARRAY', 'items' => array( 'type' => 'STRING' ) ),
+						),
+						'required'   => array( 'heading', 'points' ),
+					),
+				),
+				'faq'           => array( 'type' => 'ARRAY', 'items' => array( 'type' => 'STRING' ) ),
+			),
+			'required'         => array( 'title', 'focus_keyword', 'intro', 'sections', 'faq' ),
+			'propertyOrdering' => array( 'title', 'focus_keyword', 'intro', 'sections', 'faq' ),
+		);
+		$o = GWP_AI::generate_json( array( array( 'text' => $brief ) ), $system, $schema );
+		if ( is_wp_error( $o ) ) {
+			return $o;
+		}
+		$text = '# ' . sanitize_text_field( $o['title'] ?? $r['title'] ) . "\n";
+		if ( ! empty( $o['intro'] ) ) {
+			$text .= 'Pembuka: ' . sanitize_text_field( $o['intro'] ) . "\n";
+		}
+		foreach ( (array) ( $o['sections'] ?? array() ) as $sec ) {
+			$text .= "\n## " . sanitize_text_field( $sec['heading'] ?? '' ) . "\n";
+			foreach ( (array) ( $sec['points'] ?? array() ) as $pt ) {
+				$text .= '- ' . sanitize_text_field( $pt ) . "\n";
+			}
+		}
+		$faq = array_filter( array_map( 'sanitize_text_field', (array) ( $o['faq'] ?? array() ) ) );
+		if ( $faq ) {
+			$text .= "\n## FAQ\n- " . implode( "\n- ", $faq ) . "\n";
+		}
+		$title = sanitize_text_field( $o['title'] ?? '' );
+		$kw    = sanitize_text_field( $o['focus_keyword'] ?? '' );
+		self::put( $a['id'], array(
+			'title'    => $title ? $title : $r['title'],
+			'kw'       => $kw ? $kw : $r['kw'],
+			'outline'  => trim( $text ),
+			'notes'    => $notes,
+			'sources'  => array_slice( $sources, 0, 12 ),
+			'provider' => $res['provider'] ?? '',
+			'status'   => 'outlined',
+			'note'     => GWP_AI::$note,
+		) );
+		return array( 'id' => $a['id'], 'sources' => count( $sources ), 'note' => GWP_AI::$note );
+	}
+
+	/* ---------- Langkah 3: tulis draft ---------- */
+
+	public static function do_draft( $a ) {
+		$r = self::get( $a['id'] );
+		if ( empty( $r['outline'] ) || empty( $r['notes'] ) ) {
+			return new WP_Error( 'gwp_wr', 'Buat outline dulu (riset web belum ada).' );
+		}
+		$o      = GWP_Settings::get();
+		$fmts   = self::formats();
+		$fmt    = $r['format'] ?? 'panduan';
+		$lang   = self::lang();
+		$brand  = GWP_Settings::brand();
+		$len    = $r['length'] ?? 'sedang';
+		$words  = array( 'pendek' => '600–800', 'sedang' => '1000–1400', 'panjang' => '1600–2200' );
+		$cats   = GWP_YouTube::categories();
+		$catdef = (int) get_option( 'default_category' );
+		$links  = self::internal_links( $r['kw'] ? $r['kw'] : $r['title'], $r['seed'] ?? '' );
+
+		$rules = array(
+			self::format_guide( $fmt ),
+			'Ikuti OUTLINE (urutan dan heading boleh dihaluskan bahasanya). Abaikan baris outline yang tidak didukung catatan riset.',
+			'AKURASI: gunakan hanya fakta dari CATATAN RISET. Jangan mengarang angka, tanggal, harga, nama, atau kutipan. Bila perlu menyebut fakta yang tidak ada di catatan, atau fakta yang mudah berubah (harga, jadwal, aturan), tandai dengan [CEK: klaim].',
+			'PENGALAMAN PRIBADI: artikel ini akan dilengkapi penulis. Sisipkan 1–2 penanda <p><strong>[TAMBAHKAN: …]</strong></p> di tempat yang paling cocok untuk pengalaman, foto, atau opini pribadi penulis (mis. "[TAMBAHKAN: pengalaman kamu memakai JR Pass]"). Jangan mengaku punya pengalaman yang tidak ada.',
+			'Tulis untuk manusia: pembuka 2–3 kalimat yang langsung menjawab maksud pencarian, paragraf pendek (2–4 kalimat), bahasa natural, tanpa basa-basi dan tanpa kalimat klise AI.',
+			'focus_keyword muncul alami di paragraf pertama dan di salah satu subjudul. Jangan diulang berlebihan.',
+			'LINK INTERNAL: bila relevan, tautkan 2–4 artikel dari daftar ARTIKEL TERKAIT DI SITUS memakai <a href="URL persis dari daftar">teks jangkar alami</a>. Jangan membuat URL lain dan jangan menulis link ke situs luar (referensi ditambahkan otomatis oleh sistem).',
+			'Format content_html hanya memakai tag: <p>, <h2>, <h3>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <a>' . ( 'perbandingan' === $fmt ? ', <table>, <thead>, <tbody>, <tr>, <th>, <td>' : '' ) . '. Jangan menulis <h1> dan jangan mengulang judul di konten.',
+			'title: maks. ±65 karakter, mengandung focus_keyword bila wajar. excerpt: 1–2 kalimat. meta_description: 140–155 karakter, mengandung focus_keyword.',
+			'tags: 3–8 tag singkat. UTAMAKAN tag yang sudah ada di situs dengan ejaan persis sama.',
+			'category_ids: pilih 1–2 ID kategori yang PALING sesuai, HANYA dari daftar kategori situs. Jangan mengarang ID.',
+		);
+		$system = GWP_Settings::style_prompt() . "\n\nATURAN:\n- " . implode( "\n- ", $rules );
+
+		$catlst = array();
+		foreach ( $cats as $cid => $name ) {
+			$catlst[] = $cid . ': ' . $name;
+		}
+		$brief  = "Bahasa artikel: {$lang}\nGaya: {$o['tone']}\nPanjang target: {$words[ $len ]} kata\nFormat: {$fmts[ $fmt ]}\n";
+		$brief .= "Judul: {$r['title']}\nFocus keyword: {$r['kw']}\nTanggal sekarang: " . wp_date( 'j F Y' ) . "\n";
+		$brief .= $a['extra'] ? "Instruksi tambahan: {$a['extra']}\n" : '';
+		$brief .= self::gsc_brief( $r );
+		$brief .= "\nOUTLINE:\n{$r['outline']}\n";
+		$brief .= "\nCATATAN RISET (sumber fakta):\n{$r['notes']}\n";
+		$brief .= $links ? "\nARTIKEL TERKAIT DI SITUS (untuk link internal):\n" . implode( "\n", array_map( function ( $l ) {
+			return '- ' . $l['title'] . ' | ' . $l['url'];
+		}, $links ) ) . "\n" : '';
+		$brief .= "\nKATEGORI SITUS (ID: nama):\n" . implode( "\n", $catlst ) . "\n";
+		$tags   = GWP_YouTube::popular_tags( 120 );
+		$brief .= $tags ? "\nTAG YANG SUDAH ADA DI SITUS:\n" . implode( ', ', $tags ) . "\n" : '';
+
+		$schema = array(
+			'type'             => 'OBJECT',
+			'properties'       => array(
+				'title'            => array( 'type' => 'STRING' ),
+				'content_html'     => array( 'type' => 'STRING' ),
+				'excerpt'          => array( 'type' => 'STRING' ),
+				'meta_description' => array( 'type' => 'STRING' ),
+				'focus_keyword'    => array( 'type' => 'STRING' ),
+				'tags'             => array( 'type' => 'ARRAY', 'items' => array( 'type' => 'STRING' ) ),
+				'category_ids'     => array( 'type' => 'ARRAY', 'items' => array( 'type' => 'INTEGER' ) ),
+			),
+			'required'         => array( 'title', 'content_html', 'excerpt', 'meta_description', 'focus_keyword', 'tags', 'category_ids' ),
+			'propertyOrdering' => array( 'title', 'content_html', 'excerpt', 'meta_description', 'focus_keyword', 'tags', 'category_ids' ),
+		);
+		$res = GWP_AI::generate_json( array( array( 'text' => $brief ) ), $system, $schema );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		$title   = sanitize_text_field( $res['title'] ?? '' );
+		$content = trim( (string) ( $res['content_html'] ?? '' ) );
+		if ( '' === $title || '' === $content ) {
+			return new WP_Error( 'gwp_wr', 'Jawaban AI tidak berisi judul/konten. Coba lagi.' );
+		}
+		$content = self::clean_links( wp_kses_post( $content ), $links );
+		$content = GWP_Metabox::mark_cek( $content );
+		$content .= self::references( (array) ( $r['sources'] ?? array() ), $o['language'] );
+
+		$cat_ids = array();
+		foreach ( (array) ( $res['category_ids'] ?? array() ) as $c ) {
+			$c = (int) $c;
+			if ( isset( $cats[ $c ] ) && ! in_array( $c, $cat_ids, true ) ) {
+				$cat_ids[] = $c;
+			}
+		}
+		if ( ! $cat_ids && $catdef ) {
+			$cat_ids[] = $catdef;
+		}
+		$tag_list = array();
+		foreach ( (array) ( $res['tags'] ?? array() ) as $t ) {
+			$t = trim( sanitize_text_field( $t ) );
+			if ( '' !== $t && ! in_array( mb_strtolower( $t ), array_map( 'mb_strtolower', $tag_list ), true ) ) {
+				$tag_list[] = $t;
+			}
+		}
+
+		$pid = wp_insert_post( array(
+			'post_type'     => 'post',
+			'post_status'   => 'draft',
+			'post_title'    => $title,
+			'post_content'  => $content,
+			'post_excerpt'  => sanitize_textarea_field( $res['excerpt'] ?? '' ),
+			'post_author'   => get_current_user_id() ? get_current_user_id() : GWP_YouTube::author(),
+			'post_category' => array_slice( $cat_ids, 0, 3 ),
+			'tags_input'    => array_slice( $tag_list, 0, 10 ),
+		), true );
+		if ( is_wp_error( $pid ) ) {
+			return $pid;
+		}
+		update_post_meta( $pid, '_gwp_idea_id', $a['id'] );
+		update_post_meta( $pid, '_gwp_idea_format', $fmt );
+		self::seo_meta( $pid, sanitize_text_field( $res['focus_keyword'] ?? $r['kw'] ), sanitize_text_field( $res['meta_description'] ?? '' ) );
+
+		$cek  = substr_count( $content, '[CEK:' );
+		$todo = substr_count( $content, '[TAMBAHKAN:' );
+		self::put( $a['id'], array(
+			'status'  => 'drafted',
+			'post_id' => (int) $pid,
+			'note'    => trim( GWP_AI::$note . ' Draft: ' . $cek . ' penanda [CEK], ' . $todo . ' penanda [TAMBAHKAN]. Tambahkan gambar unggulan sebelum terbit.' ),
+		) );
+		return array(
+			'id'       => $a['id'],
+			'post_id'  => (int) $pid,
+			'edit_url' => get_edit_post_link( $pid, 'raw' ),
+			'cek'      => $cek,
+			'todo'     => $todo,
+		);
+	}
+
+	/* ---------- Pembantu ---------- */
+
+	/** Kata kunci Search Console yang terkait ide → dimasukkan ke prompt agar artikel menjawab semuanya. */
+	public static function gsc_brief( $r ) {
+		$q = (array) ( $r['gsc']['queries'] ?? array() );
+		if ( ! $q ) {
+			return '';
+		}
+		$lines = array();
+		foreach ( $q as $x ) {
+			$lines[] = '- ' . $x['q'] . ' (' . $x['imp'] . ' impresi, posisi ' . $x['pos'] . ')';
+		}
+		return "\nKATA KUNCI YANG SUDAH DICARI ORANG (Search Console) — pastikan artikel menjawab semuanya secara alami, terutama di subjudul:\n" . implode( "\n", $lines ) . "\n";
+	}
+
+	private static function lang() {
+		return 'id' === GWP_Settings::get( 'language' ) ? 'Bahasa Indonesia' : 'English';
+	}
+
+	public static function format_guide( $fmt ) {
+		$g = array(
+			'listicle'     => 'Format LISTICLE: pembuka singkat (2–3 kalimat), lalu setiap item menjadi subjudul H2 bernomor ("1. Nama Item"), 1–3 paragraf per item berisi apa itu, kenapa layak masuk daftar, dan info penting (mis. studio/genre/jumlah episode/harga/lokasi/platform). Akhiri dengan penutup singkat atau ajakan berkomentar.',
+			'tips'         => 'Format TIPS & TRIK: pembuka yang menyebut masalah/kebutuhan pembaca, lalu setiap tips menjadi H2 bernomor dengan langkah konkret (boleh <ol>), tambahkan bagian "Kesalahan yang sering terjadi" bila relevan, dan penutup ringkas.',
+			'panduan'      => 'Format PANDUAN EVERGREEN: pembuka yang menjelaskan apa yang akan dipelajari, H2 per topik utama (H3 bila perlu) berurutan logis dari dasar ke lanjut, bagian FAQ (H2 "FAQ" lalu tiap pertanyaan H3 dengan jawaban singkat) di akhir, lalu kesimpulan.',
+			'perbandingan' => 'Format PERBANDINGAN: pembuka, tabel ringkas perbandingan (<table>) di awal, H2 per aspek yang dibandingkan, bagian "Mana yang cocok untuk siapa", lalu kesimpulan. Bersikap adil; jangan memihak tanpa dasar fakta.',
+			'explainer'    => 'Format EXPLAINER: paragraf pertama langsung menjawab "apa itu …" dalam 2–3 kalimat (cocok untuk featured snippet), lalu H2 tentang asal-usul/sejarah, ciri atau cara kerja, contoh populer, bagian FAQ (H2 "FAQ" lalu pertanyaan H3), dan kesimpulan.',
+		);
+		return $g[ $fmt ] ?? $g['panduan'];
+	}
+
+	/** Judul artikel yang sudah ada (terbit/draft/terjadwal) yang mirip kata kunci. */
+	public static function existing_titles( $q, $n = 10 ) {
+		$out = array();
+		$ids = get_posts( array(
+			'post_type'        => 'post',
+			'post_status'      => array( 'publish', 'draft', 'future', 'pending' ),
+			's'                => $q,
+			'posts_per_page'   => $n,
+			'fields'           => 'ids',
+			'no_found_rows'    => true,
+			'suppress_filters' => true,
+		) );
+		foreach ( $ids as $pid ) {
+			$out[] = array(
+				'id'     => (int) $pid,
+				'title'  => html_entity_decode( get_post_field( 'post_title', $pid ), ENT_QUOTES, 'UTF-8' ),
+				'status' => get_post_status( $pid ),
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Artikel di situs yang mirip (peringatan duplikat): judul yang memuat sebagian besar kata penting
+	 * dari focus keyword / judul ide.
+	 */
+	public static function similar( $q, $title = '' ) {
+		$stop  = array( 'cara', 'tips', 'trik', 'apa', 'itu', 'yang', 'dan', 'untuk', 'dari', 'dengan', 'terbaik', 'paling', 'panduan', 'lengkap', 'the', 'best', 'how', 'what', 'for', 'and', 'vs', 'di', 'ke', 'ini', 'arti' );
+		$words = array();
+		foreach ( preg_split( '/[^\p{L}\p{N}]+/u', mb_strtolower( $q ) ) as $w ) {
+			if ( mb_strlen( $w ) >= 2 && ! in_array( $w, $stop, true ) && ! in_array( $w, $words, true ) ) {
+				$words[] = $w;
+			}
+		}
+		if ( ! $words ) {
+			return array();
+		}
+		$cand = array();
+		foreach ( array_slice( $words, 0, 4 ) as $w ) {
+			foreach ( self::existing_titles( $w, 15 ) as $p ) {
+				$cand[ $p['id'] ] = $p;
+			}
+		}
+		$scored = array();
+		foreach ( $cand as $p ) {
+			$t   = mb_strtolower( $p['title'] );
+			$hit = 0;
+			foreach ( $words as $w ) {
+				if ( false !== mb_strpos( $t, $w ) ) {
+					$hit++;
+				}
+			}
+			$score = $hit / count( $words );
+			if ( $score >= ( count( $words ) <= 2 ? 1 : 0.6 ) ) {
+				$p['score'] = $score;
+				$scored[]   = $p;
+			}
+		}
+		usort( $scored, function ( $a, $b ) {
+			return $b['score'] <=> $a['score'];
+		} );
+		$out = array();
+		foreach ( array_slice( $scored, 0, 3 ) as $p ) {
+			$out[] = array(
+				'title' => $p['title'],
+				'url'   => 'publish' === $p['status'] ? get_permalink( $p['id'] ) : get_edit_post_link( $p['id'], 'raw' ),
+				'st'    => $p['status'],
+			);
+		}
+		return $out;
+	}
+
+	/** Kandidat link internal: artikel terbit yang relevan. */
+	public static function internal_links( $kw, $seed = '' ) {
+		$seen = array();
+		$out  = array();
+		$qs   = array_unique( array_filter( array( $kw, $seed ) ) );
+		// Juga coba per kata (kata kunci panjang jarang cocok persis).
+		foreach ( preg_split( '/\s+/u', (string) $kw ) as $w ) {
+			if ( mb_strlen( $w ) >= 4 ) {
+				$qs[] = $w;
+			}
+		}
+		foreach ( $qs as $q ) {
+			$ids = get_posts( array(
+				'post_type'        => 'post',
+				'post_status'      => 'publish',
+				's'                => $q,
+				'posts_per_page'   => 8,
+				'fields'           => 'ids',
+				'no_found_rows'    => true,
+				'suppress_filters' => true,
+			) );
+			foreach ( $ids as $pid ) {
+				if ( isset( $seen[ $pid ] ) ) {
+					continue;
+				}
+				$seen[ $pid ] = 1;
+				$out[]        = array(
+					'title' => html_entity_decode( get_post_field( 'post_title', $pid ), ENT_QUOTES, 'UTF-8' ),
+					'url'   => get_permalink( $pid ),
+				);
+				if ( count( $out ) >= 12 ) {
+					break 2;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/** Buang link yang tidak berasal dari daftar link internal (cegah URL karangan AI). */
+	public static function clean_links( $html, $links ) {
+		$ok = array();
+		foreach ( $links as $l ) {
+			$ok[ untrailingslashit( $l['url'] ) ] = 1;
+		}
+		return preg_replace_callback( '#<a\s[^>]*href=(["\'])(.*?)\1[^>]*>(.*?)</a>#is', function ( $m ) use ( $ok ) {
+			return isset( $ok[ untrailingslashit( html_entity_decode( $m[2] ) ) ] ) ? '<a href="' . esc_url( $m[2] ) . '">' . $m[3] . '</a>' : $m[3];
+		}, $html );
+	}
+
+	/** Daftar referensi hasil riset web, tautan rel="nofollow". */
+	public static function references( $sources, $language ) {
+		$items = array();
+		foreach ( array_slice( $sources, 0, 8 ) as $s ) {
+			$u = esc_url( $s['url'] ?? '' );
+			if ( ! $u ) {
+				continue;
+			}
+			$host  = preg_replace( '/^www\./i', '', (string) wp_parse_url( $s['url'], PHP_URL_HOST ) );
+			$label = trim( (string) ( $s['title'] ?? '' ) );
+			if ( '' === $label || $label === $host ) {
+				$label = $host;
+			} elseif ( false === stripos( $label, $host ) ) {
+				$label .= ' (' . $host . ')';
+			}
+			$items[] = '<li><a href="' . $u . '" target="_blank" rel="nofollow noopener">' . esc_html( $label ) . '</a></li>';
+		}
+		if ( ! $items ) {
+			return '';
+		}
+		return "\n<p><em>" . ( 'id' === $language ? 'Referensi' : 'References' ) . ":</em></p>\n<ul class=\"gwp-refs\">\n" . implode( "\n", $items ) . "\n</ul>";
+	}
+
+	/** Isi focus keyword & meta description untuk Yoast dan/atau Rank Math. */
+	public static function seo_meta( $pid, $kw, $desc ) {
+		$rank_math = class_exists( 'RankMath' ) || defined( 'RANK_MATH_VERSION' );
+		$yoast     = defined( 'WPSEO_VERSION' ) || ! $rank_math;
+		if ( $kw ) {
+			if ( $yoast ) {
+				update_post_meta( $pid, '_yoast_wpseo_focuskw', $kw );
+			}
+			if ( $rank_math ) {
+				update_post_meta( $pid, 'rank_math_focus_keyword', $kw );
+			}
+			update_post_meta( $pid, '_gwp_focus_keyword', $kw );
+		}
+		if ( $desc ) {
+			if ( $yoast ) {
+				update_post_meta( $pid, '_yoast_wpseo_metadesc', $desc );
+			}
+			if ( $rank_math ) {
+				update_post_meta( $pid, 'rank_math_description', $desc );
+			}
+			update_post_meta( $pid, '_gwp_meta_description', $desc );
+		}
+	}
+}

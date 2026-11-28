@@ -1,0 +1,260 @@
+=== GwiGwi Paraphraser ===
+Requires at least: 5.8
+Requires PHP: 7.4
+Stable tag: 1.22.0
+License: GPLv2 or later
+
+Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
+
+== Instalasi ==
+1. Plugins → Add New → Upload Plugin → pilih gwigwi-paraphraser.zip → Activate.
+2. Settings → GwiGwi Paraphraser → pilih penyedia (Gemini atau Claude) → isi API key-nya → Simpan.
+   Gemini: https://aistudio.google.com/apikey  |  Claude: https://platform.claude.com/settings/keys (perlu saldo kredit API, terpisah dari langganan Claude)
+3. Klik "Cek model tersedia" untuk memastikan nama model benar (default: gemini-3.8-flash).
+4. Buka Posts → Add New. Kotak "GwiGwi Paraphraser" ada di sidebar kanan.
+
+== Cara pakai ==
+1. Pilih/seret file PDF atau DOCX.
+2. Atur bahasa, gaya, panjang. Isi "Sumber" dan (sangat disarankan) "Opini / kesan saya".
+3. Klik "Parafrase & isi editor".
+4. Periksa hasil, isi semua penanda [TAMBAHKAN: …], cek fakta, lalu terbitkan.
+
+== Kotak Masuk Gmail ==
+Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran disimpan di wp-content/uploads/gwp-inbox/ (folder acak, akses langsung diblokir lewat .htaccess). Jika server memakai Nginx, tambahkan:
+  location ^~ /wp-content/uploads/gwp-inbox/ { deny all; }
+
+== Catatan ==
+* Hanya untuk Classic Editor. Post type default: post. Tambah post type lain lewat filter:
+  add_filter( 'gwp_post_types', fn( $t ) => array_merge( $t, array( 'review' ) ) );
+* File .doc (Word lama) tidak didukung; simpan ulang sebagai .docx.
+* PDF hasil scan (tanpa teks) dikirim utuh ke Gemini. Ukurannya dibatasi oleh post_max_size server.
+* Meta description & focus keyword disimpan ke Yoast SEO atau Rank Math bila salah satunya aktif.
+* Ekstraksi teks berjalan di browser (pdf.js, mammoth.js). Yang dikirim ke server dan Gemini hanya teksnya.
+
+== Lisensi pihak ketiga ==
+* pdf.js 3.11.174 (Apache-2.0), lihat assets/vendor/LICENSE-pdfjs.txt
+* mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
+
+== Changelog ==
+
+= 1.22.0 =
+* Baru: update otomatis dari GitHub (repo txdvil/gwigwi-paraphraser). Notifikasi update muncul di halaman Plugins seperti plugin biasa; bisa update satu klik atau otomatis.
+* Tab baru Pengaturan → Pembaruan: repo, token GitHub (untuk repo privat), opsi update otomatis, dan tombol "Cek pembaruan sekarang".
+* GitHub Actions: setiap tag versi (mis. v1.22.0) otomatis menjadi rilis lengkap dengan file zip plugin.
+
+= 1.21.1 =
+* Ide Artikel: kata kunci Search Console terkait topik kini juga mencakup kata kunci yang memuat sebagian kata topik (minimal separuh), diurutkan dari yang paling cocok.
+* Pesan "Riset web gagal" kini menampilkan penyebabnya (mis. kuota harian Gemini habis).
+
+= 1.21.0 =
+* Siap dipakai di banyak situs: pengaturan baru "Topik / niche situs" (kosong = slogan situs) dipakai semua instruksi AI (Ide Artikel, Google Trends, riset, saran SEO). Prompt gaya tulisan bisa memakai {niche}.
+* Pengaturan negara default Google Trends; pilihan negara baru: Korea Selatan dan Amerika Serikat.
+* Aturan terjemahan sumber kini umum untuk Jepang, Korea, dan Mandarin (nama resmi/romanisasi yang tepat).
+* Preset RSS baru: PR TIMES Gourmet dan PR TIMES Lifestyle.
+
+= 1.20.0 =
+* Ide Artikel kini memakai data Google Search Console: kata kunci terkait topik (90 hari) dan kata kunci yang sedang naik; topik boleh dikosongkan untuk ide dari kata kunci yang belum punya artikel.
+* Sumber baru: Google Trends "Trending now" (Indonesia/Jepang) lewat RSS publik; AI hanya memilih topik yang relevan dengan niche situs.
+* Setiap ide menampilkan bukti: total impresi & posisi dari Search Console, atau topik Google Trends beserta perkiraan pencarian.
+* Outline & draft otomatis diarahkan menjawab semua kata kunci Search Console yang terkait ide.
+* Peluang SEO: tab baru "Sedang naik" (7 hari terakhir vs 7 hari sebelumnya, termasuk data terbaru).
+* Perbaikan: kecocokan kata kunci kini memperhatikan angka (season 3 ≠ season 2).
+
+= 1.19.0 =
+* Baru: menu Peluang SEO dari Google Search Console (service account, akses baca saja).
+* Mendeteksi artikel yang hampir masuk halaman 1 (posisi 8–20), CTR rendah di posisi atas, kata kunci tanpa artikel khusus, traffic turun (28 hari vs 28 hari sebelumnya), dan kanibalisasi.
+* Saran AI untuk artikel lama: 3 opsi judul SEO, meta description, bagian baru siap tempel, FAQ, dan fakta yang mungkin usang (opsional cek fakta di web). Judul SEO/meta bisa diterapkan dengan satu klik (Yoast/Rank Math).
+* Kata kunci tanpa artikel bisa langsung dijadikan ide di menu Ide Artikel.
+
+= 1.18.0 =
+* Baru: menu Ide Artikel untuk artikel original (listicle, tips & trik, panduan evergreen, perbandingan, explainer).
+* Alur manual: cari ide judul (opsional cek tren di web) → riset fakta dengan pencarian web + outline yang bisa diedit → draft lengkap.
+* Pencarian web memakai Claude web search atau Gemini Google Search, dengan penyedia lain sebagai cadangan.
+* Draft otomatis berisi kategori, tag, focus keyword & meta description (Yoast/Rank Math), link internal ke artikel situs, penanda [CEK] dan [TAMBAHKAN], serta daftar Referensi dengan rel="nofollow".
+* Peringatan bila ide mirip artikel yang sudah ada.
+
+= 1.17.6 =
+* Baris "Sumber:" kini berisi hyperlink (rel="nofollow") ke halaman asli untuk sumber URL dan item RSS.
+
+= 1.17.5 =
+* Halaman web berbasis JavaScript (mis. Crunchyroll News): isi artikel kini juga dicari di data JSON halaman (JSON-LD articleBody, __NEXT_DATA__, rich text CMS seperti Storyblok/Contentful), termasuk video YouTube di dalamnya.
+* Bila halaman tetap hanya terbaca sedikit: untuk item RSS, isi dari feed ditambahkan otomatis bila lebih lengkap; muncul peringatan jumlah kata yang terbaca beserta solusinya.
+* Baru: "Tempel teks" di bawah kolom URL untuk menambahkan isi rilis/artikel secara manual sebagai sumber (bisa digabung dengan file/URL/Kotak Masuk).
+
+= 1.17.4 =
+* Rank Math: kolom Focus Keyword kini terisi dan terlihat langsung di kotak Rank Math (diisi lewat kolom Tagify-nya, sehingga tampilan, data, dan skor SEO ikut diperbarui). Meta description juga masuk ke pratinjau snippet. Keyword yang Anda ketik sendiri tidak ditimpa.
+* Draft dari YouTube menyimpan focus keyword & meta description ke Rank Math (sebelumnya hanya Yoast).
+
+= 1.17.3 =
+* Penyedia cadangan: bila penyedia AI utama gagal (kuota harian habis, sibuk, timeout), artikel & terjemahan judul otomatis memakai penyedia lain yang API key-nya terisi (Gemini ↔ Claude). Catatan tampil di editor. Bisa dimatikan di tab AI & API Key.
+* Kuota harian Gemini Free Tier dikenali: tidak diulang percuma, langsung model cadangan, pesan menampilkan jam kuota pulih dalam zona waktu situs.
+
+= 1.17.2 =
+* Parafrase dengan Gemini: model Gemini 3/4 memakai mode berpikir "low" untuk menulis (jauh lebih cepat; otomatis dimatikan bila model tidak mendukung), batas waktu 4 menit, dan bila model utama timeout langsung dicoba model cadangan. Pesan timeout lebih jelas.
+* Teks halaman web/RSS yang sangat panjang dibatasi 30.000 karakter.
+* Batas waktu proses latar belakang dinaikkan ke 10 menit.
+
+= 1.17.1 =
+* YouTube: perbaikan "cURL error 28 / Operation timed out" pada video panjang. Video kini diproses Gemini dengan resolusi rendah (jauh lebih cepat, suara & teks layar tetap terbaca), batas waktu 7 menit, dan video lebih dari 20 menit dipecah per bagian 15 menit (durasi dari YouTube Data API) lalu catatannya digabung. Bila durasi tidak diketahui dan proses utuh kehabisan waktu, otomatis beralih ke mode per bagian.
+* Status menampilkan progres, mis. "Menonton video… (bagian 2 dari 4)".
+* Timeout tidak lagi diulang ke model cadangan (menghindari menunggu dua kali).
+
+= 1.17.0 =
+* Plugin kini punya menu utama sendiri di sidebar admin (dekat Posts/Pages) dengan badge jumlah rilis baru, dan submenu: Kotak Masuk, Tulis dari Rilis, YouTube, RSS, Kontak Email, Pengaturan. Menu di bawah Settings dihapus; link lama otomatis dialihkan.
+* Halaman Kotak Masuk penuh (hingga 100 rilis) dengan filter label, muat ulang, dan draft YouTube.
+* Submenu YouTube/RSS langsung membuka tab yang sesuai; parameter ?tab= didukung.
+
+= 1.16.0 =
+* RSS: mode "halaman daftar" untuk situs/kategori tanpa RSS. Bila URL tidak punya feed, daftar artikel dibaca langsung dari halaman HTML (menu, header, footer, sidebar diabaikan). PR TIMES dikenali khusus (link rilis /main/html/rd/p/…, tanggal JST dikonversi ke zona situs), contoh: https://prtimes.jp/entertainment/.
+* Contoh siap pakai PR TIMES diganti ke kategori Entertainment.
+
+= 1.15.2 =
+* Terjemahan judul RSS kini juga berjalan untuk item yang masuk sebelum update: begitu Kotak Masuk/Dashboard dibuka, terjemahan dijalankan di latar belakang dan widget memperbarui diri. Pemetaan hasil terjemahan lebih andal (berdasarkan nomor baris).
+* Mengubah saringan feed (kata kunci/kategori/pengecualian) atau menghapus feed langsung membersihkan Kotak Masuk dari item yang tidak cocok lagi.
+* Status terjemahan terakhir & jumlah item yang dibersihkan tampil di tab RSS.
+
+= 1.15.1 =
+* RSS: judul rilis berbahasa Jepang/Korea/Mandarin otomatis diterjemahkan ke bahasa Inggris di Kotak Masuk & widget Dashboard (judul asli tampil kecil di bawahnya). Memakai penyedia AI yang aktif, satu permintaan per batch hingga 25 judul.
+* Aturan penulisan: sumber berbahasa apa pun ditulis seluruhnya dalam bahasa artikel pilihan; judul anime/manga/game memakai judul resmi internasional atau romaji, nama orang dalam romaji, tag dalam huruf Latin.
+
+= 1.15.0 =
+* Baru: pengaturan "Nama media" dan "Judul bagian opini" (tab Tulisan & Perilaku) agar plugin bisa dipakai di situs lain tanpa mengubah kode. Semua instruksi AI, judul bagian opini, draft YouTube, baris sumber, nama menu, kotak editor, dan halaman Kontak Email mengikuti isian ini. Kosong = judul situs. Situs lama otomatis tetap "GwiGwi".
+* Prompt gaya tulisan mendukung penanda {media}.
+
+= 1.14.1 =
+* RSS: link halaman Crunchyroll News (crunchyroll.com/news) otomatis diarahkan ke feed resminya (cr-news-api-service). Halaman lain tanpa link RSS dicoba juga /feed, /rss, /rss.xml, /feed.xml, /atom.xml, /index.rdf.
+* Pesan error feed lebih jelas (tidak ada feed, diblokir anti-bot, situs tidak bisa dihubungi).
+
+= 1.14.0 =
+* Baru: Sumber RSS (tab RSS di Pengaturan). Pantau banyak feed (RSS 1.0/2.0/Atom, atau URL halaman biasa dengan auto-discovery) setiap jam; saring dengan kata kunci (termasuk bahasa Jepang), kategori feed, dan kata pengecualian. Item yang cocok masuk Kotak Masuk & widget Dashboard dengan badge label feed dan kata kunci yang cocok.
+* Saat diproses, halaman rilis aslinya diambil utuh (teks, gambar, video); ringkasan feed dipakai bila halaman tidak bisa dibuka. Nama perusahaan di kolom Sumber ditentukan AI dari isi rilis.
+* Contoh siap pakai: PR TIMES (anime & manga), Anime News Network. Tombol Cek per feed untuk mencoba langsung.
+* Jumlah teks berbahasa Jepang/Korea/Mandarin ditampilkan dalam karakter.
+
+= 1.13.2 =
+* Jadwal cepat di kotak Publish: +1 jam, +3 jam, Besok 08:00, atau pilih jam (36 jam ke depan). Mengikuti zona waktu situs, dibulatkan ke 5 menit, dan memperingatkan bila lebih awal dari embargo.
+
+= 1.13.1 =
+* Notifikasi saat parafrase selesai atau gagal: notifikasi desktop (saat tab/aplikasi lain sedang dibuka), bunyi, dan judul tab berkedip. Bisa dimatikan lewat centang "Beri tahu saat selesai".
+
+= 1.13.0 =
+* Baru: sumber dari URL. Tempel link press release di website resmi: plugin mengambil judul, isi utama (menu, sidebar, footer, tombol share dibuang), tanggal, gambar (og:image + gambar artikel resolusi terbesar), dan video YouTube (embed, link langsung, bit.ly/redirect). Kolom Sumber otomatis "Press release <nama situs>".
+* Link langsung ke file PDF/DOCX diunduh dan dibaca seperti upload file.
+* Beberapa URL bisa digabung (mis. rilis + halaman produk), juga dengan file atau rilis Kotak Masuk.
+* Halaman yang diblokir anti-bot atau dimuat lewat JavaScript diberi pesan jelas beserta solusinya (simpan sebagai PDF lalu upload).
+
+= 1.12.1 =
+* Gambar yang diunggah plugin (featured, isi artikel, thumbnail YouTube) diberi judul sesuai judul artikel, bukan "Auto Draft". Gambar lama berjudul "Auto Draft" diperbaiki otomatis sekali jalan, dan judul generik ikut diperbarui saat artikel disimpan.
+* Hyperlink tersembunyi di PDF/DOCX (mis. "Watch the launch trailer here") diikuti di server; bila menuju video YouTube (langsung, lewat redirect, atau halaman yang menyematkan video) otomatis disematkan. Link press kit/unduhan tidak dibuka.
+
+= 1.12.0 =
+* Embargo: tanggal & jam embargo di body email/lampiran dibaca lengkap dengan zona waktunya (WIB/WITA/WIT/GMT/SGT/JST/…), dikonversi ke zona waktu situs, lalu tanggal terbit otomatis diatur menjadi Jadwalkan.
+* Peringatan merah di kotak plugin; hijau bila embargo sudah lewat. Konfirmasi bila mencoba terbit lebih awal dari embargo.
+* Zona waktu yang tidak disebut di rilis dianggap WIB dan diberi tanda untuk diperiksa.
+
+= 1.11.3 =
+* Deteksi video YouTube di body email diperluas: link pelacak/pemendek (Mailchimp, SendGrid, HubSpot, bit.ly, s.id, dll.) diikuti sampai tujuan akhirnya, link ter-encode (google.com/url?q=…), thumbnail video (i.ytimg.com) yang ditautkan, m.youtube.com, /live/, /shorts/. Link berhenti langganan tidak pernah dibuka.
+* Rilis lama di Kotak Masuk dipindai ulang saat diproses.
+* Hingga 10 video per artikel.
+
+= 1.11.2 =
+* Kolom "Video/Audio Embed" tema kini dikenali langsung dari editor: nama field-nya dipelajari otomatis saat membuka post, draft YouTube yang terlanjur tersimpan di field yang salah diperbaiki, dan kolom yang kosong diisi kode embed.
+
+= 1.11.1 =
+* Artikel dari press release kini otomatis memilih 1–2 kategori yang sesuai (hanya dari kategori yang sudah ada di situs) dan mencentangnya di kotak Kategori; "Uncategorized" dilepas.
+* Tag dari press release mengutamakan tag yang sudah ada di situs.
+
+= 1.11.0 =
+* Draft dari YouTube dibuat sebagai post format Video, dan kode embed YouTube diisi ke kolom "Video/Audio Embed" tema (nama custom field dideteksi otomatis dari artikel video lama; cadangan mvp_video_embed).
+* Video tidak lagi disematkan dua kali di isi artikel (bisa diaktifkan kembali).
+* Artikel video lama yang videonya hanya ada di kolom embed tema ikut dikenali sebagai "sudah ada artikel".
+
+= 1.10.1 =
+* Perbaikan "Gagal menghubungi server" saat Cek sekarang: pengecekan berjalan di latar belakang dan memakai indeks video (ribuan artikel diperiksa dalam hitungan detik), tidak lagi satu kueri per video.
+* Deteksi Shorts untuk video lama dipindah ke saat diproses.
+* Pesan error kini menampilkan kode HTTP dan isinya.
+
+= 1.10.0 =
+* Halaman Pengaturan memakai tab (AI & API Key, Tulisan & Perilaku, Gambar, Kotak Masuk Gmail, YouTube, Riwayat); setelah disimpan kembali ke tab yang sama.
+* YouTube: kotak masuk video lama (default 10) berisi video yang belum punya artikel, dengan tombol Buat draft / Abaikan di Dashboard dan tab YouTube. Setiap ada yang keluar, otomatis diisi video lebih lama berikutnya (lewat YouTube Data API; tanpa key hanya 15 video terbaru).
+* Klaim [CEK: …] disorot kuning di editor. Sorotan hilang otomatis setelah teks [CEK] dihapus/diganti dan disimpan.
+* Peringatan sebelum Terbitkan bila masih ada [CEK: …] atau [TAMBAHKAN: …].
+
+= 1.9.0 =
+* Baru: Sumber YouTube. Video baru di channel (lewat RSS, dicek tiap jam) otomatis dibuatkan draft artikel: Gemini menonton video publik, lalu penulis AI (Claude/Gemini) menulis artikel dengan embed video di atas, kategori dari kategori yang sudah ada di situs, tag (mengutamakan tag yang sudah ada), focus keyword & meta description Yoast, dan thumbnail resolusi tertinggi sebagai featured image.
+* Shorts terdeteksi otomatis dan dibuatkan artikel versi ringkas (bisa dimatikan).
+* Saat pertama terhubung, video lama tidak diproses otomatis; tombol "Buat draft" per video di Pengaturan.
+* Tidak membuat draft ganda bila video sudah punya artikel (dibuat otomatis atau manual).
+* Gagal (misalnya video belum publik, API sibuk) dicoba ulang otomatis hingga 3 kali; tombol "Coba lagi" di Dashboard.
+* Widget Dashboard menampilkan bagian "Draft dari video GwiGwi" dengan badge YouTube/Shorts.
+= 1.8.0 =
+* Pantau beberapa label/filter Gmail sekaligus (pisahkan dengan koma di Settings → GwiGwi Paraphraser → Label Gmail).
+* Setiap rilis menampilkan badge berwarna sesuai label Gmail-nya, di Kotak Masuk editor dan widget Dashboard; tombol filter per label.
+* Skrip Apps Script v5 (WAJIB salin ulang).
+
+= 1.7.2 =
+* Penanda {gambar_url} (dari plugin kirim email lama): URL featured image artikel; cadangan gambar pertama di artikel, lalu ikon situs.
+* URL gambar/link berkarakter non-ASCII (mis. "—" di nama file) otomatis di-encode agar gambar tetap tampil di Gmail & aplikasi email lain.
+* Peringatan di halaman kontak bila template memakai penanda yang tidak dikenal.
+
+= 1.7.1 =
+* Isi email mendukung HTML (pilih "Jenis konten: HTML"): template lengkap dengan <html>, <style>, tabel, gambar, tombol. Nilai penanda di-escape otomatis agar template tidak rusak. Tombol Pratinjau di halaman kontak.
+* Setiap email juga membawa versi teks otomatis (AltBody) agar lebih ramah filter spam.
+
+= 1.7.0 =
+* Pengirim press release baru otomatis ditambahkan ke kontak saat email masuk Kotak Masuk (nama dari email, perusahaan ditebak dari domain lalu diperbaiki AI dari isi rilis). Kontak otomatis ditandai kuning di halaman kontak sampai Anda periksa & simpan. Alamat noreply diabaikan.
+* Impor kontak dari plugin kirim email lama (dideteksi otomatis dari database).
+* BCC untuk setiap email yang dikirim.
+* Perbaikan: menyimpan halaman kontak tidak lagi menghapus kontak yang masuk otomatis saat halaman sedang terbuka.
+
+= 1.6.1 =
+* Kolom Sumber diisi nama perusahaan pengirim (bukan nama orang): dari kolom Perusahaan di daftar kontak; bila pengirim belum ada di kontak, AI menentukan nama resmi perusahaan/brand dari isi press release (tebakan domain hanya sementara). Isian manual tidak ditimpa.
+* Nama perusahaan dari AI juga mengisi kolom Perusahaan untuk kontak baru di kotak "Kirim Email saat Publish".
+
+= 1.6.0 =
+* Kirim Email saat Publish (fitur plugin pengirim email digabung ke plugin ini): daftar kontak (nama, perusahaan, email) di Settings → GwiGwi Kontak Email, impor/ekspor CSV, pilih kontak per artikel, jeda antar-email (default 1 menit), terkirim otomatis saat publish termasuk publish terjadwal, status terkirim/gagal per kontak.
+* Pengirim press release dari Kotak Masuk otomatis terpilih (memakai alamat Reply-To bila ada); pengirim baru ditawarkan untuk ditambahkan ke kontak. Pengirim rilis dikirimi paling awal.
+* Email ke pengirim rilis dikirim sebagai balasan di thread email aslinya (Re: subjek + In-Reply-To).
+* Perbaikan: alamat email pengirim ("Nama <email>") kini tersimpan utuh di Kotak Masuk.
+* Skrip Apps Script v4 (mengirim Reply-To & Message-ID asli). WAJIB salin ulang skrip.
+
+= 1.5.1 =
+* Rilis terbaru (menurut tanggal email di Gmail) selalu di paling atas, di editor maupun Dashboard; diurutkan ulang di PHP agar tidak terpengaruh plugin pengurut post. Tanggal item dari versi lama dibetulkan otomatis.
+* Tombol "Muat ulang" di widget Dashboard (tanpa reload halaman) + muat ulang otomatis tiap 5 menit; rilis yang baru masuk disorot.
+
+= 1.5.0 =
+* Tanggal di Kotak Masuk & widget Dashboard = waktu email diterima di Gmail (bukan waktu masuk ke plugin).
+* Hanya rilis dari N hari terakhir (default 7, bisa diatur) yang dikirim, disimpan, dan ditampilkan.
+* Tanda "Mungkin sudah tayang": rilis yang judulnya mirip artikel yang sudah terbit/terjadwal dalam 14 hari terakhir.
+* Pembersihan otomatis harian: rilis kedaluwarsa dihapus lampirannya; catatan rilis > 30 hari dihapus total. Info pemakaian penyimpanan di halaman pengaturan.
+* Skrip Apps Script v3 (mengikuti rentang hari). Disarankan salin ulang skrip.
+
+= 1.4.1 =
+* Widget "Kotak Masuk Press Release" di Dashboard (khusus Administrator): daftar rilis belum diproses, tombol "Proses rilis" (membuka post baru dan langsung memuat rilis) dan "Abaikan".
+
+= 1.4.0 =
+* Kotak Masuk memahami 4 jenis email press release: konten di body (teks + gambar inline/ber-link), pemberitahuan + lampiran, ringkasan + lampiran, dan link cloud (+password).
+* Satu tombol "Proses rilis" menggabungkan isi email + semua lampiran + file dari link cloud; AI diberi tahu bahwa isi email bisa hanya ringkasan.
+* Link cloud: Dropbox (file & folder .zip), Google Drive (file publik), Google Docs diunduh otomatis. Link berpassword/lainnya (Box, OneDrive, WeTransfer, MEGA, dll.) ditampilkan dengan password + tombol salin; file hasil unduhan cukup diseret ke kolom upload dan otomatis digabung.
+* Video YouTube dari body email, teks, dan hyperlink di PDF/DOCX disematkan di artikel (AI menaruhnya di tempat yang relevan).
+* Deteksi embargo: peringatan merah bila press release menyebut waktu embargo.
+* Skrip Apps Script v2: gambar inline ikut terkirim, lampiran .doc dikonversi ke .docx lewat Google Drive, lampiran dikirim satu per satu mengikuti batas upload hosting, lampiran yang dilewati tercatat. WAJIB salin ulang skrip dari halaman pengaturan.
+
+= 1.3.0 =
+* Kotak Masuk Press Release: email berlabel tertentu di Gmail dikirim otomatis (Google Apps Script) dan tampil di atas kolom upload. Rilis hilang dari daftar setelah artikelnya disimpan atau diabaikan; lampirannya ikut dihapus dari server.
+* Skrip Apps Script siap salin (URL & kunci sudah terisi) di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail.
+* Seluruh fitur plugin kini khusus Administrator (kotak editor, semua proses AJAX, pengaturan).
+
+= 1.2.0 =
+* Gambar otomatis: featured image + minimal 1 gambar di artikel. Sumber: gambar di dalam PDF/DOCX press release, lalu pencarian (Openverse gratis berlisensi CC, atau Brave Image Search).
+* Panel gambar di editor: ★ jadikan featured, ＋ sisipkan ke artikel, dan cari gambar lain.
+* Opini AI: bila kolom opini kosong, AI menulis bagian "Pendapat GwiGwi" (analisis redaksi, tanpa klaim pernah mencoba; fakta di luar sumber ditandai [CEK: …]).
+* Perbaikan Yoast/Rank Math: focus keyword & meta description langsung tampil di kotak Yoast, dan disimpan lewat Yoast sendiri (tidak menimpa isian manual).
+
+= 1.1.0 =
+* Pilihan penyedia AI: Google Gemini atau Anthropic Claude (default claude-sonnet-5-5, cadangan claude-haiku-5-5).
+* Proses AI berjalan di latar belakang dan browser mengecek hasilnya tiap 3 detik, supaya tidak kena timeout Cloudflare (error 524) atau timeout hosting.
+
+= 1.0.1 =
+* Coba ulang otomatis (3x, jeda 2 dan 5 detik) saat Gemini sibuk (503/500/504) atau rate limit (429).
+* Model cadangan otomatis (default gemini-3.5-flash-lite) bila model utama tetap sibuk.

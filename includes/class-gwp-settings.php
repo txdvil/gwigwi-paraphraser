@@ -1,0 +1,831 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class GWP_Settings {
+
+	const OPTION = 'gwp_settings';
+
+	public static function defaults() {
+		return array(
+			'provider'        => 'gemini',
+			'api_key'         => '',
+			'claude_api_key'  => '',
+			'claude_model'    => 'claude-sonnet-5-5',
+			'claude_fallback_model' => 'claude-haiku-5-5',
+			'model'           => 'gemini-3.8-flash',
+			'fallback_model'  => 'gemini-3.5-flash-lite',
+			'language'        => 'id',
+			'tone'            => 'santai',
+			'length'          => 'sedang',
+			'provider_fallback' => 1,
+			'brand_name'      => '',
+			'opinion_heading' => '',
+			'site_niche'      => '',
+			'trends_geo'      => 'ID',
+			'style_prompt'    => "Kamu adalah penulis untuk {media}, media online Indonesia tentang {niche}.\n- Gaya bahasa santai tapi informatif, seperti ngobrol dengan pembaca yang paham topik ini.\n- Pakai istilah yang umum dipakai komunitasnya tanpa berlebihan.\n- Paragraf pendek (2-4 kalimat), gunakan subjudul H2/H3 bila artikel cukup panjang.\n- Jangan clickbait dan jangan melebih-lebihkan.",
+			'temperature'     => 0.7,
+			'opinion_ai'      => 1,
+			'image_auto'      => 1,
+			'image_search'    => 'openverse',
+			'brave_api_key'   => '',
+			'inbox_key'       => '',
+			'inbox_label'     => 'Press Release',
+			'inbox_days'      => 7,
+			'credit_source'   => 1,
+			'opinion_slots'   => 1,
+			'auto_draft'      => 0,
+			'chunk_threshold' => 60000,
+			'max_file_mb'     => 15,
+			'yt_enabled'      => 0,
+			'yt_channel'      => '',
+			'yt_channel_id'   => '',
+			'yt_shorts'       => 1,
+			'yt_length'       => 'sedang',
+			'yt_author'       => 0,
+			'yt_api_key'      => '',
+			'yt_backlog'      => 10,
+			'yt_format_video' => 1,
+			'yt_embed_key'    => '',
+			'yt_body_embed'   => 0,
+			'rss_feeds'       => array(),
+		);
+	}
+
+	public static function get( $key = null ) {
+		$opts = wp_parse_args( (array) get_option( self::OPTION, array() ), self::defaults() );
+		if ( null === $key ) {
+			return $opts;
+		}
+		return isset( $opts[ $key ] ) ? $opts[ $key ] : null;
+	}
+
+	/** Nama media (kosong = judul situs). Situs lama yang belum punya isian dianggap "GwiGwi". */
+	public static function brand() {
+		$raw = (array) get_option( self::OPTION, array() );
+		if ( isset( $raw['brand_name'] ) ) {
+			$b = trim( (string) $raw['brand_name'] );
+		} else {
+			$b = $raw ? 'GwiGwi' : '';
+		}
+		if ( '' === $b ) {
+			$b = trim( wp_strip_all_tags( html_entity_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES, 'UTF-8' ) ) );
+		}
+		return '' !== $b ? $b : 'Redaksi';
+	}
+
+	const GWIGWI_NICHE = 'pop culture Jepang, anime, manga, game, film, teknologi & gadget, dan travel Jepang';
+
+	/**
+	 * Topik/niche situs untuk semua instruksi AI (ide artikel, Google Trends, riset).
+	 * Kosong = slogan situs (Settings → General → Tagline). Situs GwiGwi lama memakai niche bawaan GwiGwi.
+	 */
+	public static function niche() {
+		$n = trim( (string) self::get( 'site_niche' ) );
+		if ( '' !== $n ) {
+			return $n;
+		}
+		if ( 'gwigwi' === strtolower( self::brand() ) ) {
+			return self::GWIGWI_NICHE;
+		}
+		$t = trim( wp_strip_all_tags( html_entity_decode( (string) get_bloginfo( 'description' ), ENT_QUOTES, 'UTF-8' ) ) );
+		return '' !== $t ? $t : 'topik yang biasa dibahas situs ini';
+	}
+
+	/** Negara default Google Trends, mis. array( 'ID', 'JP' ). */
+	public static function trends_geos() {
+		$g = array_filter( array_map( 'trim', explode( ',', strtoupper( (string) self::get( 'trends_geo' ) ) ) ) );
+		return $g ? array_values( $g ) : array( 'ID' );
+	}
+
+	/** Judul bagian opini di akhir artikel. */
+	public static function opinion_heading() {
+		$h = trim( (string) self::get( 'opinion_heading' ) );
+		return '' !== $h ? str_replace( '{media}', self::brand(), $h ) : 'Pendapat ' . self::brand();
+	}
+
+	/** Judul menu/kotak plugin. */
+	public static function menu_title() {
+		return self::brand() . ' Paraphraser';
+	}
+
+	/** Prompt gaya dengan {media} diganti nama media. */
+	public static function style_prompt() {
+		return str_replace( array( '{media}', '{niche}' ), array( self::brand(), self::niche() ), (string) self::get( 'style_prompt' ) );
+	}
+
+	public static function init() {
+		add_action( 'admin_init', array( __CLASS__, 'register' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+	}
+
+	public static function assets( $hook ) {
+		if ( ! GWP_Admin_Menu::is_settings_hook( $hook ) ) {
+			return;
+		}
+		wp_enqueue_script( 'gwp-settings', GWP_URL . 'assets/js/settings.js', array( 'jquery' ), GWP_VERSION, true );
+		wp_localize_script( 'gwp-settings', 'GWP_SETTINGS', array(
+			'ajax'  => admin_url( 'admin-ajax.php' ),
+			'nonce' => wp_create_nonce( 'gwp_nonce' ),
+		) );
+	}
+
+	public static function register() {
+		register_setting( 'gwp_settings_group', self::OPTION, array( __CLASS__, 'sanitize' ) );
+	}
+
+	public static function sanitize( $in ) {
+		$old = self::get();
+		$d   = self::defaults();
+		$out = array();
+
+		// API key: kosong = pertahankan key lama (field password tidak menampilkan isi).
+		$key            = isset( $in['api_key'] ) ? trim( sanitize_text_field( $in['api_key'] ) ) : '';
+		$out['api_key'] = '' === $key ? $old['api_key'] : $key;
+		if ( ! empty( $in['api_key_clear'] ) ) {
+			$out['api_key'] = '';
+		}
+
+		$out['provider'] = in_array( $in['provider'] ?? '', array( 'gemini', 'claude' ), true ) ? $in['provider'] : $d['provider'];
+		$ck                     = isset( $in['claude_api_key'] ) ? trim( sanitize_text_field( $in['claude_api_key'] ) ) : '';
+		$out['claude_api_key']  = '' === $ck ? $old['claude_api_key'] : $ck;
+		if ( ! empty( $in['claude_api_key_clear'] ) ) {
+			$out['claude_api_key'] = '';
+		}
+		$cm                            = isset( $in['claude_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in['claude_model'] ) : '';
+		$out['claude_model']           = $cm ? $cm : $d['claude_model'];
+		$out['claude_fallback_model']  = isset( $in['claude_fallback_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in['claude_fallback_model'] ) : '';
+
+		$model        = isset( $in['model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in['model'] ) : '';
+		$out['model'] = $model ? $model : $d['model'];
+
+		$fb                    = isset( $in['fallback_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in['fallback_model'] ) : '';
+		$out['fallback_model'] = $fb; // boleh kosong = tanpa cadangan.
+
+		$out['language']        = in_array( $in['language'] ?? '', array( 'id', 'en' ), true ) ? $in['language'] : $d['language'];
+		$out['tone']            = in_array( $in['tone'] ?? '', array( 'santai', 'formal', 'netral' ), true ) ? $in['tone'] : $d['tone'];
+		$out['length']          = in_array( $in['length'] ?? '', array( 'pendek', 'sedang', 'panjang' ), true ) ? $in['length'] : $d['length'];
+		$raw_old                = (array) get_option( self::OPTION, array() );
+		$legacy                 = $raw_old && ! array_key_exists( 'brand_name', $raw_old ); // situs lama: anggap "GwiGwi"
+		$out['provider_fallback'] = isset( $in['provider_key_form'] ) ? ( empty( $in['provider_fallback'] ) ? 0 : 1 ) : (int) ( $old['provider_fallback'] ?? 1 );
+		$out['brand_name']      = isset( $in['brand_name'] ) ? sanitize_text_field( $in['brand_name'] ) : ( $legacy ? 'GwiGwi' : (string) ( $old['brand_name'] ?? '' ) );
+		$out['opinion_heading'] = isset( $in['opinion_heading'] ) ? sanitize_text_field( $in['opinion_heading'] ) : (string) ( $old['opinion_heading'] ?? '' );
+		$out['site_niche']      = isset( $in['site_niche'] ) ? sanitize_text_field( $in['site_niche'] ) : (string) ( $old['site_niche'] ?? '' );
+		$tg                     = isset( $in['trends_geo'] ) ? strtoupper( sanitize_text_field( $in['trends_geo'] ) ) : (string) ( $old['trends_geo'] ?? 'ID' );
+		$out['trends_geo']      = preg_match( '/^[A-Z]{2}(,[A-Z]{2})*$/', $tg ) ? $tg : 'ID';
+		$out['style_prompt']    = isset( $in['style_prompt'] ) ? sanitize_textarea_field( $in['style_prompt'] ) : $d['style_prompt'];
+		$out['temperature']     = min( 2, max( 0, (float) ( $in['temperature'] ?? $d['temperature'] ) ) );
+		$out['opinion_ai']      = empty( $in['opinion_ai'] ) ? 0 : 1;
+		$out['image_auto']      = empty( $in['image_auto'] ) ? 0 : 1;
+		$out['image_search']    = in_array( $in['image_search'] ?? '', array( 'none', 'openverse', 'brave' ), true ) ? $in['image_search'] : $d['image_search'];
+		$bk                     = isset( $in['brave_api_key'] ) ? trim( sanitize_text_field( $in['brave_api_key'] ) ) : '';
+		$out['brave_api_key']   = '' === $bk ? $old['brave_api_key'] : $bk;
+		if ( ! empty( $in['brave_api_key_clear'] ) ) {
+			$out['brave_api_key'] = '';
+		}
+		if ( ! empty( $in['inbox_key_new'] ) ) {
+			$out['inbox_key'] = wp_generate_password( 40, false, false );
+		} elseif ( ! empty( $in['inbox_key'] ) && strlen( (string) $in['inbox_key'] ) >= 32 ) {
+			$out['inbox_key'] = preg_replace( '/[^A-Za-z0-9]/', '', (string) $in['inbox_key'] ); // dari GWP_Inbox::regenerate_key().
+		} else {
+			$out['inbox_key'] = (string) ( $old['inbox_key'] ?? '' );
+		}
+		$lbl                = isset( $in['inbox_label'] ) ? implode( ', ', array_unique( array_filter( array_map( 'trim', explode( ',', sanitize_text_field( $in['inbox_label'] ) ) ) ) ) ) : '';
+		$out['inbox_label'] = $lbl ? $lbl : $d['inbox_label'];
+		$out['inbox_days']  = isset( $in['inbox_days'] ) ? max( 1, min( 30, (int) $in['inbox_days'] ) ) : (int) ( $old['inbox_days'] ?? $d['inbox_days'] );
+		$out['credit_source']   = empty( $in['credit_source'] ) ? 0 : 1;
+		$out['opinion_slots']   = empty( $in['opinion_slots'] ) ? 0 : 1;
+		$out['auto_draft']      = empty( $in['auto_draft'] ) ? 0 : 1;
+		$out['chunk_threshold'] = max( 10000, (int) ( $in['chunk_threshold'] ?? $d['chunk_threshold'] ) );
+		$out['max_file_mb']     = min( 50, max( 1, (int) ( $in['max_file_mb'] ?? $d['max_file_mb'] ) ) );
+
+		// Sumber YouTube.
+		$out['yt_enabled'] = empty( $in['yt_enabled'] ) ? 0 : 1;
+		$out['yt_shorts']  = empty( $in['yt_shorts'] ) ? 0 : 1;
+		$out['yt_length']  = in_array( $in['yt_length'] ?? '', array( 'pendek', 'sedang', 'panjang' ), true ) ? $in['yt_length'] : $d['yt_length'];
+		$out['yt_author']  = isset( $in['yt_author'] ) ? absint( $in['yt_author'] ) : (int) $old['yt_author'];
+		$out['yt_format_video'] = empty( $in['yt_format_video'] ) ? 0 : 1;
+		$out['yt_body_embed']   = empty( $in['yt_body_embed'] ) ? 0 : 1;
+		$out['yt_embed_key']    = isset( $in['yt_embed_key'] ) ? sanitize_key( $in['yt_embed_key'] ) : (string) $old['yt_embed_key'];
+		$out['yt_backlog'] = isset( $in['yt_backlog'] ) ? max( 1, min( 30, (int) $in['yt_backlog'] ) ) : (int) $old['yt_backlog'];
+		$yk                = isset( $in['yt_api_key'] ) ? trim( sanitize_text_field( $in['yt_api_key'] ) ) : '';
+		$out['yt_api_key'] = '' === $yk ? (string) $old['yt_api_key'] : $yk;
+		if ( ! empty( $in['yt_api_key_clear'] ) ) {
+			$out['yt_api_key'] = '';
+		}
+		$chan              = isset( $in['yt_channel'] ) ? trim( sanitize_text_field( $in['yt_channel'] ) ) : (string) $old['yt_channel'];
+		$out['yt_channel'] = $chan;
+		$out['yt_channel_id'] = (string) $old['yt_channel_id'];
+		if ( '' === $chan ) {
+			$out['yt_channel_id'] = '';
+		} elseif ( $chan !== $old['yt_channel'] || ! $old['yt_channel_id'] ) {
+			$cid = GWP_YouTube::resolve_channel( $chan );
+			if ( is_wp_error( $cid ) ) {
+				$out['yt_channel_id'] = '';
+				add_settings_error( self::OPTION, 'gwp_yt', 'YouTube: ' . $cid->get_error_message() );
+			} else {
+				if ( $cid !== $old['yt_channel_id'] ) {
+					delete_option( 'gwp_yt_baseline' ); // channel baru: video lama jangan diproses otomatis.
+				}
+				$out['yt_channel_id'] = $cid;
+			}
+		}
+		if ( ! $out['yt_enabled'] || ! $out['yt_channel_id'] ) {
+			wp_clear_scheduled_hook( 'gwp_yt_check' );
+		}
+
+		// Sumber RSS (baris tabel; kosong = semua feed dihapus).
+		$out['rss_feeds'] = isset( $in['rss_present'] ) ? GWP_Rss::sanitize_feeds( $in['rss'] ?? array() ) : ( is_array( $old['rss_feeds'] ?? null ) ? $old['rss_feeds'] : array() );
+		return $out;
+	}
+
+	public static function render( $tab = '' ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$o = self::get();
+		$n = self::OPTION;
+		// Tab awal: dari submenu (YouTube/RSS) atau parameter ?tab=.
+		if ( ! $tab && isset( $_GET['tab'] ) ) { // phpcs:ignore
+			$tab = sanitize_key( wp_unslash( $_GET['tab'] ) ); // phpcs:ignore
+		}
+		$titles = array( 'youtube' => 'YouTube', 'rss' => 'Sumber RSS' );
+		?>
+		<div class="wrap" data-gwp-tab="<?php echo esc_attr( $tab ); ?>">
+			<h1><?php echo esc_html( isset( $titles[ $tab ] ) && ! isset( $_GET['tab'] ) ? $titles[ $tab ] : self::menu_title() ); ?></h1>
+			<?php settings_errors(); // halaman menu utama tidak menampilkannya otomatis ?>
+			<form method="post" action="options.php">
+				<?php settings_fields( 'gwp_settings_group' ); ?>
+				<?php
+				$gwp_tabs = array(
+					'ai'      => 'AI &amp; API Key',
+					'tulisan' => 'Tulisan &amp; Perilaku',
+					'gambar'  => 'Gambar',
+					'gmail'   => 'Kotak Masuk Gmail' . ( GWP_Inbox::count_new() ? ' <span class="gwp-tab-count">' . (int) GWP_Inbox::count_new() . '</span>' : '' ),
+					'youtube' => 'YouTube' . ( $o['yt_enabled'] && $o['yt_channel_id'] ? ' <span class="gwp-tab-dot" title="Aktif"></span>' : '' ),
+					'rss'     => 'RSS' . ( GWP_Rss::feeds( true ) ? ' <span class="gwp-tab-dot" title="Aktif"></span>' : '' ),
+					'riwayat' => 'Riwayat',
+					'pembaruan' => 'Pembaruan',
+				);
+				?>
+				<nav class="nav-tab-wrapper gwp-tabs">
+					<?php foreach ( $gwp_tabs as $gwp_k => $gwp_l ) : ?>
+						<a href="#tab-<?php echo esc_attr( $gwp_k ); ?>" class="nav-tab" data-tab="<?php echo esc_attr( $gwp_k ); ?>"><?php echo wp_kses_post( $gwp_l ); ?></a>
+					<?php endforeach; ?>
+				</nav>
+				<div class="gwp-tab" data-tab="ai">
+				<h2>Penyedia AI</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Pakai</th>
+						<td>
+							<label style="margin-right:16px"><input type="radio" name="<?php echo esc_attr( $n ); ?>[provider]" value="gemini" <?php checked( $o['provider'], 'gemini' ); ?>> Google Gemini</label>
+							<label><input type="radio" name="<?php echo esc_attr( $n ); ?>[provider]" value="claude" <?php checked( $o['provider'], 'claude' ); ?>> Anthropic Claude</label>
+							<p class="description">Dipakai untuk menulis artikel dan menerjemahkan judul RSS. "Menonton" video YouTube selalu memakai Gemini.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Cadangan</th>
+						<td>
+							<input type="hidden" name="<?php echo esc_attr( $n ); ?>[provider_key_form]" value="1">
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[provider_fallback]" value="1" <?php checked( $o['provider_fallback'] ); ?>> Bila penyedia utama gagal (kuota habis, sibuk, timeout), otomatis pakai penyedia lain yang API key-nya terisi</label>
+						</td>
+					</tr>
+				</table>
+
+				<h2>Claude API</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><label for="gwp_claude_key">API key</label></th>
+						<td>
+							<input type="password" id="gwp_claude_key" name="<?php echo esc_attr( $n ); ?>[claude_api_key]" class="regular-text" autocomplete="new-password" placeholder="<?php echo $o['claude_api_key'] ? esc_attr( 'Tersimpan (…' . substr( $o['claude_api_key'], -4 ) . '). Kosongkan untuk tetap memakai key ini' ) : 'sk-ant-...'; ?>">
+							<?php if ( $o['claude_api_key'] ) : ?>
+								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[claude_api_key_clear]" value="1"> Hapus key</label>
+							<?php endif; ?>
+							<p class="description">Buat key di <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>. Tagihan API terpisah dari langganan Claude (Pro/Max): isi saldo kredit di Console → Billing.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_claude_model">Model</label></th>
+						<td>
+							<input type="text" id="gwp_claude_model" name="<?php echo esc_attr( $n ); ?>[claude_model]" value="<?php echo esc_attr( $o['claude_model'] ); ?>" class="regular-text" list="gwp_claude_model_list">
+							<datalist id="gwp_claude_model_list"></datalist>
+							<button type="button" class="button gwp-list-models" data-provider="claude" data-target="#gwp_claude_model" data-list="#gwp_claude_model_list" data-out="#gwp_claude_models_out">Cek model tersedia</button>
+							<p class="description">Default: <code>claude-sonnet-5-5</code> (kualitas tulisan bagus, cepat).</p>
+							<div id="gwp_claude_models_out"></div>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_claude_fb">Model cadangan</label></th>
+						<td>
+							<input type="text" id="gwp_claude_fb" name="<?php echo esc_attr( $n ); ?>[claude_fallback_model]" value="<?php echo esc_attr( $o['claude_fallback_model'] ); ?>" class="regular-text" list="gwp_claude_model_list">
+							<p class="description">Dipakai bila model utama sibuk (error 529 "overloaded"). Saran: <code>claude-haiku-5-5</code>. Kosongkan untuk menonaktifkan.</p>
+						</td>
+					</tr>
+				</table>
+
+				<h2>Gemini API</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><label for="gwp_api_key">API key</label></th>
+						<td>
+							<input type="password" id="gwp_api_key" name="<?php echo esc_attr( $n ); ?>[api_key]" class="regular-text" autocomplete="new-password" placeholder="<?php echo $o['api_key'] ? esc_attr( 'Tersimpan (…' . substr( $o['api_key'], -4 ) . '). Kosongkan untuk tetap memakai key ini' ) : 'AIza...'; ?>">
+							<?php if ( $o['api_key'] ) : ?>
+								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[api_key_clear]" value="1"> Hapus key</label>
+							<?php endif; ?>
+							<p class="description">Buat key di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Key disimpan di database WordPress dan hanya dipakai di server, tidak pernah dikirim ke browser.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_model">Model</label></th>
+						<td>
+							<input type="text" id="gwp_model" name="<?php echo esc_attr( $n ); ?>[model]" value="<?php echo esc_attr( $o['model'] ); ?>" class="regular-text" list="gwp_model_list">
+							<datalist id="gwp_model_list"></datalist>
+							<button type="button" class="button gwp-list-models" data-provider="gemini" data-target="#gwp_model" data-list="#gwp_model_list" data-out="#gwp_models_out">Cek model tersedia</button>
+							<p class="description">Default: <code>gemini-3.8-flash</code>. Klik "Cek model tersedia" untuk melihat model yang bisa dipakai dengan key Anda (simpan key dulu).</p>
+							<div id="gwp_models_out"></div>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_fallback">Model cadangan</label></th>
+						<td>
+							<input type="text" id="gwp_fallback" name="<?php echo esc_attr( $n ); ?>[fallback_model]" value="<?php echo esc_attr( $o['fallback_model'] ); ?>" class="regular-text" list="gwp_model_list">
+							<p class="description">Dipakai otomatis jika model utama sedang sibuk (error 503 "high demand") setelah 3 kali percobaan. Kosongkan untuk menonaktifkan. Saran: <code>gemini-3.5-flash-lite</code>.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_temp">Kreativitas (temperature)</label></th>
+						<td><input type="number" id="gwp_temp" min="0" max="2" step="0.1" name="<?php echo esc_attr( $n ); ?>[temperature]" value="<?php echo esc_attr( $o['temperature'] ); ?>" class="small-text"> <span class="description">Khusus Gemini. 0 = kaku, 1 = bebas. 0.6–0.8 cocok untuk parafrase.</span></td>
+					</tr>
+				</table>
+
+				</div>
+				<div class="gwp-tab" data-tab="tulisan">
+				<h2>Gaya tulisan default</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Bahasa / Gaya / Panjang</th>
+						<td>
+							<?php self::select( "{$n}[language]", $o['language'], array( 'id' => 'Indonesia', 'en' => 'English' ) ); ?>
+							<?php self::select( "{$n}[tone]", $o['tone'], array( 'santai' => 'Santai', 'netral' => 'Netral', 'formal' => 'Formal' ) ); ?>
+							<?php self::select( "{$n}[length]", $o['length'], array( 'pendek' => 'Pendek (±400 kata)', 'sedang' => 'Sedang (±700 kata)', 'panjang' => 'Panjang (±1200 kata)' ) ); ?>
+							<p class="description">Bisa diubah per artikel di kotak editor.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_brand">Nama media</label></th>
+						<td><input type="text" id="gwp_brand" name="<?php echo esc_attr( $n ); ?>[brand_name]" value="<?php echo esc_attr( array_key_exists( 'brand_name', (array) get_option( self::OPTION, array() ) ) ? $o['brand_name'] : self::brand() ); ?>" class="regular-text" placeholder="<?php echo esc_attr( get_bloginfo( 'name' ) ); ?>">
+							<p class="description">Dipakai di semua instruksi AI, judul bagian opini, draft YouTube, dan nama menu plugin. Kosong = judul situs (<?php echo esc_html( get_bloginfo( 'name' ) ); ?>). Saat ini: <strong><?php echo esc_html( self::brand() ); ?></strong>.</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_niche">Topik / niche situs</label></th>
+						<td><input type="text" id="gwp_niche" name="<?php echo esc_attr( $n ); ?>[site_niche]" value="<?php echo esc_attr( $o['site_niche'] ); ?>" class="large-text" placeholder="<?php echo esc_attr( self::niche() ); ?>">
+							<p class="description">Dipakai AI untuk memilih ide artikel, menyaring topik viral Google Trends, dan riset. Contoh: <em>travel Jepang, kuliner Jepang, tips &amp; trik liburan ke Jepang</em> · <em>K-pop, drama Korea, dan budaya pop Korea</em>. Kosong = slogan situs. Saat ini: <strong><?php echo esc_html( self::niche() ); ?></strong>.<br>Prompt gaya tulisan bisa memakai <code>{niche}</code> dan <code>{media}</code>.</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_trends_geo">Google Trends default</label></th>
+						<td><?php self::select( "{$n}[trends_geo]", $o['trends_geo'], GWP_Trends::geo_options() ); ?>
+							<p class="description">Negara topik viral yang dipakai di Ide Artikel (bisa diganti saat mencari ide).</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_opinion_heading">Judul bagian opini</label></th>
+						<td><input type="text" id="gwp_opinion_heading" name="<?php echo esc_attr( $n ); ?>[opinion_heading]" value="<?php echo esc_attr( $o['opinion_heading'] ); ?>" class="regular-text" placeholder="<?php echo esc_attr( 'Pendapat ' . self::brand() ); ?>">
+							<p class="description">Subjudul penutup yang ditulis AI. Kosong = "Pendapat <?php echo esc_html( self::brand() ); ?>". Contoh lain: "Pendapat Redaksi", "Kata {media}".</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_style">Prompt gaya tulisan</label></th>
+						<td><textarea id="gwp_style" name="<?php echo esc_attr( $n ); ?>[style_prompt]" rows="9" class="large-text code"><?php echo esc_textarea( $o['style_prompt'] ); ?></textarea></td>
+					</tr>
+				</table>
+
+				</div>
+				<div class="gwp-tab" data-tab="gambar">
+				<h2>Gambar</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Otomatis</th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[image_auto]" value="1" <?php checked( $o['image_auto'] ); ?>> Pasang featured image + minimal 1 gambar di artikel secara otomatis</label>
+						<p class="description">Prioritas: gambar di dalam file press release (PDF/DOCX) → hasil pencarian di bawah. Gambar lain bisa dipilih manual di kotak editor.</p></td>
+					</tr>
+					<tr>
+						<th scope="row">Pencarian gambar</th>
+						<td>
+							<label style="display:block;margin-bottom:6px"><input type="radio" name="<?php echo esc_attr( $n ); ?>[image_search]" value="openverse" <?php checked( $o['image_search'], 'openverse' ); ?>> <strong>Openverse</strong>: gratis tanpa key, hanya gambar berlisensi Creative Commons yang boleh dipakai komersial (kredit otomatis). Kurang lengkap untuk foto produk baru.</label>
+							<label style="display:block;margin-bottom:6px"><input type="radio" name="<?php echo esc_attr( $n ); ?>[image_search]" value="brave" <?php checked( $o['image_search'], 'brave' ); ?>> <strong>Brave Image Search</strong>: hasil paling relevan (seperti Google Images), tapi <em>hak cipta tidak terjamin</em>. Periksa sumbernya sebelum terbit.</label>
+							<label style="display:block"><input type="radio" name="<?php echo esc_attr( $n ); ?>[image_search]" value="none" <?php checked( $o['image_search'], 'none' ); ?>> Tidak usah mencari, pakai gambar dari file saja</label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_brave_key">Brave API key</label></th>
+						<td>
+							<input type="password" id="gwp_brave_key" name="<?php echo esc_attr( $n ); ?>[brave_api_key]" class="regular-text" autocomplete="new-password" placeholder="<?php echo $o['brave_api_key'] ? esc_attr( 'Tersimpan (…' . substr( $o['brave_api_key'], -4 ) . ')' ) : 'BSA...'; ?>">
+							<?php if ( $o['brave_api_key'] ) : ?>
+								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[brave_api_key_clear]" value="1"> Hapus key</label>
+							<?php endif; ?>
+							<p class="description">Hanya untuk Brave. Daftar di <a href="https://api-dashboard.search.brave.com/" target="_blank" rel="noopener">api-dashboard.search.brave.com</a> (ada kredit gratis bulanan).</p>
+						</td>
+					</tr>
+				</table>
+
+				</div>
+				<div class="gwp-tab" data-tab="gmail">
+				<h2 id="gwp-inbox">Kotak Masuk Gmail</h2>
+				<?php $gwp_key = GWP_Inbox::key(); $gwp_new = GWP_Inbox::count_new(); ?>
+				<p>Press release berlabel tertentu di Gmail dikirim otomatis ke kotak "Kotak Masuk" di editor. Saat ini ada <strong><?php echo (int) $gwp_new; ?></strong> rilis yang belum diproses.</p>
+				<p class="description">Batas per lampiran di hosting Anda: <strong><?php echo (int) GWP_Inbox::max_file_mb(); ?> MB</strong> (dari post_max_size <?php echo esc_html( ini_get( 'post_max_size' ) ); ?>). Lampiran lebih besar tetap tercatat di Kotak Masuk agar bisa diunggah manual. <strong>Jika Anda memakai skrip versi lama, salin ulang skrip di bawah.</strong></p>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><label for="gwp_inbox_label">Label Gmail</label></th>
+						<td><input type="text" id="gwp_inbox_label" name="<?php echo esc_attr( $n ); ?>[inbox_label]" value="<?php echo esc_attr( $o['inbox_label'] ); ?>" class="large-text" placeholder="Press Release, Undangan Event, Review Unit">
+						<p class="description"><strong>Bisa lebih dari satu, pisahkan dengan koma.</strong> Setiap label tampil sebagai badge berwarna di Kotak Masuk.</p>
+						<p class="description">Harus sama persis dengan nama label di Gmail. Jika diubah, salin ulang skrip di bawah.</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_inbox_days">Rentang waktu</label></th>
+						<td><input type="number" min="1" max="30" id="gwp_inbox_days" name="<?php echo esc_attr( $n ); ?>[inbox_days]" value="<?php echo esc_attr( $o['inbox_days'] ); ?>" class="small-text"> hari terakhir
+						<p class="description">Hanya email yang diterima di Gmail dalam rentang ini yang dikirim &amp; ditampilkan. Rilis lebih lama otomatis kedaluwarsa dan lampirannya dihapus. Jika diubah, salin ulang skrip.</p></td>
+					</tr>
+					<tr>
+						<th scope="row">Penyimpanan sementara</th>
+						<td><?php $gwp_use = GWP_Inbox::storage_usage(); ?>
+							<strong><?php echo esc_html( $gwp_use['bytes'] ? size_format( $gwp_use['bytes'], 1 ) : '0 B' ); ?></strong> (<?php echo (int) $gwp_use['files']; ?> file lampiran rilis yang belum diproses)
+							<p class="description">Lampiran dihapus otomatis saat rilis diproses (artikel disimpan), diabaikan, atau melewati rentang waktu di atas. Catatan rilis dihapus total setelah 30 hari. Gambar yang Anda pakai di artikel tersimpan permanen di Media Library seperti gambar biasa.</p></td>
+					</tr>
+					<tr>
+						<th scope="row">Alamat penerima</th>
+						<td><code><?php echo esc_html( GWP_Inbox::endpoint() ); ?></code></td>
+					</tr>
+					<tr>
+						<th scope="row">Kunci rahasia</th>
+						<td><code id="gwp_key_view">••••••••••••<?php echo esc_html( substr( $gwp_key, -6 ) ); ?></code>
+							<label style="margin-left:12px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[inbox_key_new]" value="1"> Buat kunci baru (skrip lama berhenti bekerja)</label>
+							<p class="description">Kunci sudah tertanam di skrip. Jangan bagikan skrip ini ke orang lain.</p></td>
+					</tr>
+					<tr>
+						<th scope="row">Skrip Google Apps Script</th>
+						<td>
+							<textarea id="gwp_script" readonly rows="12" class="large-text code" style="font-size:12px"><?php echo esc_textarea( self::apps_script() ); ?></textarea>
+							<p><button type="button" class="button button-primary" id="gwp_copy_script">Salin skrip</button> <span id="gwp_copy_ok" class="description"></span></p>
+							<details>
+								<summary><strong>Cara memasang (±5 menit)</strong></summary>
+								<ol>
+									<li>Di Gmail, buat label <strong><?php echo esc_html( $o['inbox_label'] ); ?></strong> dan filter yang memberi label itu ke email terkait (Setelan → Filter dan Alamat yang Diblokir → Buat filter baru → Terapkan label).</li>
+									<li>Buka <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> dengan akun Gmail yang sama → proyek baru → hapus isi editor → tempel skrip ini → simpan (ikon disket), beri nama misalnya "<?php echo esc_html( self::brand() ); ?> PR".</li>
+									<li>Pilih fungsi <code>tesKoneksi</code> di toolbar → <strong>Run</strong> → izinkan akses (Advanced → Go to <em>nama proyek Anda</em> → Allow). Izin Google Drive diperlukan untuk mengonversi lampiran .doc lama menjadi .docx (file sementara langsung dihapus). Log harus menampilkan <code>200 … berhasil</code>.</li>
+									<li>Pilih fungsi <code>pasangJadwal</code> → <strong>Run</strong>. Selesai: skrip berjalan otomatis tiap 15 menit.</li>
+								</ol>
+							</details>
+						</td>
+					</tr>
+				</table>
+
+				</div>
+				<div class="gwp-tab" data-tab="youtube">
+				<h2 id="gwp-youtube">Sumber YouTube</h2>
+				<p>Video baru di channel YouTube dibuatkan <strong>draft artikel otomatis</strong>: Gemini "menonton" videonya, lalu penulis AI (<?php echo esc_html( 'claude' === $o['provider'] ? 'Claude' : 'Gemini' ); ?>) menulis artikel lengkap dengan embed video, kategori, tag, focus keyword Yoast, dan thumbnail sebagai featured image. Draft tidak pernah terbit otomatis.</p>
+				<?php if ( ! $o['api_key'] ) : ?>
+					<div class="notice notice-warning inline"><p>Fitur ini membutuhkan <strong>API key Gemini</strong> (bagian Gemini API di atas) untuk menonton video, walaupun penyedia AI utama Anda Claude.</p></div>
+				<?php endif; ?>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Aktifkan</th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[yt_enabled]" value="1" <?php checked( $o['yt_enabled'] ); ?>> Cek video baru otomatis setiap jam</label></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_yt_channel">Link channel</label></th>
+						<td><input type="text" id="gwp_yt_channel" name="<?php echo esc_attr( $n ); ?>[yt_channel]" value="<?php echo esc_attr( $o['yt_channel'] ); ?>" class="regular-text" placeholder="https://www.youtube.com/gwigwicom">
+							<?php if ( $o['yt_channel_id'] ) : ?>
+								<p class="description">✓ Channel ID: <code><?php echo esc_html( $o['yt_channel_id'] ); ?></code> · <a href="<?php echo esc_url( GWP_YouTube::feed_url() ); ?>" target="_blank" rel="noopener">RSS</a></p>
+							<?php elseif ( $o['yt_channel'] ) : ?>
+								<p class="description" style="color:#b32d2e">Channel ID belum ditemukan. Tempel channel ID (diawali <code>UC</code>) dari YouTube Studio → Setelan → Channel → Setelan lanjutan.</p>
+							<?php else : ?>
+								<p class="description">Link channel, @handle, atau channel ID (diawali <code>UC</code>).</p>
+							<?php endif; ?></td>
+					</tr>
+					<tr>
+						<th scope="row">Opsi</th>
+						<td>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[yt_shorts]" value="1" <?php checked( $o['yt_shorts'] ); ?>> Video <strong>Shorts</strong> juga dibuatkan artikel (versi ringkas)</label><br>
+							<label>Panjang artikel video biasa <?php self::select( $n . '[yt_length]', $o['yt_length'], array( 'pendek' => 'Pendek (350–450 kata)', 'sedang' => 'Sedang (600–800 kata)', 'panjang' => 'Panjang (1000–1300 kata)' ) ); ?></label><br>
+							<label>Penulis draft <?php wp_dropdown_users( array( 'name' => $n . '[yt_author]', 'selected' => (int) $o['yt_author'] ? (int) $o['yt_author'] : get_current_user_id(), 'capability' => array( 'edit_posts' ) ) ); ?></label>
+							<p class="description">Bahasa, gaya tulisan, dan baris sumber mengikuti tab Tulisan &amp; Perilaku.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Format post</th>
+						<td>
+							<?php $gwp_detect = GWP_YouTube::embed_key( true ); ?>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[yt_format_video]" value="1" <?php checked( $o['yt_format_video'] ); ?>> Jadikan format <strong>Video</strong> dan isi kolom <strong>Video/Audio Embed</strong> tema dengan kode embed YouTube</label><br>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[yt_body_embed]" value="1" <?php checked( $o['yt_body_embed'] ); ?>> Sematkan video juga di awal isi artikel (biasanya tidak perlu, agar video tidak tampil dua kali)</label>
+							<p style="margin-top:8px"><label>Nama custom field kolom embed <input type="text" name="<?php echo esc_attr( $n ); ?>[yt_embed_key]" value="<?php echo esc_attr( $o['yt_embed_key'] ); ?>" class="regular-text code" placeholder="<?php echo esc_attr( $gwp_detect ? $gwp_detect : 'mvp_video_embed' ); ?>"></label></p>
+							<p class="description">Kosongkan = otomatis. <?php
+							echo $gwp_detect
+								? 'Terdeteksi dari artikel video yang sudah ada: <code>' . esc_html( $gwp_detect ) . '</code>.'
+								: 'Belum terdeteksi dari artikel lama; dipakai <code>mvp_video_embed</code> (tema MVP/Zox News).';
+							?> Jika video tidak muncul di kolom Video/Audio Embed, buka artikel video lama → Screen Options → centang <em>Custom Fields</em> untuk melihat nama field-nya.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_yt_backlog">Video lama</label></th>
+						<td><input type="number" min="1" max="30" id="gwp_yt_backlog" name="<?php echo esc_attr( $n ); ?>[yt_backlog]" value="<?php echo esc_attr( $o['yt_backlog'] ); ?>" class="small-text"> video di kotak masuk
+							<p class="description">Video lama yang belum punya artikel ditampilkan di kotak masuk (Dashboard &amp; tab ini) untuk Anda proses dengan <strong>Buat draft</strong> atau <strong>Abaikan</strong>. Setiap ada yang keluar, plugin mengisi lagi dengan video lebih lama berikutnya. Video baru tetap dibuatkan draft otomatis.</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_yt_api_key">API key YouTube Data</label></th>
+						<td><input type="password" id="gwp_yt_api_key" name="<?php echo esc_attr( $n ); ?>[yt_api_key]" value="" class="regular-text" autocomplete="new-password" placeholder="<?php echo $o['yt_api_key'] ? esc_attr( '••••••••' . substr( $o['yt_api_key'], -4 ) ) : 'Kosong = coba pakai API key Gemini'; ?>">
+							<?php if ( $o['yt_api_key'] ) : ?>
+								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[yt_api_key_clear]" value="1"> Hapus key</label>
+							<?php endif; ?>
+							<p class="description">Dibutuhkan untuk mengecek video <strong>lebih lama dari 15 video terakhir</strong> (RSS hanya memuat 15). Gratis: buka <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> di project Google yang sama dengan API key Gemini → <strong>Enable</strong>. Setelah itu key Gemini biasanya langsung bisa dipakai (kosongkan kolom ini). Jika key Gemini Anda dibatasi, buat key baru di APIs &amp; Services → Credentials dan tempel di sini.</p></td>
+					</tr>
+					<?php if ( $o['yt_channel_id'] ) : ?>
+					<tr>
+						<th scope="row">Kotak masuk video</th>
+						<td>
+							<?php $gwp_last = get_option( 'gwp_yt_last_check' ); ?>
+							<p><button type="button" class="button" id="gwp_yt_check">↻ Cek sekarang</button>
+								<span id="gwp_yt_msg" class="description"><?php
+								if ( $gwp_last ) {
+									echo esc_html( 'Terakhir dicek ' . wp_date( 'j M H:i', $gwp_last['time'] ) . ( $gwp_last['error'] ? ' — ' . $gwp_last['error'] : '' ) );
+								}
+								?></span></p>
+							<div id="gwp_yt_list" data-rows="<?php echo esc_attr( wp_json_encode( GWP_YouTube::ui_rows() ) ); ?>"></div>
+							<p class="description">Satu video butuh ±1–3 menit. Video harus <strong>Publik</strong>.<br>
+							Situs di balik cache (Cloudflare) dengan sedikit pengunjung sebaiknya memakai cron server agar pengecekan tepat waktu, misalnya di CyberPanel → Cron Jobs tiap 15 menit: <code>wget -q -O /dev/null "<?php echo esc_html( site_url( 'wp-cron.php?doing_wp_cron' ) ); ?>"</code></p>
+						</td>
+					</tr>
+					<?php endif; ?>
+				</table>
+
+				</div>
+				<div class="gwp-tab" data-tab="rss">
+				<h2>Sumber RSS</h2>
+				<p>Plugin memeriksa feed RSS <strong>setiap jam</strong>. Item yang cocok dengan kata kunci/kategori masuk ke <strong>Kotak Masuk</strong> (editor &amp; Dashboard) dengan badge sesuai label feed. Saat diproses, halaman aslinya diambil utuh (teks, gambar, video). Hanya item <?php echo (int) GWP_Inbox::days(); ?> hari terakhir yang diambil.</p>
+				<input type="hidden" name="<?php echo esc_attr( $n ); ?>[rss_present]" value="1">
+				<table class="widefat gwp-rss-table" id="gwp_rss_table">
+					<thead><tr><th style="width:24px">Aktif</th><th>Feed</th><th>Saringan</th><th style="width:90px"></th></tr></thead>
+					<tbody>
+					<?php
+					$gwp_feeds = is_array( $o['rss_feeds'] ) ? $o['rss_feeds'] : array();
+					foreach ( $gwp_feeds as $gwp_i => $gwp_f ) {
+						self::rss_row( $n, $gwp_i, $gwp_f, GWP_Rss::status_text( GWP_Rss::status( $gwp_f['id'] ) ) );
+					}
+					?>
+					</tbody>
+				</table>
+				<template id="gwp_rss_tpl"><?php self::rss_row( $n, '__I__', array(), 'Belum dicek. Simpan pengaturan, atau klik Cek untuk mencoba.' ); ?></template>
+				<p style="margin-top:10px">
+					<button type="button" class="button" id="gwp_rss_add">＋ Tambah feed</button>
+					<span class="gwp-rss-presets">Contoh siap pakai:
+						<button type="button" class="button-link gwp-rss-preset" data-name="PR TIMES Entertainment" data-label="PR TIMES" data-url="https://prtimes.jp/entertainment/" data-include="アニメ, 漫画, マンガ, コミック, 劇場版, 声優, 原作, ライトノベル" data-exclude="求人, 採用">PR TIMES Entertainment (Jepang)</button> ·
+						<button type="button" class="button-link gwp-rss-preset" data-name="PR TIMES Gourmet" data-label="PR TIMES" data-url="https://prtimes.jp/gourmet/" data-include="期間限定, 季節限定, 新発売, 新メニュー, コラボ, オープン" data-exclude="求人, 採用">PR TIMES Gourmet (kuliner Jepang)</button> ·
+						<button type="button" class="button-link gwp-rss-preset" data-name="PR TIMES Lifestyle" data-label="PR TIMES" data-url="https://prtimes.jp/lifestyle/" data-include="ホテル, 旅館, 観光, 旅行, 開業, 桜, 紅葉, イルミネーション, 花火, 祭り, インバウンド" data-exclude="求人, 採用">PR TIMES Lifestyle (travel &amp; event Jepang)</button> ·
+						<button type="button" class="button-link gwp-rss-preset" data-name="ANN Press Release" data-label="ANN PR" data-url="https://www.animenewsnetwork.com/press-release/rss.xml?ann-edition=us" data-include="" data-exclude="">ANN Press Release</button> ·
+						<button type="button" class="button-link gwp-rss-preset" data-name="Anime News Network" data-label="ANN" data-url="https://www.animenewsnetwork.com/all/rss.xml?ann-edition=us" data-include="anime, manga, film" data-exclude="">ANN semua berita</button>
+					</span>
+				</p>
+				<p class="description">
+					<strong>URL feed:</strong> alamat RSS/Atom; boleh juga alamat halaman biasa, plugin mencari feed-nya otomatis. Bila halaman tidak punya RSS (mis. kategori PR TIMES seperti <code>https://prtimes.jp/entertainment/</code>), daftar rilis dibaca langsung dari halamannya; saringan kata kunci lalu hanya memeriksa judul.<br>
+					<strong>Kata kunci:</strong> pisahkan dengan koma; item masuk bila judul/isi/kategori memuat <em>salah satu</em> kata (bahasa Jepang juga bisa). Kosong = semua item.<br>
+					<strong>Kategori:</strong> hanya item dengan kategori feed yang memuat salah satu kata ini. <strong>Kecualikan:</strong> item yang memuat kata ini dibuang.<br>
+					Klik <strong>Cek</strong> untuk mencoba feed sekarang (item yang cocok langsung masuk Kotak Masuk). Jangan lupa <strong>Simpan pengaturan</strong>.
+				</p>
+				<p class="description">Judul berbahasa Jepang/Korea/Mandarin diterjemahkan otomatis ke bahasa Inggris di Kotak Masuk; artikel tetap ditulis dalam bahasa pilihan Anda.
+				<?php
+				$gwp_tr = get_option( 'gwp_rss_tr_status' );
+				if ( $gwp_tr ) {
+					echo '<br>Terjemahan terakhir: ' . esc_html( wp_date( 'j M H:i', $gwp_tr['time'] ) . ' — ' . $gwp_tr['done'] . ' dari ' . $gwp_tr['todo'] . ' judul' ) . ( $gwp_tr['error'] ? ' <span style="color:#b32d2e">(' . esc_html( $gwp_tr['error'] ) . ')</span>' : '' );
+				}
+				$gwp_rf = get_option( 'gwp_rss_refilter' );
+				if ( $gwp_rf && time() - $gwp_rf['time'] < HOUR_IN_SECONDS ) {
+					echo '<br>' . esc_html( $gwp_rf['removed'] . ' item yang tidak cocok dengan saringan baru dihapus dari Kotak Masuk.' );
+				}
+				?></p>
+				</div>
+				<div class="gwp-tab" data-tab="tulisan">
+				<h2>Perilaku</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Opsi</th>
+						<td>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[opinion_ai]" value="1" <?php checked( $o['opinion_ai'] ); ?>> AI menulis bagian <strong>"<?php echo esc_html( self::opinion_heading() ); ?>"</strong> (analisis redaksi, tanpa klaim pernah mencoba) bila kolom opini dikosongkan</label><br>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[credit_source]" value="1" <?php checked( $o['credit_source'] ); ?>> Tambahkan baris sumber di akhir artikel</label><br>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[opinion_slots]" value="1" <?php checked( $o['opinion_slots'] ); ?>> Sisipkan penanda <code>[TAMBAHKAN: …]</code> untuk hands-on/foto yang harus diisi penulis</label><br>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[auto_draft]" value="1" <?php checked( $o['auto_draft'] ); ?>> Otomatis klik "Simpan Draft" setelah hasil masuk ke editor</label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_chunk">Batas chunking</label></th>
+						<td><input type="number" id="gwp_chunk" name="<?php echo esc_attr( $n ); ?>[chunk_threshold]" value="<?php echo esc_attr( $o['chunk_threshold'] ); ?>" class="small-text" style="width:7em"> karakter. <span class="description">Dokumen lebih panjang dari ini diringkas per bagian dulu, baru ditulis ulang.</span></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_max">Ukuran file maks.</label></th>
+						<td><input type="number" id="gwp_max" name="<?php echo esc_attr( $n ); ?>[max_file_mb]" value="<?php echo esc_attr( $o['max_file_mb'] ); ?>" class="small-text"> MB</td>
+					</tr>
+				</table>
+				</div>
+				<div class="gwp-submit"><?php submit_button( 'Simpan pengaturan' ); ?></div>
+			</form>
+
+			<div class="gwp-tab" data-tab="pembaruan"><?php GWP_Updater::render_tab(); ?></div>
+
+			<div class="gwp-tab" data-tab="riwayat">
+				<h2>Riwayat file</h2>
+				<?php self::render_history(); ?>
+			</div>
+		</div>
+		<style>
+			.gwp-tabs { margin-bottom:0; }
+			.gwp-tab { display:none; padding-top:6px; }
+			.gwp-tab.is-active { display:block; }
+			.gwp-tab > h2:first-child { margin-top:18px; }
+			.gwp-tab-count { display:inline-block; background:#d63638; color:#fff; border-radius:9px; font-size:11px; line-height:17px; padding:0 6px; margin-left:3px; vertical-align:1px; }
+			.gwp-tab-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#00a32a; margin-left:4px; vertical-align:1px; }
+			.gwp-submit.is-hidden { display:none; }
+			.gwp-rss-table td { vertical-align:top; }
+			.gwp-rss-table td label { display:block; margin-bottom:4px; }
+			.gwp-rss-table input, .gwp-rss-table textarea { margin-bottom:4px; }
+			.gwp-rss-presets { margin-left:10px; }
+		</style>
+		<?php
+	}
+
+	private static function select( $name, $current, $choices ) {
+		echo '<select name="' . esc_attr( $name ) . '">';
+		foreach ( $choices as $v => $label ) {
+			echo '<option value="' . esc_attr( $v ) . '" ' . selected( $current, $v, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select> ';
+	}
+
+	/** Skrip Google Apps Script yang sudah terisi URL situs, kunci, dan label. */
+	/** Satu baris tabel feed RSS. */
+	private static function rss_row( $n, $i, $f, $status ) {
+		$f = array_merge( array( 'id' => '', 'name' => '', 'url' => '', 'label' => '', 'include' => '', 'exclude' => '', 'cats' => '', 'enabled' => 1 ), (array) $f );
+		$b = $n . '[rss][' . $i . ']';
+		?>
+		<tr class="gwp-rss-row">
+			<td><input type="hidden" name="<?php echo esc_attr( $b ); ?>[id]" value="<?php echo esc_attr( $f['id'] ); ?>" class="gwp-rss-id">
+				<input type="checkbox" name="<?php echo esc_attr( $b ); ?>[enabled]" value="1" <?php checked( $f['enabled'] ); ?> class="gwp-rss-enabled"></td>
+			<td>
+				<input type="text" name="<?php echo esc_attr( $b ); ?>[name]" value="<?php echo esc_attr( $f['name'] ); ?>" placeholder="Nama sumber (mis. PR TIMES)" class="regular-text gwp-rss-name"><br>
+				<input type="url" name="<?php echo esc_attr( $b ); ?>[url]" value="<?php echo esc_attr( $f['url'] ); ?>" placeholder="https://… URL feed RSS/Atom" class="large-text code gwp-rss-url"><br>
+				<input type="text" name="<?php echo esc_attr( $b ); ?>[label]" value="<?php echo esc_attr( $f['label'] ); ?>" placeholder="Label badge di Kotak Masuk (kosong = nama)" class="regular-text gwp-rss-label">
+				<p class="description gwp-rss-status"><?php echo esc_html( $status ); ?></p>
+			</td>
+			<td>
+				<label>Kata kunci<br><textarea name="<?php echo esc_attr( $b ); ?>[include]" rows="2" class="large-text gwp-rss-include" placeholder="mis. anime, manga, アニメ"><?php echo esc_textarea( $f['include'] ); ?></textarea></label>
+				<label>Kategori<br><input type="text" name="<?php echo esc_attr( $b ); ?>[cats]" value="<?php echo esc_attr( $f['cats'] ); ?>" class="large-text gwp-rss-cats" placeholder="opsional"></label>
+				<label>Kecualikan<br><input type="text" name="<?php echo esc_attr( $b ); ?>[exclude]" value="<?php echo esc_attr( $f['exclude'] ); ?>" class="large-text gwp-rss-exclude" placeholder="opsional"></label>
+			</td>
+			<td><button type="button" class="button button-small gwp-rss-check">Cek</button><br><button type="button" class="button-link gwp-rss-del" style="color:#b32d2e;margin-top:6px">Hapus</button></td>
+		</tr>
+		<?php
+	}
+
+	public static function apps_script() {
+		$url   = GWP_Inbox::endpoint();
+		$key   = GWP_Inbox::key();
+		$label = self::get( 'inbox_label' );
+		$js    = <<<'JS'
+/**
+ * __NAME__ — kirim press release dari Gmail ke Kotak Masuk WordPress.
+ * Jalankan "tesKoneksi", lalu "pasangJadwal" (sekali saja). Setelah itu otomatis tiap 15 menit.
+ * Versi skrip: 5
+ */
+const CONFIG = {
+  URL: '__URL__',
+  KEY: '__KEY__',
+  LABELS: __LABELS__,          // label Gmail yang dipantau (bisa lebih dari satu)
+  HARI: __DAYS__,               // hanya email N hari terakhir
+  LABEL_OK: 'PR-Terkirim',      // diberikan setelah berhasil dikirim
+  LABEL_GAGAL: 'PR-Gagal',      // diberikan bila gagal (lihat menu Executions)
+  MAX_FILE_MB: __MAXMB__,       // batas per lampiran (mengikuti batas upload hosting Anda)
+  MIN_IMAGE_KB: 40,             // gambar lebih kecil dari ini (logo/ikon) dilewati
+};
+
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+function kirimPressRelease() {
+  const ok = labelOf_(CONFIG.LABEL_OK), gagal = labelOf_(CONFIG.LABEL_GAGAL);
+  const q = '(' + CONFIG.LABELS.map(function (l) { return 'label:"' + l + '"'; }).join(' OR ') + ') -label:"' + CONFIG.LABEL_OK + '" -label:"' + CONFIG.LABEL_GAGAL + '" newer_than:' + CONFIG.HARI + 'd';
+  const threads = GmailApp.search(q, 0, 10);
+  threads.forEach(function (t) {
+    let sukses = true;
+    // Label (filter) Gmail yang dimiliki percakapan ini, untuk badge di Kotak Masuk.
+    const lbl = t.getLabels().map(function (x) { return x.getName(); }).filter(function (n) {
+      return CONFIG.LABELS.some(function (l) { return l.toLowerCase() === n.toLowerCase(); });
+    });
+    t.getMessages().forEach(function (m) {
+      if (m.isInTrash()) return;
+      try { if (!kirimSatu_(m, lbl)) sukses = false; } catch (e) { sukses = false; console.error(m.getSubject() + ': ' + e); }
+    });
+    t.addLabel(sukses ? ok : gagal);
+  });
+  console.log(threads.length + ' percakapan diperiksa.');
+}
+
+function kirimSatu_(m, labels) {
+  const id = m.getId();
+  // 1) Metadata + isi email (teks & HTML, untuk mendeteksi link cloud, password, YouTube, gambar).
+  const r = post_({
+    message_id: id, subject: m.getSubject(), from: m.getFrom(), date: m.getDate().toISOString(),
+    reply_to: m.getReplyTo(), rfc_message_id: m.getHeader('Message-ID'), labels: labels || [],
+    body: m.getPlainBody().slice(0, 150000), body_html: m.getBody().slice(0, 500000),
+  });
+  if (r.code !== 200) { console.error('Gagal (' + r.code + ') "' + m.getSubject() + '": ' + r.text.slice(0, 300)); return false; }
+  if (r.json && r.json.duplicate) return true;
+
+  // 2) Lampiran satu per satu (termasuk gambar inline di badan email).
+  const skipped = [];
+  const atts = m.getAttachments({ includeInlineImages: true, includeAttachments: true });
+  atts.forEach(function (a) {
+    let name = a.getName() || 'lampiran';
+    const ext = name.split('.').pop().toLowerCase();
+    let blob = a.copyBlob();
+    const isImg = /^(jpe?g|png|webp)$/.test(ext) || /^image\/(jpeg|png|webp)$/.test(a.getContentType());
+    if (isImg && a.getSize() < CONFIG.MIN_IMAGE_KB * 1024) return; // logo/ikon tanda tangan
+    if (ext === 'doc') {
+      try { blob = docKeDocx_(blob, name); name = blob.getName(); }
+      catch (e) { skipped.push({ name: name, reason: 'gagal konversi .doc: ' + e }); return; }
+    } else if (!isImg && ext !== 'pdf' && ext !== 'docx') {
+      if (!/\.(ics|vcf|p7s|asc|sig)$/i.test(name)) skipped.push({ name: name, reason: 'format ' + ext + ' tidak didukung' });
+      return;
+    }
+    if (isImg && !/\.(jpe?g|png|webp)$/i.test(name)) name += '.' + a.getContentType().split('/')[1].replace('jpeg', 'jpg');
+    if (blob.getBytes().length > CONFIG.MAX_FILE_MB * 1024 * 1024) {
+      skipped.push({ name: name, reason: 'lebih dari ' + CONFIG.MAX_FILE_MB + ' MB (batas hosting)' }); return;
+    }
+    const ra = post_({ message_id: id, attachment: { name: name, data: Utilities.base64Encode(blob.getBytes()) } });
+    if (ra.code !== 200) skipped.push({ name: name, reason: 'HTTP ' + ra.code });
+  });
+  if (skipped.length) post_({ message_id: id, skipped: skipped });
+  return true;
+}
+
+/** Konversi .doc (Word lama) → .docx lewat Google Drive Anda; file sementara langsung dihapus. */
+function docKeDocx_(blob, name) {
+  const tmp = DriveApp.createFile(blob.setName(name));
+  const auth = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+  try {
+    const copy = JSON.parse(UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + tmp.getId() + '/copy', {
+      method: 'post', contentType: 'application/json', headers: auth,
+      payload: JSON.stringify({ name: 'gwp-tmp', mimeType: 'application/vnd.google-apps.document' }),
+    }).getContentText());
+    try {
+      return UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + copy.id + '/export?mimeType=' + encodeURIComponent(DOCX), { headers: auth })
+        .getBlob().setName(name.replace(/\.doc$/i, '') + '.docx');
+    } finally { DriveApp.getFileById(copy.id).setTrashed(true); }
+  } finally { tmp.setTrashed(true); }
+}
+
+function post_(obj) {
+  const res = UrlFetchApp.fetch(CONFIG.URL, {
+    method: 'post', contentType: 'application/json',
+    headers: { 'X-GWP-Key': CONFIG.KEY }, payload: JSON.stringify(obj), muteHttpExceptions: true,
+  });
+  const text = res.getContentText();
+  let json = null; try { json = JSON.parse(text); } catch (e) {}
+  return { code: res.getResponseCode(), text: text, json: json };
+}
+
+function labelOf_(n) { return GmailApp.getUserLabelByName(n) || GmailApp.createLabel(n); }
+
+/** Jalankan sekali untuk mengecek koneksi ke WordPress. */
+function tesKoneksi() {
+  const r = post_({ ping: true });
+  console.log(r.code + ' ' + r.text);
+}
+
+/** Jalankan sekali untuk memasang jadwal otomatis tiap 15 menit. */
+function pasangJadwal() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'kirimPressRelease') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('kirimPressRelease').timeBased().everyMinutes(15).create();
+  kirimPressRelease();
+  console.log('Jadwal terpasang: tiap 15 menit.');
+}
+JS;
+		$labels_js = wp_json_encode( GWP_Inbox::labels(), JSON_UNESCAPED_UNICODE );
+		return str_replace( array( '__URL__', '__KEY__', '__LABELS__', '__MAXMB__', '__DAYS__', '__NAME__' ), array( esc_url_raw( $url ), $key, $labels_js, (string) GWP_Inbox::max_file_mb(), (string) GWP_Inbox::days(), str_replace( '*/', '', self::menu_title() ) ), $js );
+	}
+
+	private static function render_history() {
+		$hist = array_reverse( (array) get_option( 'gwp_history', array() ) );
+		if ( ! $hist ) {
+			echo '<p>Belum ada file yang diproses.</p>';
+			return;
+		}
+		echo '<table class="widefat striped" style="max-width:900px"><thead><tr><th>Tanggal</th><th>File</th><th>Artikel</th></tr></thead><tbody>';
+		foreach ( array_slice( $hist, 0, 50 ) as $h ) {
+			$title = get_the_title( $h['post_id'] );
+			$link  = get_edit_post_link( $h['post_id'] );
+			echo '<tr><td>' . esc_html( wp_date( 'd M Y H:i', $h['time'] ) ) . '</td><td>' . esc_html( $h['file'] ) . '</td><td>';
+			echo $link ? '<a href="' . esc_url( $link ) . '">' . esc_html( $title ? $title : '(tanpa judul)' ) . '</a> (' . esc_html( get_post_status( $h['post_id'] ) ) . ')' : '<em>dihapus</em>';
+			echo '</td></tr>';
+		}
+		echo '</tbody></table>';
+	}
+}

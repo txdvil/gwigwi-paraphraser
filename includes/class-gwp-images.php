@@ -1,0 +1,307 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Pencarian gambar (Openverse / Brave) dan upload ke Media Library.
+ */
+class GWP_Images {
+
+	public static function init() {
+		add_action( 'wp_ajax_gwp_image_search', array( __CLASS__, 'ajax_search' ) );
+		add_action( 'wp_ajax_gwp_image_upload', array( __CLASS__, 'ajax_upload' ) );
+		// Judul gambar: ikuti judul artikel (bukan "Auto Draft").
+		add_action( 'save_post', array( __CLASS__, 'retitle_attachments' ), 20, 2 );
+		add_action( 'admin_init', array( __CLASS__, 'fix_old_titles' ) );
+	}
+
+	/** Judul yang dianggap "belum diberi nama". */
+	public static function is_generic_title( $t ) {
+		$t = strtolower( trim( (string) $t ) );
+		return '' === $t || in_array( $t, array( 'auto draft', 'auto-draft', 'gwigwi-image', 'gwigwi', 'youtube video player' ), true ) || (bool) preg_match( '/^(gwigwi-image|auto-draft|youtube-[a-z0-9_-]{11})(-\d+)?$/', $t );
+	}
+
+	public static function retitle_attachments( $post_id, $post ) {
+		if ( wp_is_post_revision( $post_id ) || 'post' !== $post->post_type || self::is_generic_title( $post->post_title ) ) {
+			return;
+		}
+		$kids = get_children( array( 'post_parent' => $post_id, 'post_type' => 'attachment', 'post_mime_type' => 'image' ) );
+		foreach ( $kids as $a ) {
+			if ( self::is_generic_title( $a->post_title ) ) {
+				remove_action( 'save_post', array( __CLASS__, 'retitle_attachments' ), 20 );
+				wp_update_post( array( 'ID' => $a->ID, 'post_title' => $post->post_title ) );
+				add_action( 'save_post', array( __CLASS__, 'retitle_attachments' ), 20, 2 );
+				if ( '' === (string) get_post_meta( $a->ID, '_wp_attachment_image_alt', true ) ) {
+					update_post_meta( $a->ID, '_wp_attachment_image_alt', $post->post_title );
+				}
+			}
+		}
+	}
+
+	/** Sekali jalan: gambar lama berjudul "Auto Draft" → judul artikelnya. */
+	public static function fix_old_titles() {
+		if ( get_option( 'gwp_media_titles_fixed' ) || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		update_option( 'gwp_media_titles_fixed', time(), false );
+		global $wpdb;
+		$rows = $wpdb->get_results( // phpcs:ignore
+			"SELECT a.ID, p.post_title AS parent_title FROM {$wpdb->posts} a JOIN {$wpdb->posts} p ON p.ID = a.post_parent
+			 WHERE a.post_type = 'attachment' AND a.post_title IN ('Auto Draft', 'auto-draft', 'gwigwi-image') AND p.post_title NOT IN ('', 'Auto Draft') LIMIT 2000"
+		);
+		foreach ( $rows as $r ) {
+			$wpdb->update( $wpdb->posts, array( 'post_title' => $r->parent_title ), array( 'ID' => $r->ID ) ); // phpcs:ignore
+			clean_post_cache( (int) $r->ID );
+		}
+	}
+
+
+	private static function guard() {
+		check_ajax_referer( 'gwp_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => 'Hanya administrator.' ), 403 );
+		}
+	}
+
+	/* ---------------- Pencarian ---------------- */
+
+	public static function ajax_search() {
+		self::guard();
+		$q = isset( $_POST['q'] ) ? sanitize_text_field( wp_unslash( $_POST['q'] ) ) : ''; // phpcs:ignore
+		if ( '' === $q ) {
+			wp_send_json_success( array() );
+		}
+		$provider = GWP_Settings::get( 'image_search' );
+		$res      = 'brave' === $provider ? self::search_brave( $q ) : ( 'openverse' === $provider ? self::search_openverse( $q ) : array() );
+		if ( is_wp_error( $res ) ) {
+			wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+		}
+		wp_send_json_success( $res );
+	}
+
+	public static function search_openverse( $q ) {
+		$url = add_query_arg( array(
+			'q'            => rawurlencode( $q ),
+			'license_type' => 'commercial',
+			'page_size'    => 12,
+			'mature'       => 'false',
+		), 'https://api.openverse.org/v1/images/' );
+
+		$res = wp_remote_get( $url, array( 'timeout' => 20, 'headers' => array( 'Accept' => 'application/json' ) ) );
+		if ( is_wp_error( $res ) ) {
+			return new WP_Error( 'gwp_img', 'Openverse tidak bisa dihubungi: ' . $res->get_error_message() );
+		}
+		$code = wp_remote_retrieve_response_code( $res );
+		if ( 429 === $code ) {
+			return new WP_Error( 'gwp_img', 'Batas pencarian Openverse tercapai. Coba lagi nanti.' );
+		}
+		$data = json_decode( wp_remote_retrieve_body( $res ), true );
+		$out  = array();
+		foreach ( (array) ( $data['results'] ?? array() ) as $r ) {
+			if ( empty( $r['url'] ) ) {
+				continue;
+			}
+			$license = strtoupper( 'CC ' . ( $r['license'] ?? '' ) . ' ' . ( $r['license_version'] ?? '' ) );
+			if ( 'cc0' === ( $r['license'] ?? '' ) || 'pdm' === ( $r['license'] ?? '' ) ) {
+				$license = 'Domain publik';
+			}
+			$creator = trim( (string) ( $r['creator'] ?? '' ) );
+			$out[]   = array(
+				'provider' => 'openverse',
+				'full'     => esc_url_raw( $r['url'] ),
+				'thumb'    => esc_url_raw( $r['thumbnail'] ?? $r['url'] ),
+				'page'     => esc_url_raw( $r['foreign_landing_url'] ?? '' ),
+				'title'    => sanitize_text_field( $r['title'] ?? '' ),
+				'width'    => (int) ( $r['width'] ?? 0 ),
+				'height'   => (int) ( $r['height'] ?? 0 ),
+				'credit'   => trim( 'Foto: ' . ( $creator ? $creator . ' / ' : '' ) . trim( $license ) . ' via ' . ucfirst( (string) ( $r['provider'] ?? $r['source'] ?? 'Openverse' ) ) ),
+				'safe'     => true,
+			);
+		}
+		return $out;
+	}
+
+	public static function search_brave( $q ) {
+		$key = GWP_Settings::get( 'brave_api_key' );
+		if ( ! $key ) {
+			return new WP_Error( 'gwp_img', 'Brave API key belum diisi di Pengaturan.' );
+		}
+		$url = add_query_arg( array(
+			'q'          => rawurlencode( $q ),
+			'count'      => 12,
+			'safesearch' => 'strict',
+		), 'https://api.search.brave.com/res/v1/images/search' );
+
+		$res = wp_remote_get( $url, array(
+			'timeout' => 20,
+			'headers' => array(
+				'Accept'               => 'application/json',
+				'X-Subscription-Token' => $key,
+			),
+		) );
+		if ( is_wp_error( $res ) ) {
+			return new WP_Error( 'gwp_img', 'Brave tidak bisa dihubungi: ' . $res->get_error_message() );
+		}
+		$code = wp_remote_retrieve_response_code( $res );
+		$data = json_decode( wp_remote_retrieve_body( $res ), true );
+		if ( 200 !== $code ) {
+			$msg = $data['error']['detail'] ?? ( $data['message'] ?? 'HTTP ' . $code );
+			return new WP_Error( 'gwp_img', 'Brave error: ' . $msg );
+		}
+		$out = array();
+		foreach ( (array) ( $data['results'] ?? array() ) as $r ) {
+			$full  = $r['properties']['url'] ?? '';
+			$thumb = $r['thumbnail']['src'] ?? '';
+			if ( ! $full && ! $thumb ) {
+				continue;
+			}
+			$domain = sanitize_text_field( $r['source'] ?? ( $r['meta_url']['hostname'] ?? '' ) );
+			$out[]  = array(
+				'provider' => 'brave',
+				'full'     => esc_url_raw( $full ? $full : $thumb ),
+				'thumb'    => esc_url_raw( $thumb ? $thumb : $full ),
+				'page'     => esc_url_raw( $r['url'] ?? '' ),
+				'title'    => sanitize_text_field( $r['title'] ?? '' ),
+				'width'    => (int) ( $r['properties']['width'] ?? 0 ),
+				'height'   => (int) ( $r['properties']['height'] ?? 0 ),
+				'credit'   => 'Sumber: ' . ( $domain ? $domain : 'web' ),
+				'safe'     => false,
+			);
+		}
+		return $out;
+	}
+
+	/* ---------------- Upload ---------------- */
+
+	public static function ajax_upload() {
+		self::guard();
+		$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0; // phpcs:ignore
+		if ( ! $post_id || ! current_user_can( 'edit_post', $post_id ) ) {
+			wp_send_json_error( array( 'message' => 'Post tidak valid.' ) );
+		}
+		$alt      = isset( $_POST['alt'] ) ? sanitize_text_field( wp_unslash( $_POST['alt'] ) ) : ''; // phpcs:ignore
+		$caption  = isset( $_POST['caption'] ) ? sanitize_text_field( wp_unslash( $_POST['caption'] ) ) : ''; // phpcs:ignore
+		$name     = isset( $_POST['name'] ) ? sanitize_title( wp_unslash( $_POST['name'] ) ) : ''; // phpcs:ignore
+		$featured = ! empty( $_POST['featured'] ); // phpcs:ignore
+		$title    = isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : ''; // phpcs:ignore
+		$name     = $name ? $name : 'gwigwi-image';
+
+		// Gambar yang sudah ada di Media Library: cukup jadikan featured.
+		$attach_id = isset( $_POST['attach_id'] ) ? (int) $_POST['attach_id'] : 0; // phpcs:ignore
+		if ( $attach_id ) {
+			if ( 'attachment' !== get_post_type( $attach_id ) || ! current_user_can( 'edit_post', $attach_id ) ) {
+				wp_send_json_error( array( 'message' => 'Gambar tidak valid.' ) );
+			}
+			if ( $featured ) {
+				set_post_thumbnail( $post_id, $attach_id );
+			}
+			$large = wp_get_attachment_image_src( $attach_id, 'large' );
+			wp_send_json_success( array(
+				'id'      => $attach_id,
+				'url'     => $large ? $large[0] : wp_get_attachment_url( $attach_id ),
+				'width'   => $large ? (int) $large[1] : 0,
+				'height'  => $large ? (int) $large[2] : 0,
+				'alt'     => (string) get_post_meta( $attach_id, '_wp_attachment_image_alt', true ),
+				'caption' => wp_get_attachment_caption( $attach_id ),
+			) );
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+
+		$tmp = self::fetch_to_temp();
+		if ( is_wp_error( $tmp ) ) {
+			wp_send_json_error( array( 'message' => $tmp->get_error_message() ) );
+		}
+
+		$type = wp_get_image_mime( $tmp['path'] );
+		$ext  = array( 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif' );
+		if ( ! $type || ! isset( $ext[ $type ] ) ) {
+			@unlink( $tmp['path'] ); // phpcs:ignore
+			wp_send_json_error( array( 'message' => 'File yang diunduh bukan gambar JPG/PNG/WEBP/GIF.' ) );
+		}
+
+		$file = array(
+			'name'     => $name . '.' . $ext[ $type ],
+			'tmp_name' => $tmp['path'],
+		);
+		$id = media_handle_sideload( $file, $post_id, $alt ? $alt : null, array( 'post_excerpt' => $caption ) );
+		if ( is_wp_error( $id ) ) {
+			@unlink( $tmp['path'] ); // phpcs:ignore
+			wp_send_json_error( array( 'message' => 'Gagal menyimpan gambar: ' . $id->get_error_message() ) );
+		}
+		if ( $alt ) {
+			update_post_meta( $id, '_wp_attachment_image_alt', $alt );
+		}
+		// Judul media = judul artikel (fallback: alt).
+		$att_title = $title ? $title : $alt;
+		if ( $att_title ) {
+			wp_update_post( array( 'ID' => $id, 'post_title' => $att_title ) );
+		}
+		update_post_meta( $id, '_gwp_uploaded', 1 );
+		if ( ! empty( $tmp['source'] ) ) {
+			update_post_meta( $id, '_gwp_image_source', esc_url_raw( $tmp['source'] ) );
+		}
+		if ( $featured ) {
+			set_post_thumbnail( $post_id, $id );
+		}
+
+		$large = wp_get_attachment_image_src( $id, 'large' );
+		wp_send_json_success( array(
+			'id'      => $id,
+			'url'     => $large ? $large[0] : wp_get_attachment_url( $id ),
+			'width'   => $large ? (int) $large[1] : 0,
+			'height'  => $large ? (int) $large[2] : 0,
+			'alt'     => $alt,
+			'caption' => $caption,
+		) );
+	}
+
+	/** Ambil gambar dari data URL (dari file press release) atau URL publik. */
+	private static function fetch_to_temp() {
+		// 1) data:image/...;base64,...
+		$data = isset( $_POST['data'] ) ? (string) wp_unslash( $_POST['data'] ) : ''; // phpcs:ignore
+		if ( $data ) {
+			if ( ! preg_match( '#^data:image/(jpeg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$#', $data, $m ) ) {
+				return new WP_Error( 'gwp_img', 'Data gambar tidak valid.' );
+			}
+			$bin = base64_decode( $m[2], true ); // phpcs:ignore
+			if ( false === $bin || strlen( $bin ) > 15 * MB_IN_BYTES ) {
+				return new WP_Error( 'gwp_img', 'Data gambar rusak atau terlalu besar.' );
+			}
+			$path = wp_tempnam( 'gwp-img' );
+			file_put_contents( $path, $bin ); // phpcs:ignore
+			return array( 'path' => $path, 'source' => '' );
+		}
+
+		// 2) URL publik (dengan cadangan, misalnya thumbnail Brave bila situs asli memblokir).
+		$urls = array();
+		foreach ( array( 'url', 'fallback' ) as $k ) {
+			if ( ! empty( $_POST[ $k ] ) ) { // phpcs:ignore
+				$u = esc_url_raw( wp_unslash( $_POST[ $k ] ) ); // phpcs:ignore
+				if ( $u && wp_http_validate_url( $u ) ) {
+					$urls[] = $u;
+				}
+			}
+		}
+		if ( ! $urls ) {
+			return new WP_Error( 'gwp_img', 'Sumber gambar tidak valid.' );
+		}
+		$last = null;
+		foreach ( $urls as $u ) {
+			$path = download_url( $u, 30 );
+			if ( ! is_wp_error( $path ) ) {
+				if ( filesize( $path ) > 15 * MB_IN_BYTES ) {
+					@unlink( $path ); // phpcs:ignore
+					$last = new WP_Error( 'gwp_img', 'Gambar lebih dari 15 MB.' );
+					continue;
+				}
+				return array( 'path' => $path, 'source' => $u );
+			}
+			$last = $path;
+		}
+		return new WP_Error( 'gwp_img', 'Gagal mengunduh gambar (situs mungkin memblokir): ' . $last->get_error_message() );
+	}
+}

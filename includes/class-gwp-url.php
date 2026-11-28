@@ -1,0 +1,472 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Sumber dari URL: ambil halaman press release (website resmi) dan ekstrak
+ * judul, isi utama, gambar, dan video YouTube. URL ke file PDF/DOCX diteruskan sebagai file.
+ */
+class GWP_Url {
+
+	public static function init() {
+		add_action( 'wp_ajax_gwp_fetch_url', array( __CLASS__, 'ajax_fetch' ) );
+	}
+
+	public static function ajax_fetch() {
+		check_ajax_referer( 'gwp_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => 'Hanya administrator.' ), 403 );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 120 ); // phpcs:ignore
+		}
+		$url = isset( $_POST['url'] ) ? trim( (string) wp_unslash( $_POST['url'] ) ) : ''; // phpcs:ignore
+		if ( $url && ! preg_match( '#^https?://#i', $url ) ) {
+			$url = 'https://' . $url;
+		}
+		$url = esc_url_raw( $url );
+		if ( ! $url || ! filter_var( $url, FILTER_VALIDATE_URL ) ) {
+			wp_send_json_error( array( 'message' => 'URL tidak valid.' ) );
+		}
+		$r = self::fetch( $url );
+		if ( is_wp_error( $r ) ) {
+			wp_send_json_error( array( 'message' => $r->get_error_message() ) );
+		}
+		wp_send_json_success( $r );
+	}
+
+	/**
+	 * @return array|WP_Error
+	 */
+	public static function fetch( $url ) {
+		$max_mb = max( 1, (int) GWP_Settings::get( 'max_file_mb' ) );
+		$res    = wp_safe_remote_get( $url, array(
+			'timeout'             => 30,
+			'redirection'         => 5,
+			'limit_response_size' => max( 6, $max_mb ) * 1048576,
+			'user-agent'          => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36',
+			'headers'             => array(
+				'Accept'          => 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8',
+				'Accept-Language' => 'id,en;q=0.8',
+			),
+		) );
+		if ( is_wp_error( $res ) ) {
+			return new WP_Error( 'gwp_url', 'Gagal membuka URL: ' . $res->get_error_message() );
+		}
+		$code = (int) wp_remote_retrieve_response_code( $res );
+		$body = (string) wp_remote_retrieve_body( $res );
+		$type = strtolower( (string) wp_remote_retrieve_header( $res, 'content-type' ) );
+		$final = $url;
+		if ( isset( $res['http_response'] ) && method_exists( $res['http_response'], 'get_response_object' ) ) {
+			$obj = $res['http_response']->get_response_object();
+			if ( ! empty( $obj->url ) ) {
+				$final = $obj->url;
+			}
+		}
+		if ( 403 === $code || 503 === $code ) {
+			return new WP_Error( 'gwp_url', 'Situs menolak diakses server (HTTP ' . $code . ', mungkin proteksi anti-bot). Simpan halaman sebagai PDF dari browser (Ctrl+P → Simpan sebagai PDF) lalu upload.' );
+		}
+		if ( $code < 200 || $code >= 300 ) {
+			return new WP_Error( 'gwp_url', 'Halaman menjawab HTTP ' . $code . '.' );
+		}
+
+		// File langsung (PDF / DOCX).
+		$path = strtolower( (string) wp_parse_url( $final, PHP_URL_PATH ) );
+		$is_pdf  = false !== strpos( $type, 'application/pdf' ) || ( '%PDF' === substr( $body, 0, 4 ) );
+		$is_docx = false !== strpos( $type, 'officedocument.wordprocessingml' ) || ( 'PK' === substr( $body, 0, 2 ) && preg_match( '/\.docx$/', $path ) );
+		if ( $is_pdf || $is_docx ) {
+			if ( strlen( $body ) > $max_mb * 1048576 ) {
+				return new WP_Error( 'gwp_url', 'File lebih dari ' . $max_mb . ' MB.' );
+			}
+			$name = sanitize_file_name( wp_basename( $path ) );
+			if ( ! preg_match( '/\.(pdf|docx)$/i', $name ) ) {
+				$name = 'press-release.' . ( $is_pdf ? 'pdf' : 'docx' );
+			}
+			return array(
+				'type' => 'file',
+				'name' => $name,
+				'mime' => $is_pdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+				'b64'  => base64_encode( $body ), // phpcs:ignore
+				'url'  => $final,
+				'site' => self::site_name( $final, '' ),
+			);
+		}
+		if ( false === strpos( $type, 'html' ) && false === stripos( substr( $body, 0, 2000 ), '<html' ) ) {
+			return new WP_Error( 'gwp_url', 'URL ini bukan halaman web atau file PDF/DOCX (' . ( $type ? $type : 'tipe tidak dikenal' ) . ').' );
+		}
+		return self::parse_html( $body, $final, $type );
+	}
+
+	/* ---------------- HTML ---------------- */
+
+	public static function parse_html( $html, $url, $type = '' ) {
+		// Ubah ke UTF-8.
+		$charset = '';
+		if ( preg_match( '/charset=([\w-]+)/i', $type, $m ) || preg_match( '/<meta[^>]+charset=["\']?([\w-]+)/i', substr( $html, 0, 4000 ), $m ) ) {
+			$charset = strtoupper( $m[1] );
+		}
+		if ( $charset && 'UTF-8' !== $charset && function_exists( 'mb_convert_encoding' ) ) {
+			$conv = @mb_convert_encoding( $html, 'UTF-8', $charset ); // phpcs:ignore
+			if ( $conv ) {
+				$html = $conv;
+			}
+		}
+		$prev = libxml_use_internal_errors( true );
+		$dom  = new DOMDocument();
+		$dom->loadHTML( '<?xml encoding="UTF-8">' . $html, LIBXML_NOWARNING | LIBXML_NOERROR | LIBXML_NONET );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $prev );
+		$xp = new DOMXPath( $dom );
+
+		$meta = function ( $names ) use ( $xp ) {
+			foreach ( (array) $names as $n ) {
+				$q = $xp->query( '//meta[@property="' . $n . '" or @name="' . $n . '" or @itemprop="' . $n . '"]/@content' );
+				if ( $q && $q->length && trim( $q->item( 0 )->nodeValue ) ) {
+					return trim( $q->item( 0 )->nodeValue );
+				}
+			}
+			return '';
+		};
+		$title = $meta( array( 'og:title', 'twitter:title' ) );
+		if ( ! $title ) {
+			$t     = $xp->query( '//title' );
+			$title = $t && $t->length ? trim( $t->item( 0 )->textContent ) : '';
+		}
+		$site  = self::site_name( $url, $meta( array( 'og:site_name', 'application-name' ) ) );
+		$date  = $meta( array( 'article:published_time', 'datePublished', 'pubdate', 'publish-date', 'date' ) );
+		$ogimg = $meta( array( 'og:image', 'og:image:url', 'twitter:image' ) );
+		$desc  = $meta( array( 'og:description', 'description' ) );
+
+		// Situs berbasis JavaScript: isi artikel sering ada di data JSON dalam <script> (dibaca sebelum script dibuang).
+		$script_blob = '';
+		$json_text   = self::text_from_scripts( $xp, $script_blob );
+
+		// Buang bagian yang bukan isi.
+		$junk = '//script|//style|//noscript|//template|//svg|//form|//button|//nav|//footer|//aside|//header[not(ancestor::article)]'
+			. '|//*[contains(concat(" ",normalize-space(@class)," ")," menu ") or contains(@class,"navbar") or contains(@class,"breadcrumb") or contains(@class,"share") or contains(@class,"social") or contains(@class,"related") or contains(@class,"comment") or contains(@class,"cookie") or contains(@class,"newsletter") or contains(@class,"sidebar") or contains(@class,"advert") or contains(@id,"sidebar") or contains(@id,"footer") or contains(@id,"comments") or contains(@id,"cookie") or @role="navigation" or @aria-hidden="true"]';
+		foreach ( iterator_to_array( $xp->query( $junk ) ) as $n ) {
+			if ( $n->parentNode ) {
+				$n->parentNode->removeChild( $n );
+			}
+		}
+
+		$main = self::main_node( $xp );
+		if ( ! $main ) {
+			return new WP_Error( 'gwp_url', 'Isi halaman tidak ditemukan.' );
+		}
+		$text = self::to_text( $main );
+		// Batasi panjang (halaman rilis kadang memuat daftar rilis lain/info perusahaan yang panjang).
+		if ( mb_strlen( $text ) > 30000 ) {
+			$text = mb_substr( $text, 0, 30000 ) . "\n\n[…teks dipotong]";
+		}
+		$from_json = false;
+		if ( $json_text && self::words( $json_text ) > max( 120, self::words( $text ) * 1.5 ) ) {
+			$text      = $json_text;
+			$from_json = true;
+		}
+		if ( mb_strlen( $text ) < 200 && $desc ) {
+			$text = trim( $desc . "\n\n" . $text );
+		}
+		if ( mb_strlen( preg_replace( '/\s+/', '', $text ) ) < 150 ) {
+			return new WP_Error( 'gwp_url', 'Isi halaman tidak bisa dibaca dari server (halaman dimuat dengan JavaScript atau dilindungi). Buka halamannya di browser, salin isi artikel, lalu pakai "Tempel teks"; atau simpan sebagai PDF (Ctrl+P) lalu upload.' );
+		}
+
+		// Video yang disematkan di dalam isi utama.
+		$embeds = array();
+		foreach ( $xp->query( './/iframe[@src or @data-src] | .//lite-youtube | .//*[@data-youtube-id or @data-video-id or @data-embed]', $main ) as $el ) {
+			foreach ( array( 'src', 'data-src', 'videoid', 'data-youtube-id', 'data-video-id', 'data-embed' ) as $at ) {
+				$v = $el->getAttribute( $at );
+				if ( $v ) {
+					$embeds[] = preg_match( '/^[A-Za-z0-9_-]{11}$/', $v ) ? 'https://www.youtube.com/watch?v=' . $v : $v;
+				}
+			}
+		}
+
+		// Link & gambar di isi utama.
+		$urls    = $embeds;
+		$anchors = array();
+		foreach ( $main->getElementsByTagName( 'a' ) as $a ) {
+			$h = self::abs( $a->getAttribute( 'href' ), $url );
+			if ( $h ) {
+				$urls[]    = $h;
+				$anchors[] = array( $h, trim( $a->textContent ) . ' | ' . ( $a->parentNode ? mb_substr( trim( $a->parentNode->textContent ), 0, 200 ) : '' ) );
+			}
+		}
+		$imgs   = array();
+		$thumbs = array();
+		if ( $ogimg ) {
+			$imgs[] = self::abs( $ogimg, $url );
+		}
+		foreach ( $main->getElementsByTagName( 'img' ) as $im ) {
+			$src = self::best_src( $im, $url );
+			if ( ! $src ) {
+				continue;
+			}
+			$thumbs[] = $src;
+			$w = (int) $im->getAttribute( 'width' );
+			if ( ( $w && $w < 200 ) || preg_match( '~(logo|icon|avatar|sprite|badge|emoji|pixel|spacer|\.svg)~i', $src . ' ' . $im->getAttribute( 'class' ) . ' ' . $im->getAttribute( 'alt' ) ) ) {
+				continue;
+			}
+			$imgs[] = $src;
+		}
+		$imgs   = array_slice( array_values( array_unique( array_filter( $imgs ) ) ), 0, 12 );
+		if ( $from_json && $script_blob ) {
+			$urls[] = $script_blob; // video YouTube yang disebut di data JSON artikel
+		}
+		$videos = class_exists( 'GWP_Inbox' ) ? GWP_Inbox::find_videos( $text, $urls, $anchors, $thumbs ) : array();
+
+		return array(
+			'type'   => 'html',
+			'url'    => $url,
+			'title'  => sanitize_text_field( html_entity_decode( $title, ENT_QUOTES, 'UTF-8' ) ),
+			'site'   => $site,
+			'date'   => sanitize_text_field( $date ),
+			'text'   => $text,
+			'images' => $imgs,
+			'videos' => array_slice( $videos, 0, 10 ),
+			'words'  => self::words( $text ),
+			'thin'   => self::words( $text ) < 100,
+		);
+	}
+
+	/** Perkiraan jumlah kata (huruf Jepang/Mandarin/Korea: 2 karakter ≈ 1 kata). */
+	public static function words( $t ) {
+		$t   = (string) $t;
+		$cjk = preg_match_all( '/[\x{3040}-\x{30ff}\x{3400}-\x{9fff}\x{ac00}-\x{d7af}]/u', $t );
+		$lat = count( preg_split( '/\s+/u', trim( preg_replace( '/[\x{3040}-\x{30ff}\x{3400}-\x{9fff}\x{ac00}-\x{d7af}]/u', ' ', $t ) ), -1, PREG_SPLIT_NO_EMPTY ) );
+		return $lat + (int) ceil( $cjk / 2 );
+	}
+
+	/**
+	 * Ambil isi artikel dari data JSON di <script> (JSON-LD articleBody, __NEXT_DATA__, data CMS seperti
+	 * Storyblok/Contentful/WordPress REST). Dipakai bila teks HTML biasa terlalu sedikit.
+	 */
+	private static function text_from_scripts( $xp, &$blob ) {
+		$cands = array();
+		$blob  = '';
+		foreach ( $xp->query( '//script' ) as $sc ) {
+			$js = (string) $sc->textContent;
+			if ( strlen( $js ) < 300 ) {
+				continue;
+			}
+			$type = strtolower( (string) $sc->getAttribute( 'type' ) );
+			if ( false !== strpos( $type, 'javascript' ) && preg_match( '/^\s*(function|var |let |const |!function|\(function)/', $js ) && ! preg_match( '/__(NEXT|NUXT|INITIAL|APOLLO|PRELOADED)/', $js ) ) {
+				continue; // kode biasa, bukan data
+			}
+			$blob .= "\n" . substr( $js, 0, 2000000 );
+			// 1) JSON-LD articleBody.
+			if ( false !== strpos( $type, 'ld+json' ) ) {
+				$d = json_decode( $js, true );
+				if ( is_array( $d ) ) array_walk_recursive( $d, function ( $v, $k ) use ( &$cands ) {
+					if ( 'articleBody' === $k && is_string( $v ) ) {
+						$cands[] = $v;
+					}
+				} );
+			}
+			// 2) Field teks panjang bernama body/content/html/articleBody/markdown.
+			if ( preg_match_all( '/"(?:body|content|contentHtml|content_html|html|articleBody|article_body|markdown|rendered|bodyHtml|text_html)"\s*:\s*"((?:\\\\.|[^"\\\\]){300,})"/u', $js, $m ) ) {
+				foreach ( $m[1] as $raw ) {
+					$v = json_decode( '"' . $raw . '"' );
+					if ( is_string( $v ) ) {
+						$cands[] = $v;
+					}
+				}
+			}
+			// 3) Rich text (Storyblok/Contentful/Portable Text): potongan {"type":"text","text":"…"} berurutan.
+			if ( preg_match_all( '/\{[^{}]*?"(?:type|nodeType|_type)"\s*:\s*"(?:text|span)"[^{}]*?"(?:text|value)"\s*:\s*"((?:\\\\.|[^"\\\\])*)"|\{[^{}]*?"(?:text|value)"\s*:\s*"((?:\\\\.|[^"\\\\])*)"[^{}]*?"(?:type|nodeType|_type)"\s*:\s*"(?:text|span)"/u', $js, $m, PREG_SET_ORDER ) ) {
+				$parts = array();
+				foreach ( $m as $mm ) {
+					$v = json_decode( '"' . ( '' !== $mm[1] ? $mm[1] : ( $mm[2] ?? '' ) ) . '"' );
+					if ( is_string( $v ) && '' !== trim( $v ) ) {
+						$parts[] = $v;
+					}
+				}
+				if ( count( $parts ) >= 3 ) {
+					$cands[] = implode( ' ', $parts );
+				}
+			}
+		}
+		$best = '';
+		foreach ( $cands as $c ) {
+			$t = self::html_to_text( $c );
+			if ( mb_strlen( $t ) > mb_strlen( $best ) ) {
+				$best = $t;
+			}
+		}
+		return mb_strlen( $best ) > 30000 ? mb_substr( $best, 0, 30000 ) : $best;
+	}
+
+	private static function html_to_text( $h ) {
+		$h = preg_replace( '#<(script|style)[^>]*>.*?</\1>#is', ' ', (string) $h );
+		$h = preg_replace( '#<(h[1-6])[^>]*>#i', "\n\n## ", $h );
+		$h = preg_replace( '#</?(p|div|li|ul|ol|br|h[1-6]|blockquote|tr|figure|figcaption)[^>]*>#i', "\n\n", $h );
+		$t = html_entity_decode( wp_strip_all_tags( $h ), ENT_QUOTES, 'UTF-8' );
+		$t = preg_replace( "/[ \t\x{00A0}]+/u", ' ', $t );
+		$t = preg_replace( "/\s*\n\s*\n\s*/", "\n\n", $t );
+		return trim( $t );
+	}
+
+	/** Pilih elemen isi utama: <article>/<main>, atau elemen dengan teks paragraf terbanyak. */
+	private static function main_node( $xp ) {
+		$best  = null;
+		$score = 0;
+		foreach ( $xp->query( '//article | //main | //*[@role="main"] | //*[@itemprop="articleBody"] | //*[contains(@class,"entry-content") or contains(@class,"post-content") or contains(@class,"article-body") or contains(@class,"article-content") or contains(@class,"press-release") or contains(@class,"news-detail") or contains(@class,"content-body")]' ) as $n ) {
+			$s = self::p_score( $n );
+			if ( $s > $score ) {
+				$best  = $n;
+				$score = $s;
+			}
+		}
+		// Cadangan: induk dari paragraf-paragraf terbanyak.
+		if ( $score < 400 ) {
+			$parents = array();
+			foreach ( $xp->query( '//p' ) as $p ) {
+				$len = mb_strlen( trim( $p->textContent ) );
+				if ( $len < 40 || ! $p->parentNode ) {
+					continue;
+				}
+				$key = spl_object_id( $p->parentNode );
+				if ( ! isset( $parents[ $key ] ) ) {
+					$parents[ $key ] = array( $p->parentNode, 0 );
+				}
+				$parents[ $key ][1] += $len;
+			}
+			foreach ( $parents as $pp ) {
+				if ( $pp[1] > $score ) {
+					$best  = $pp[0];
+					$score = $pp[1];
+				}
+			}
+		}
+		if ( ! $best ) {
+			$b    = $xp->query( '//body' );
+			$best = $b && $b->length ? $b->item( 0 ) : null;
+		}
+		return $best;
+	}
+
+	private static function p_score( $n ) {
+		$s = 0;
+		foreach ( $n->getElementsByTagName( 'p' ) as $p ) {
+			$l = mb_strlen( trim( $p->textContent ) );
+			if ( $l >= 30 ) {
+				$s += $l;
+			}
+		}
+		return $s;
+	}
+
+	/** Isi utama → teks berparagraf (subjudul ditandai ##). */
+	private static function to_text( $node ) {
+		$out  = array();
+		$walk = function ( $n ) use ( &$walk, &$out ) {
+			foreach ( $n->childNodes as $c ) {
+				if ( XML_ELEMENT_NODE !== $c->nodeType ) {
+					continue;
+				}
+				$tag = strtolower( $c->nodeName );
+				if ( in_array( $tag, array( 'h1', 'h2', 'h3', 'h4', 'h5' ), true ) ) {
+					$t = self::clean( $c->textContent );
+					if ( $t ) {
+						$out[] = '## ' . $t;
+					}
+				} elseif ( in_array( $tag, array( 'p', 'blockquote', 'pre', 'figcaption' ), true ) ) {
+					$t = self::clean( $c->textContent );
+					if ( $t ) {
+						$out[] = 'blockquote' === $tag ? '"' . $t . '"' : $t;
+					}
+				} elseif ( 'li' === $tag ) {
+					$t = self::clean( $c->textContent );
+					if ( $t ) {
+						$out[] = '- ' . $t;
+					}
+				} elseif ( 'tr' === $tag ) {
+					$cells = array();
+					foreach ( $c->childNodes as $td ) {
+						if ( XML_ELEMENT_NODE === $td->nodeType ) {
+							$cells[] = self::clean( $td->textContent );
+						}
+					}
+					$cells = array_filter( $cells );
+					if ( $cells ) {
+						$out[] = implode( ' | ', $cells );
+					}
+				} elseif ( 'br' !== $tag && 'img' !== $tag ) {
+					// div/section/span dsb.: teks langsung di dalamnya + telusuri anaknya.
+					$direct = '';
+					foreach ( $c->childNodes as $cc ) {
+						if ( XML_TEXT_NODE === $cc->nodeType || ( XML_ELEMENT_NODE === $cc->nodeType && in_array( strtolower( $cc->nodeName ), array( 'a', 'strong', 'b', 'em', 'i', 'span', 'br', 'small', 'sup' ), true ) ) ) {
+							$direct .= ' ' . $cc->textContent;
+						}
+					}
+					$direct = self::clean( $direct );
+					if ( mb_strlen( $direct ) >= 40 ) {
+						$out[] = $direct;
+					}
+					$walk( $c );
+				}
+			}
+		};
+		$walk( $node );
+		// Buang duplikat berurutan.
+		$final = array();
+		foreach ( $out as $line ) {
+			if ( ! $final || end( $final ) !== $line ) {
+				$final[] = $line;
+			}
+		}
+		return trim( implode( "\n\n", $final ) );
+	}
+
+	private static function clean( $t ) {
+		$t = html_entity_decode( (string) $t, ENT_QUOTES, 'UTF-8' );
+		$t = preg_replace( '/[\x{00A0}\s]+/u', ' ', $t );
+		return trim( $t );
+	}
+
+	private static function abs( $u, $base ) {
+		$u = trim( (string) $u );
+		if ( '' === $u || preg_match( '#^(javascript|mailto|tel|data|\#)#i', $u ) ) {
+			return '';
+		}
+		if ( 0 === strpos( $u, '//' ) ) {
+			$u = 'https:' . $u;
+		}
+		return esc_url_raw( WP_Http::make_absolute_url( $u, $base ) );
+	}
+
+	private static function best_src( $im, $base ) {
+		$best = '';
+		$bw   = 0;
+		foreach ( array( 'srcset', 'data-srcset' ) as $at ) {
+			foreach ( explode( ',', (string) $im->getAttribute( $at ) ) as $part ) {
+				if ( preg_match( '/^\s*(\S+)\s+(\d+)w/', $part, $m ) && (int) $m[2] > $bw ) {
+					$bw   = (int) $m[2];
+					$best = $m[1];
+				}
+			}
+		}
+		if ( ! $best ) {
+			foreach ( array( 'data-src', 'data-lazy-src', 'data-original', 'src' ) as $at ) {
+				$v = $im->getAttribute( $at );
+				if ( $v && 0 !== strpos( $v, 'data:' ) ) {
+					$best = $v;
+					break;
+				}
+			}
+		}
+		return $best ? self::abs( $best, $base ) : '';
+	}
+
+	/** Nama situs/perusahaan untuk kolom Sumber. */
+	public static function site_name( $url, $og ) {
+		$og = trim( html_entity_decode( (string) $og, ENT_QUOTES, 'UTF-8' ) );
+		if ( $og ) {
+			return sanitize_text_field( $og );
+		}
+		$host = preg_replace( '/^(www|news|press|newsroom|media|id|en)\./i', '', (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$base = explode( '.', $host );
+		return $base ? ucfirst( $base[0] ) : $host;
+	}
+}

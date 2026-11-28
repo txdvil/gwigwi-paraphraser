@@ -392,11 +392,26 @@
 	}
 
 	// Peringatan bila halaman web hanya terbaca sedikit (dimuat dengan JavaScript / dilindungi).
+	// Halaman dibaca lewat AI (server diblokir / halaman JavaScript) atau terpaksa memakai ringkasan feed.
+	function viaNote() {
+		var out = '';
+		if (state.viaAI) {
+			out += '<br>ℹ Halaman dibaca lewat AI (' + esc(state.viaAI.provider) + ') karena ' + esc(state.viaAI.why.replace(/\.$/, '')) + '. Cek kembali angka & nama di draft.';
+		}
+		if (state.pageFail) {
+			out += '<br>⚠ Halaman rilis tidak bisa dibuka (' + esc(state.pageFail) + ') — hanya memakai <strong>ringkasan dari feed RSS</strong>. Buka linknya, salin isi artikel ke <strong>Tempel teks</strong>, atau simpan sebagai PDF lalu upload.';
+		}
+		state.viaAI = null;
+		state.pageFail = '';
+		return out;
+	}
+
 	function thinNote() {
-		if (!state.thinWarn) { return ''; }
+		var v = viaNote();
+		if (!state.thinWarn) { return v; }
 		var n = state.thinWarn;
 		state.thinWarn = 0;
-		return '<br>⚠ Dari halaman web hanya terbaca ±' + n + ' kata (halaman dimuat dengan JavaScript atau dibatasi). Buka halamannya, salin isi artikel, lalu tambahkan lewat <strong>Tempel teks</strong> di atas, atau simpan sebagai PDF lalu upload.';
+		return v + '<br>⚠ Dari halaman web hanya terbaca ±' + n + ' kata (halaman dimuat dengan JavaScript atau dibatasi). Buka halamannya, salin isi artikel, lalu tambahkan lewat <strong>Tempel teks</strong> di atas, atau simpan sebagai PDF lalu upload.';
 	}
 
 	// URL halaman sumber → hyperlink rel="nofollow" di baris "Sumber:" artikel.
@@ -429,6 +444,7 @@
 			state.multi = state.multi || append;
 			addSource('HALAMAN WEB: ' + (d.title || d.url).slice(0, 120), { text: head + '\n\n' + d.text, images: [], videos: d.videos || [], name: d.title || d.url });
 			if (d.thin) { state.thinWarn = d.words; }
+			if (d.via) { state.viaAI = { provider: d.via, why: d.why || '' }; }
 			addSrcUrl(d.url || url);
 			if (!append) { setAutoSource(d.site); }
 			if (!state.file || !state.file.name) { state.file = { name: (d.title || d.url).slice(0, 80) }; }
@@ -439,7 +455,7 @@
 		}).then(function (row) {
 			$('#gwp_url_list').prop('hidden', false).append($('<li>').text('✓ ' + row.label));
 			$('#gwp_url').val('');
-			var thin = !!state.thinWarn;
+			var thin = !!state.thinWarn || !!state.viaAI;
 			status((append ? 'Ditambahkan. ' : 'Siap: ') + sourceSummary() + thinNote(), thin ? 'warn' : 'ok');
 		}, function (e) {
 			$('#gwp_url_list').prop('hidden', false).append($('<li class="is-err">').text('✗ ' + url + ': ' + (e.message || 'gagal')));
@@ -672,11 +688,12 @@
 			if (isRss && it.url) {
 				addSrcUrl(it.url);
 				// Item RSS: ambil halaman aslinya utuh; ringkasan feed hanya cadangan.
-				status('Mengambil halaman rilis dari ' + esc(it.from) + '…', 'busy');
+				status('Mengambil halaman rilis dari ' + esc(it.from) + '… (bila situs memblokir, AI akan membacanya — bisa ±30 detik)', 'busy');
 				var pageJob = post('gwp_fetch_url', { url: it.url }).then(function (d) {
 					if (d.type === 'file') {
 						return extractFile(b64ToFile(d.b64, d.name, d.mime)).then(function (r) { addSource('FILE DARI ' + it.from + ': ' + d.name, r); });
 					}
+					if (d.via) { state.viaAI = { provider: d.via, why: d.why || '' }; }
 					addSource('HALAMAN RILIS (' + it.from + '): ' + (d.title || it.subject).slice(0, 120), { text: 'Judul: ' + (d.title || it.subject) + '\nURL: ' + d.url + (d.date ? '\nTanggal terbit: ' + d.date : '') + '\n\n' + d.text, images: [], videos: d.videos || [], name: d.title });
 					// Halaman hanya terbaca sedikit: tambahkan isi dari feed bila lebih lengkap.
 					if (d.thin) {
@@ -689,6 +706,7 @@
 					}
 					return remoteImages(d.images).then(function (l) { state.remoteImgs = state.remoteImgs.concat(l); });
 				}, function (e) {
+					state.pageFail = (e.message || 'gagal').replace(/\s*Simpan halaman sebagai PDF[^]*$/, '').slice(0, 400);
 					it.skipped.push({ name: 'Halaman ' + it.url, reason: e.message + ' — memakai ringkasan dari feed.' });
 					if ($.trim(it.body)) { state.sources.push({ label: 'RINGKASAN FEED (' + it.from + ')', text: 'Judul: ' + it.subject + '\nURL: ' + it.url + '\n\n' + it.body }); }
 				});
@@ -698,7 +716,7 @@
 					it.videos.forEach(function (v) { if (state.videos.indexOf(v) < 0) { state.videos.push(v); } });
 					renderInboxDetail(it);
 					var ok = state.sources.length || state.b64;
-					var warn = state.thinWarn;
+					var warn = state.thinWarn || state.viaAI || state.pageFail;
 					status(ok ? 'Rilis siap: ' + sourceSummary() + thinNote() : 'Halaman rilis tidak bisa dibaca. Buka linknya, salin teksnya ke Tempel teks, atau simpan sebagai PDF lalu upload.', ok ? (warn ? 'warn' : 'ok') : 'error');
 					$go.prop('disabled', !ok);
 				});

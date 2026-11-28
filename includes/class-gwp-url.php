@@ -19,7 +19,7 @@ class GWP_Url {
 			wp_send_json_error( array( 'message' => 'Hanya administrator.' ), 403 );
 		}
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 120 ); // phpcs:ignore
+			@set_time_limit( 240 ); // phpcs:ignore
 		}
 		$url = isset( $_POST['url'] ) ? trim( (string) wp_unslash( $_POST['url'] ) ) : ''; // phpcs:ignore
 		if ( $url && ! preg_match( '#^https?://#i', $url ) ) {
@@ -30,7 +30,40 @@ class GWP_Url {
 			wp_send_json_error( array( 'message' => 'URL tidak valid.' ) );
 		}
 		$r = self::fetch( $url );
-		if ( is_wp_error( $r ) ) {
+		// Diblokir situs (anti-bot) atau hanya terbaca sedikit: minta AI membuka halamannya
+		// (Claude web fetch / Gemini URL context mengambil halaman dari server mereka sendiri).
+		$blocked = is_wp_error( $r );
+		$thin    = ! $blocked && 'html' === ( $r['type'] ?? '' ) && ! empty( $r['thin'] );
+		if ( ( $blocked || $thin ) && GWP_AI::has_key() && empty( $_POST['no_ai'] ) ) { // phpcs:ignore
+			$ai = GWP_AI::read_url( $url );
+			if ( ! is_wp_error( $ai ) ) {
+				$words = self::words( $ai['text'] );
+				if ( $blocked || $words > (int) ( $r['words'] ?? 0 ) + 20 ) {
+					$base = $blocked ? array(
+						'type'   => 'html',
+						'url'    => $url,
+						'title'  => '',
+						'site'   => preg_replace( '/^www\./i', '', (string) wp_parse_url( $url, PHP_URL_HOST ) ),
+						'date'   => '',
+						'images' => array(),
+						'videos' => array(),
+					) : $r;
+					$base['title']  = $base['title'] ? $base['title'] : $ai['title'];
+					$base['date']   = $base['date'] ? $base['date'] : $ai['date'];
+					$base['text']   = mb_substr( $ai['text'], 0, 30000 );
+					$base['videos'] = array_values( array_unique( array_merge( (array) ( $base['videos'] ?? array() ), $ai['videos'] ) ) );
+					$base['words']  = $words;
+					$base['thin']   = $words < 100;
+					$base['via']    = $ai['provider'];
+					$base['why']    = $blocked ? preg_replace( '/\s*Simpan halaman.*$/s', '', $r->get_error_message() ) : 'halaman hanya terbaca ±' . (int) $r['words'] . ' kata.';
+					wp_send_json_success( $base );
+				}
+			} elseif ( $blocked ) {
+				$srv = preg_replace( '/\s*Simpan halaman.*$/s', '', $r->get_error_message() );
+				wp_send_json_error( array( 'message' => $srv . ' AI juga sudah mencoba membuka halaman, tapi gagal (' . $ai->get_error_message() . '). Simpan halaman sebagai PDF dari browser (Ctrl+P → Simpan sebagai PDF) lalu upload, atau salin teksnya ke Tempel teks.' ) );
+			}
+		}
+		if ( $blocked ) {
 			wp_send_json_error( array( 'message' => $r->get_error_message() ) );
 		}
 		wp_send_json_success( $r );

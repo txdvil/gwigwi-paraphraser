@@ -306,6 +306,9 @@ class GWP_Rss {
 		}
 		self::save_status( $feed['id'], $st );
 		self::translate_titles();
+		if ( $st['added'] && class_exists( 'GWP_Inbox' ) ) {
+			GWP_Inbox::enforce_cap(); // Kotak Masuk: hanya 100 rilis RSS terbaru.
+		}
 		return $st;
 	}
 

@@ -72,7 +72,41 @@ class GWP_Inbox {
 			self::delete_files( $id );
 			wp_delete_post( $id, true );
 		}
+		self::enforce_cap();
 		return array( 'expired' => count( $old ), 'deleted' => count( $ancient ) );
+	}
+
+	const RSS_CAP = 100;
+
+	/**
+	 * Batasi rilis RSS yang belum diproses: hanya RSS_CAP terbaru yang dipertahankan; yang lebih lama
+	 * ditandai kedaluwarsa (hilang dari Kotak Masuk). Rilis dari email tidak ikut dihitung.
+	 *
+	 * @return int Jumlah item yang disingkirkan.
+	 */
+	public static function enforce_cap( $max = self::RSS_CAP ) {
+		$ids = get_posts( array(
+			'post_type'        => self::CPT,
+			'post_status'      => 'private',
+			'numberposts'      => 1000,
+			'fields'           => 'ids',
+			'orderby'          => 'date',
+			'order'            => 'DESC',
+			'suppress_filters' => true,
+			'meta_query'       => array( // phpcs:ignore
+				array( 'key' => '_gwp_state', 'value' => 'new' ),
+				array( 'key' => '_gwp_kind', 'value' => 'rss' ),
+			),
+		) );
+		if ( count( $ids ) <= $max ) {
+			return 0;
+		}
+		$drop = array_slice( $ids, $max );
+		foreach ( $drop as $id ) {
+			self::mark( $id, 'expired' );
+			self::delete_files( $id );
+		}
+		return count( $drop );
 	}
 
 	/** Ukuran folder lampiran sementara: ['bytes' => n, 'files' => n]. */
@@ -1350,7 +1384,8 @@ class GWP_Inbox {
 		if ( class_exists( 'GWP_Rss' ) ) {
 			GWP_Rss::maybe_translate_later();
 		}
-		$posts = self::new_items( 100 );
+		self::enforce_cap();
+		$posts = self::new_items( 150 );
 		// Item yang dibuka dari Kotak Masuk/Dashboard selalu ikut dimuat, walau di luar 100 terbaru
 		// atau lebih tua dari batas hari (mis. feed RSS yang ramai).
 		$inc = isset( $_POST['include'] ) ? (int) $_POST['include'] : 0; // phpcs:ignore

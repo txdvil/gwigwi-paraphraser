@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.23.2
+Stable tag: 1.24.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.24.0 =
+* Baru: bila halaman sumber (URL atau item RSS) diblokir anti-bot atau hanya terbaca sedikit, AI otomatis membuka dan menyalin isi artikelnya (Claude web fetch / Gemini URL context), termasuk video YouTube yang disematkan. Status memberi tahu bila halaman dibaca lewat AI.
+* Bila halaman tetap tidak bisa dibuka, editor kini memberi peringatan kuning bahwa yang dipakai hanya ringkasan feed RSS (sebelumnya diam-diam).
+* Kotak Masuk: rilis RSS dibatasi 100 terbaru; rilis RSS yang lebih lama otomatis disingkirkan saat ada yang baru. Rilis dari email tidak ikut dibatasi.
 
 = 1.23.2 =
 * Perbaikan: "Proses rilis" dari Kotak Masuk tidak memuat apa pun di editor bila item berada di luar 50 rilis terbaru (sering terjadi pada feed RSS yang ramai seperti PR TIMES). Item yang diklik kini selalu dimuat, dan editor memuat hingga 100 rilis.

@@ -115,7 +115,7 @@ class GWP_Claude {
 		return $out;
 	}
 
-	private static function request_with_retry( $key, $model, $body ) {
+	private static function request_with_retry( $key, $model, $body, $extra_headers = array() ) {
 		$fallback = trim( (string) GWP_Settings::get( 'claude_fallback_model' ) );
 		$models   = array( $model );
 		if ( $fallback && $fallback !== $model ) {
@@ -130,11 +130,11 @@ class GWP_Claude {
 			for ( $try = 0; $try <= count( $delays ); $try++ ) {
 				$res = wp_remote_post( self::BASE . 'messages', array(
 					'timeout' => 240,
-					'headers' => array(
+					'headers' => array_merge( array(
 						'content-type'      => 'application/json',
 						'x-api-key'         => $key,
 						'anthropic-version' => self::VERSION,
-					),
+					), $extra_headers ),
 					'body'    => wp_json_encode( $body ),
 				) );
 
@@ -259,6 +259,64 @@ class GWP_Claude {
 		return array( 'text' => trim( $text ), 'sources' => array_slice( $sources, 0, 12 ), 'searches' => $searches, 'cited' => count( $cited ) );
 	}
 
+	/**
+	 * Minta Claude membuka halaman (alat web_fetch, diambil dari server Anthropic) dan menyalin isi artikelnya.
+	 * Dipakai bila server WordPress diblokir situs (anti-bot) atau halaman dimuat dengan JavaScript.
+	 *
+	 * @return string|WP_Error Teks jawaban.
+	 */
+	public static function read_url( $url, $prompt, $system ) {
+		$key   = GWP_Settings::get( 'claude_api_key' );
+		$model = GWP_Settings::get( 'claude_model' );
+		if ( ! $key ) {
+			return new WP_Error( 'gwp_no_key', 'API key Claude belum diisi.' );
+		}
+		$messages = array( array( 'role' => 'user', 'content' => $prompt ) );
+		$text     = '';
+		$err      = '';
+		for ( $turn = 0; $turn < 3; $turn++ ) {
+			$data = self::request_with_retry( $key, $model, array(
+				'model'      => $model,
+				'max_tokens' => 12000,
+				'system'     => $system,
+				'messages'   => $messages,
+				'tools'      => array(
+					array(
+						'type'               => 'web_fetch_20250910',
+						'name'               => 'web_fetch',
+						'max_uses'           => 2,
+						'max_content_tokens' => 60000,
+					),
+				),
+			), array( 'anthropic-beta' => 'web-fetch-2025-09-10' ) );
+			if ( is_wp_error( $data ) ) {
+				return $data;
+			}
+			$tail = '';
+			foreach ( (array) ( $data['content'] ?? array() ) as $b ) {
+				$type = $b['type'] ?? '';
+				if ( 'text' === $type ) {
+					$tail .= $b['text'];
+				} elseif ( 'web_fetch_tool_result' === $type ) {
+					$tail = ''; // teks sebelum halaman terbaca hanya pengantar
+					$c    = $b['content'] ?? array();
+					if ( isset( $c['type'] ) && 'web_fetch_tool_error' === $c['type'] ) {
+						$err = (string) ( $c['error_code'] ?? 'error' );
+					}
+				}
+			}
+			$text .= $tail;
+			if ( 'pause_turn' !== ( $data['stop_reason'] ?? '' ) ) {
+				break;
+			}
+			$messages[] = array( 'role' => 'assistant', 'content' => $data['content'] );
+		}
+		if ( '' === trim( $text ) ) {
+			return new WP_Error( 'gwp_empty', 'Claude tidak bisa membuka halaman' . ( $err ? ' (' . $err . ')' : '' ) . '.' );
+		}
+		return trim( $text );
+	}
+
 	public static function list_models() {
 		$key = GWP_Settings::get( 'claude_api_key' );
 		if ( ! $key ) {
@@ -356,6 +414,57 @@ class GWP_AI {
 			$errs[] = $name[ $cls ] . ': ' . $res->get_error_message();
 		}
 		return new WP_Error( 'gwp_research', 'Pencarian web gagal. ' . implode( ' | ', $errs ) );
+	}
+
+	/**
+	 * Baca isi artikel dari URL lewat AI (Claude web fetch / Gemini URL context), penyedia lain sebagai cadangan.
+	 *
+	 * @return array|WP_Error { title, date, text, videos[], provider }
+	 */
+	public static function read_url( $url ) {
+		$prompt = "Buka halaman ini: {$url}\n\n"
+			. "Salin ISI ARTIKEL UTAMA-nya apa adanya dalam bahasa aslinya: semua paragraf, daftar (mis. pemeran, staf, jadwal, harga), dan kutipan resmi. Jangan meringkas, jangan menerjemahkan, jangan menambah komentar. "
+			. "Abaikan menu, iklan, komentar pembaca, dan artikel terkait.\n"
+			. "Format jawaban:\nJUDUL: <judul artikel>\nTANGGAL: <tanggal terbit bila ada>\nVIDEO: <URL video YouTube yang disematkan, pisahkan koma; kosong bila tidak ada>\nISI:\n<isi artikel>\n\n"
+			. 'Bila halaman tidak bisa dibuka atau bukan artikel, jawab hanya: GAGAL';
+		$system = 'Anda alat ekstraksi teks yang teliti. Salin teks sumber dengan setia, tanpa menambah informasi.';
+		$main   = self::client();
+		$order  = array( $main );
+		if ( GWP_Settings::get( 'provider_fallback' ) ) {
+			$order[] = 'GWP_Claude' === $main ? 'GWP_Gemini' : 'GWP_Claude';
+		}
+		$name = array( 'GWP_Claude' => 'Claude', 'GWP_Gemini' => 'Gemini' );
+		$errs = array();
+		foreach ( array_unique( $order ) as $cls ) {
+			if ( ! GWP_Settings::get( 'GWP_Claude' === $cls ? 'claude_api_key' : 'api_key' ) ) {
+				continue;
+			}
+			$t = $cls::read_url( $url, $prompt, $system );
+			if ( is_wp_error( $t ) ) {
+				$errs[] = $name[ $cls ] . ': ' . $t->get_error_message();
+				continue;
+			}
+			if ( 'GAGAL' === strtoupper( trim( $t ) ) || false !== stripos( substr( trim( $t ), 0, 12 ), 'GAGAL' ) ) {
+				$errs[] = $name[ $cls ] . ': halaman tidak bisa dibuka.';
+				continue;
+			}
+			$out = array( 'title' => '', 'date' => '', 'text' => $t, 'videos' => array(), 'provider' => $name[ $cls ] );
+			if ( preg_match( '/^\s*JUDUL:\s*(.+)$/mi', $t, $m ) ) {
+				$out['title'] = trim( $m[1] );
+			}
+			if ( preg_match( '/^\s*TANGGAL:\s*(.*)$/mi', $t, $m ) ) {
+				$out['date'] = trim( $m[1] );
+			}
+			if ( preg_match( '/^\s*VIDEO:\s*(.*)$/mi', $t, $m ) && preg_match_all( '#(?:youtube\.com/(?:watch\?v=|embed/|shorts/)|youtu\.be/)([\w-]{11})#', $m[1], $v ) ) {
+				$out['videos'] = array_values( array_unique( $v[1] ) );
+			}
+			$pos = stripos( $t, 'ISI:' );
+			if ( false !== $pos ) {
+				$out['text'] = trim( substr( $t, $pos + 4 ) );
+			}
+			return $out;
+		}
+		return new WP_Error( 'gwp_read', $errs ? implode( ' | ', $errs ) : 'Tidak ada API key AI.' );
 	}
 
 	public static function has_key() {

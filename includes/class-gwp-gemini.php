@@ -239,6 +239,46 @@ class GWP_Gemini {
 		);
 	}
 
+	/**
+	 * Minta Gemini membuka halaman (alat URL context, diambil dari server Google) dan menyalin isinya.
+	 *
+	 * @return string|WP_Error
+	 */
+	public static function read_url( $url, $prompt, $system ) {
+		$key   = GWP_Settings::get( 'api_key' );
+		$model = GWP_Settings::get( 'model' );
+		if ( ! $key ) {
+			return new WP_Error( 'gwp_no_key', 'API key Gemini belum diisi.' );
+		}
+		$body = array(
+			'systemInstruction' => array( 'parts' => array( array( 'text' => $system ) ) ),
+			'contents'          => array( array( 'role' => 'user', 'parts' => array( array( 'text' => $prompt ) ) ) ),
+			'tools'             => array( array( 'url_context' => new stdClass() ) ),
+			'generationConfig'  => array( 'temperature' => 0.1, 'maxOutputTokens' => 12000 ),
+		);
+		$data = self::request_with_retry( $key, $model, $body, 120, true, 'low' );
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+		$cand = $data['candidates'][0] ?? array();
+		foreach ( (array) ( $cand['urlContextMetadata']['urlMetadata'] ?? array() ) as $um ) {
+			$st = (string) ( $um['urlRetrievalStatus'] ?? '' );
+			if ( $st && false === strpos( $st, 'SUCCESS' ) ) {
+				return new WP_Error( 'gwp_read', 'Gemini tidak bisa membuka halaman (' . $st . ').' );
+			}
+		}
+		$text = '';
+		foreach ( (array) ( $cand['content']['parts'] ?? array() ) as $p ) {
+			if ( empty( $p['thought'] ) ) {
+				$text .= $p['text'] ?? '';
+			}
+		}
+		if ( '' === trim( $text ) ) {
+			return new WP_Error( 'gwp_empty', 'Gemini tidak mengembalikan isi halaman (' . ( $cand['finishReason'] ?? 'unknown' ) . ').' );
+		}
+		return trim( $text );
+	}
+
 	public static function list_models() {
 		$key = GWP_Settings::get( 'api_key' );
 		if ( ! $key ) {

@@ -27,6 +27,7 @@ class GWP_Inbox {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
 		add_action( 'wp_ajax_gwp_inbox_list', array( __CLASS__, 'ajax_list' ) );
 		add_action( 'wp_ajax_gwp_inbox_dismiss', array( __CLASS__, 'ajax_dismiss' ) );
+		add_action( 'wp_ajax_gwp_inbox_dismiss_bulk', array( __CLASS__, 'ajax_dismiss_bulk' ) );
 		add_action( 'wp_ajax_gwp_resolve_links', array( __CLASS__, 'ajax_resolve_links' ) );
 		add_action( 'wp_ajax_gwp_inbox_file', array( __CLASS__, 'ajax_file' ) );
 		add_action( 'wp_ajax_gwp_inbox_item', array( __CLASS__, 'ajax_item' ) );
@@ -232,11 +233,14 @@ class GWP_Inbox {
 			}
 			echo '</div>';
 		}
+		echo '<div class="gwp-bulk"><label><input type="checkbox" class="gwp-bulk-all"> Pilih semua</label>'
+			. '<button type="button" class="button button-small gwp-bulk-dismiss" disabled><span class="dashicons dashicons-trash" aria-hidden="true"></span> Abaikan terpilih <b class="gwp-bulk-n">0</b></button></div>';
 		echo '<ul class="gwp-dw-list">';
 		foreach ( $posts as $p ) {
 			$it   = self::summary( $p );
 			$from = preg_replace( '/\s*<[^>]*>\s*/', '', $it['from'] );
 			echo '<li data-id="' . (int) $it['id'] . '" data-labels="' . esc_attr( wp_json_encode( wp_list_pluck( $it['labels'], 'name' ) ) ) . '">';
+			echo '<input type="checkbox" class="gwp-bulk-cb" value="' . (int) $it['id'] . '" aria-label="Pilih rilis ini">';
 			echo '<div class="gwp-dw-main">';
 			foreach ( $it['labels'] as $l ) {
 				echo '<span class="gwp-label" style="background:' . esc_attr( $l['color'] ) . '">' . esc_html( $l['name'] ) . '</span>';
@@ -286,6 +290,14 @@ class GWP_Inbox {
 			.gwp-dw-empty { padding:14px 12px 0; margin:0; }
 			.gwp-dw-foot { padding:8px 12px 12px; margin:0; color:#646970; }
 			.gwp-dw-list li.is-gone { opacity:.4; }
+			.gwp-bulk { display:flex; align-items:center; gap:12px; padding:6px 12px; border-bottom:1px solid #f0f0f1; font-size:12px; }
+			.gwp-bulk label { display:flex; align-items:center; gap:6px; margin-left:1px; }
+			.gwp-bulk-dismiss { display:inline-flex !important; align-items:center; gap:4px; color:#b32d2e !important; border-color:#d63638 !important; }
+			.gwp-bulk-dismiss:not([disabled]):hover { background:#d63638 !important; color:#fff !important; }
+			.gwp-bulk-dismiss .dashicons { font-size:15px; width:15px; height:15px; }
+			.gwp-bulk-dismiss[disabled] { color:#a7aaad !important; border-color:#dcdcde !important; }
+			.gwp-dw-list li .gwp-bulk-cb { margin:0; flex-shrink:0; }
+			.gwp-dw-list li.is-checked { background:#fcf0f1 !important; }
 			.gwp-label { display:inline-block; color:#fff; font-size:10px; line-height:16px; padding:0 6px; border-radius:3px; margin:0 4px 3px 0; font-weight:600; vertical-align:1px; }
 			.gwp-chips { display:flex; flex-wrap:wrap; gap:5px; padding:8px 12px; border-bottom:1px solid #f0f0f1; }
 			.gwp-chip { border:1px solid #c3c4c7; background:#fff; border-radius:12px; padding:1px 9px; font-size:12px; cursor:pointer; color:#2c3338; }
@@ -375,6 +387,38 @@ class GWP_Inbox {
 			});
 			// Muat ulang otomatis tiap 5 menit selama tab Dashboard terlihat.
 			setInterval(function () { if (!document.hidden) { refresh(false); } }, 5 * 60 * 1000);
+
+			// Pilih beberapa rilis lalu abaikan sekaligus.
+			function bulkSync() {
+				var $vis = $('#gwp_inbox_widget .gwp-dw-list li[data-id]:visible .gwp-bulk-cb');
+				var n = $('#gwp_inbox_widget .gwp-bulk-cb:checked').length;
+				$('#gwp_inbox_widget .gwp-bulk-n').text(n);
+				$('#gwp_inbox_widget .gwp-bulk-dismiss').prop('disabled', !n);
+				$('#gwp_inbox_widget .gwp-bulk-all').prop('checked', $vis.length > 0 && $vis.filter(':checked').length === $vis.length);
+				$('#gwp_inbox_widget .gwp-bulk-cb').each(function () { $(this).closest('li').toggleClass('is-checked', this.checked); });
+			}
+			$('#gwp_inbox_widget').on('change', '.gwp-bulk-cb', bulkSync);
+			$('#gwp_inbox_widget').on('change', '.gwp-bulk-all', function () {
+				var on = this.checked;
+				// Hanya rilis yang sedang tampil (ikut filter label).
+				$('#gwp_inbox_widget .gwp-dw-list li[data-id]').each(function () {
+					$(this).find('.gwp-bulk-cb').prop('checked', on && $(this).is(':visible'));
+				});
+				bulkSync();
+			});
+			$('#gwp_inbox_widget').on('click', '.gwp-chip', function () { setTimeout(bulkSync, 0); });
+			$('#gwp_inbox_widget').on('click', '.gwp-bulk-dismiss', function () {
+				var ids = $('#gwp_inbox_widget .gwp-bulk-cb:checked').map(function () { return this.value; }).get();
+				if (!ids.length || !window.confirm('Abaikan ' + ids.length + ' rilis terpilih? Rilis akan hilang dari Kotak Masuk dan lampirannya dihapus.')) { return; }
+				var $btn = $(this).prop('disabled', true);
+				$('#gwp_inbox_widget .gwp-bulk-cb:checked').closest('li').addClass('is-gone');
+				$.post(ajaxurl, { action: 'gwp_inbox_dismiss_bulk', nonce: nonce, ids: ids })
+					.done(function (r) {
+						if (!r || !r.success) { alert((r && r.data && r.data.message) || 'Gagal.'); }
+						refresh(false);
+					})
+					.fail(function () { alert('Gagal menghubungi server.'); refresh(false); });
+			});
 
 			$('#gwp_inbox_widget').on('click', '.gwp-dw-dismiss', function () {
 				var $li = $(this).closest('li');
@@ -1449,6 +1493,20 @@ class GWP_Inbox {
 		self::guard();
 		self::mark( self::item_id(), 'dismissed' );
 		wp_send_json_success();
+	}
+
+	/** Abaikan beberapa rilis sekaligus (centang di Kotak Masuk). */
+	public static function ajax_dismiss_bulk() {
+		self::guard();
+		$ids = isset( $_POST['ids'] ) ? array_slice( array_unique( array_map( 'intval', (array) $_POST['ids'] ) ), 0, 200 ) : array(); // phpcs:ignore
+		$done = array();
+		foreach ( $ids as $id ) {
+			if ( $id && self::CPT === get_post_type( $id ) ) {
+				self::mark( $id, 'dismissed' );
+				$done[] = $id;
+			}
+		}
+		wp_send_json_success( array( 'ids' => $done, 'count' => self::count_new() ) );
 	}
 
 	public static function ajax_file() {

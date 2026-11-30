@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.26.3
+Stable tag: 1.27.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.27.0 =
+* Kotak Masuk (halaman Kotak Masuk dan widget Dashboard): kotak centang di tiap rilis, "Pilih semua" (mengikuti filter label yang aktif), dan tombol "Abaikan terpilih" untuk menghapus banyak rilis sekaligus dari daftar.
 
 = 1.26.3 =
 * Link "Cek update sekarang" di baris plugin pada halaman Plugins: langsung cek GitHub dan menampilkan hasilnya (versi baru tersedia / sudah terbaru / gagal).

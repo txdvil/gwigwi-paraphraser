@@ -135,9 +135,13 @@
 
 	function loadImg(src) {
 		return new Promise(function (resolve) {
-			var im = new Image();
-			im.onload = function () { resolve(im); };
-			im.onerror = function () { resolve(null); };
+			var im = new Image(), done = false;
+			var fin = function (v) { if (!done) { done = true; resolve(v); } };
+			// Tanpa Referer: banyak CDN media (mis. Koreaboo) menolak gambar yang dibuka dari situs lain (anti-hotlink).
+			im.referrerPolicy = 'no-referrer';
+			im.onload = function () { fin(im); };
+			im.onerror = function () { fin(null); };
+			setTimeout(function () { fin(null); }, 15000);
 			im.src = src;
 		});
 	}
@@ -449,7 +453,7 @@
 			addSrcUrl(d.url || url);
 			if (!append) { setAutoSource(d.site); }
 			if (!state.file || !state.file.name) { state.file = { name: (d.title || d.url).slice(0, 80) }; }
-			return remoteImages(d.images).then(function (l) {
+			return remoteImages(d.images, d.url || url).then(function (l) {
 				state.remoteImgs = state.remoteImgs.concat(l);
 				return { label: '🌐 ' + (d.title || d.url), ok: true };
 			});
@@ -619,10 +623,13 @@
 	}
 
 	// Gambar yang di-link di HTML email (dihosting pengirim): cek ukuran di browser.
-	function remoteImages(urls) {
-		return Promise.all((urls || []).slice(0, 12).map(function (u) {
+	// Gambar dari halaman/email. Yang gagal dimuat browser (diblokir anti-hotlink) tetap dipakai:
+	// server yang mengunduhnya dengan Referer halaman asli. Gambar pertama (og:image) selalu dipertahankan.
+	function remoteImages(urls, ref) {
+		return Promise.all((urls || []).slice(0, 12).map(function (u, i) {
 			return loadImg(u).then(function (im) {
-				return im && im.naturalWidth >= MIN_W && im.naturalHeight >= MIN_H ? { url: u, w: im.naturalWidth, h: im.naturalHeight } : null;
+				if (!im) { return ref && i < 4 ? { url: u, w: 0, h: 0, ref: ref } : null; }
+				return (im.naturalWidth >= MIN_W && im.naturalHeight >= MIN_H) || (i === 0 && im.naturalWidth >= 200) ? { url: u, w: im.naturalWidth, h: im.naturalHeight, ref: ref || '' } : null;
 			});
 		})).then(function (l) { return l.filter(Boolean); });
 	}
@@ -706,7 +713,7 @@
 							state.thinWarn = d.words;
 						}
 					}
-					return remoteImages(d.images).then(function (l) { state.remoteImgs = state.remoteImgs.concat(l); });
+					return remoteImages(d.images, d.url || it.url).then(function (l) { state.remoteImgs = state.remoteImgs.concat(l); });
 				}, function (e) {
 					state.pageFail = (e.message || 'gagal').replace(/\s*Simpan halaman sebagai PDF[^]*$/, '').slice(0, 400);
 					it.skipped.push({ name: 'Halaman ' + it.url, reason: e.message + ' — memakai ringkasan dari feed.' });
@@ -1105,7 +1112,7 @@
 				.toggleClass('is-busy', !!c.busy)
 				.attr('title', (c.title ? c.title + ' — ' : '') + c.credit + (c.safe ? '' : ' (hak cipta belum diperiksa)'))
 				.toggleClass('is-google', c.origin === 'google')
-				.append($('<img loading="lazy" alt="">').attr('src', c.thumb))
+				.append($('<img loading="lazy" alt="" referrerpolicy="no-referrer">').attr('src', c.thumb))
 				.append($('<span class="gwp-img-badge">').toggleClass('is-warn', !c.safe).text(badge))
 				.append($('<div class="gwp-img-actions">')
 					.append($('<button type="button" class="gwp-img-feat" title="Jadikan featured image">★</button>').data('i', i))
@@ -1141,7 +1148,7 @@
 		if (c.att && !featured) { return $.Deferred().resolve(c.att).promise(); }
 		var m = imgState.meta || {};
 		var data = { post_id: $('#post_ID').val(), title: $('#title').val() || m.title || '', alt: m.image_alt || m.title || $('#title').val() || '', caption: c.credit, name: m.focus_keyword || m.title || $('#title').val() || 'gambar', featured: featured ? 1 : 0 };
-		if (c.att) { data.attach_id = c.att.id; } else if (c.data) { data.data = c.data; } else { data.url = c.full; data.fallback = c.fallback; }
+		if (c.att) { data.attach_id = c.att.id; } else if (c.data) { data.data = c.data; } else { data.url = c.full; data.fallback = c.fallback; data.ref = c.ref || ''; }
 		c.busy = true; renderImages();
 		return post('gwp_image_upload', data).then(function (att) {
 			c.att = att; c.busy = false; renderImages();
@@ -1217,7 +1224,7 @@
 			imgState.cands.push({ origin: 'doc', thumb: im.data, data: im.data, credit: sourceCredit(), safe: true, w: im.w, h: im.h });
 		});
 		(state.remoteImgs || []).forEach(function (im) {
-			imgState.cands.push({ origin: 'doc', thumb: im.url, full: im.url, fallback: im.url, credit: sourceCredit(), safe: true, w: im.w, h: im.h, title: 'Gambar dari email' });
+			imgState.cands.push({ origin: 'doc', thumb: im.url, full: im.url, fallback: im.url, ref: im.ref || '', credit: sourceCredit(), safe: true, w: im.w, h: im.h, title: im.ref ? 'Gambar dari halaman sumber' : 'Gambar dari email' });
 		});
 		$('#gwp_img_q').val(d.image_query || '');
 		renderImages();

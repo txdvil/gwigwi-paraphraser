@@ -52,6 +52,7 @@ class GWP_Url {
 					$base['date']   = $base['date'] ? $base['date'] : $ai['date'];
 					$base['text']   = mb_substr( $ai['text'], 0, 30000 );
 					$base['videos'] = array_values( array_unique( array_merge( (array) ( $base['videos'] ?? array() ), $ai['videos'] ) ) );
+					$base['images'] = array_slice( array_values( array_unique( array_merge( (array) ( $base['images'] ?? array() ), (array) ( $ai['images'] ?? array() ) ) ) ), 0, 12 );
 					$base['words']  = $words;
 					$base['thin']   = $words < 100;
 					$base['via']    = $ai['provider'];
@@ -473,7 +474,8 @@ class GWP_Url {
 		$best = '';
 		$bw   = 0;
 		foreach ( array( 'srcset', 'data-srcset' ) as $at ) {
-			foreach ( explode( ',', (string) $im->getAttribute( $at ) ) as $part ) {
+			// Pisah pada koma yang diikuti spasi: URL CDN (mis. "?imop=Resize,width=640") boleh berisi koma.
+			foreach ( preg_split( '/,\s+/', trim( (string) $im->getAttribute( $at ) ) ) as $part ) {
 				if ( preg_match( '/^\s*(\S+)\s+(\d+)w/', $part, $m ) && (int) $m[2] > $bw ) {
 					$bw   = (int) $m[2];
 					$best = $m[1];

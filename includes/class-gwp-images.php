@@ -324,6 +324,39 @@ class GWP_Images {
 		) );
 	}
 
+	/**
+	 * Unduh gambar seperti browser: User-Agent biasa + Referer halaman sumber.
+	 * Banyak CDN media (mis. Koreaboo) menolak unduhan tanpa Referer dari situsnya sendiri.
+	 */
+	private static function download( $url, $ref = '' ) {
+		if ( ! $ref ) {
+			$p   = wp_parse_url( $url );
+			$ref = ! empty( $p['host'] ) ? ( $p['scheme'] ?? 'https' ) . '://' . $p['host'] . '/' : '';
+		}
+		$tmp = wp_tempnam( 'gwp-img' );
+		$res = wp_safe_remote_get( $url, array(
+			'timeout'             => 30,
+			'stream'              => true,
+			'filename'            => $tmp,
+			'limit_response_size' => 16 * MB_IN_BYTES,
+			'user-agent'          => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36',
+			'headers'             => array_filter( array(
+				'Accept'  => 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+				'Referer' => $ref,
+			) ),
+		) );
+		if ( is_wp_error( $res ) ) {
+			@unlink( $tmp ); // phpcs:ignore
+			return $res;
+		}
+		$code = (int) wp_remote_retrieve_response_code( $res );
+		if ( 200 !== $code ) {
+			@unlink( $tmp ); // phpcs:ignore
+			return new WP_Error( 'gwp_img', 'HTTP ' . $code );
+		}
+		return $tmp;
+	}
+
 	/** Ambil gambar dari data URL (dari file press release) atau URL publik. */
 	private static function fetch_to_temp() {
 		// 1) data:image/...;base64,...
@@ -354,9 +387,10 @@ class GWP_Images {
 		if ( ! $urls ) {
 			return new WP_Error( 'gwp_img', 'Sumber gambar tidak valid.' );
 		}
+		$ref = isset( $_POST['ref'] ) ? esc_url_raw( wp_unslash( $_POST['ref'] ) ) : ''; // phpcs:ignore
 		$last = null;
 		foreach ( $urls as $u ) {
-			$path = download_url( $u, 30 );
+			$path = self::download( $u, $ref );
 			if ( ! is_wp_error( $path ) ) {
 				if ( filesize( $path ) > 15 * MB_IN_BYTES ) {
 					@unlink( $path ); // phpcs:ignore

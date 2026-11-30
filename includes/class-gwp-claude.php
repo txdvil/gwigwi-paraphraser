@@ -425,7 +425,7 @@ class GWP_AI {
 		$prompt = "Buka halaman ini: {$url}\n\n"
 			. "Salin ISI ARTIKEL UTAMA-nya apa adanya dalam bahasa aslinya: semua paragraf, daftar (mis. pemeran, staf, jadwal, harga), dan kutipan resmi. Jangan meringkas, jangan menerjemahkan, jangan menambah komentar. "
 			. "Abaikan menu, iklan, komentar pembaca, dan artikel terkait.\n"
-			. "Format jawaban:\nJUDUL: <judul artikel>\nTANGGAL: <tanggal terbit bila ada>\nVIDEO: <URL video YouTube yang disematkan, pisahkan koma; kosong bila tidak ada>\nISI:\n<isi artikel>\n\n"
+			. "Format jawaban:\nJUDUL: <judul artikel>\nTANGGAL: <tanggal terbit bila ada>\nVIDEO: <URL video YouTube yang disematkan, pisahkan koma; kosong bila tidak ada>\nGAMBAR: <URL lengkap gambar utama (og:image) lalu gambar di dalam isi artikel, maksimal 6, persis seperti di halaman termasuk parameter ?…; pisahkan dengan spasi; kosong bila tidak ada>\nISI:\n<isi artikel>\n\n"
 			. 'Bila halaman tidak bisa dibuka atau bukan artikel, jawab hanya: GAGAL';
 		$system = 'Anda alat ekstraksi teks yang teliti. Salin teks sumber dengan setia, tanpa menambah informasi.';
 		$main   = self::client();
@@ -448,7 +448,16 @@ class GWP_AI {
 				$errs[] = $name[ $cls ] . ': halaman tidak bisa dibuka.';
 				continue;
 			}
-			$out = array( 'title' => '', 'date' => '', 'text' => $t, 'videos' => array(), 'provider' => $name[ $cls ] );
+			$out = array( 'title' => '', 'date' => '', 'text' => $t, 'videos' => array(), 'images' => array(), 'provider' => $name[ $cls ] );
+			if ( preg_match( '/^\s*GAMBAR:\s*(.*)$/mi', $t, $m ) && preg_match_all( '#https?://[^\s<>"\']+#i', $m[1], $g ) ) {
+				foreach ( $g[0] as $gu ) {
+					$gu = esc_url_raw( html_entity_decode( $gu ) );
+					if ( $gu && ! preg_match( '~(logo|icon|avatar|sprite|emoji|\.svg)~i', $gu ) ) {
+						$out['images'][] = $gu;
+					}
+				}
+				$out['images'] = array_slice( array_values( array_unique( $out['images'] ) ), 0, 6 );
+			}
 			if ( preg_match( '/^\s*JUDUL:\s*(.+)$/mi', $t, $m ) ) {
 				$out['title'] = trim( $m[1] );
 			}

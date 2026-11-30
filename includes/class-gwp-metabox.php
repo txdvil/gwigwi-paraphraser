@@ -120,6 +120,7 @@ class GWP_Metabox {
 			'imageSearch' => GWP_Settings::get( 'image_search' ),
 			'defaultCat' => (int) get_option( 'default_category' ),
 			'opinionHeading' => GWP_Settings::opinion_heading(),
+			'brand'          => GWP_Settings::brand(),
 			'icon'       => get_site_icon_url( 192 ),
 			'tzOffset'   => (int) wp_timezone()->getOffset( new DateTime( 'now' ) ),
 			'embedKey'   => GWP_YouTube::embed_key(),

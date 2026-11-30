@@ -384,11 +384,12 @@
 	function setAutoSource(name) {
 		var cur = $.trim($('#gwp_source').val());
 		if (!cur || cur === state.autoSource || cur === lastAutoSource) {
-			var val = 'Press release' + (name ? ' ' + name : '');
+			var val = name || 'Sumber web';
 			$('#gwp_source').val(val);
 			state.autoSource = val;
 			lastAutoSource = val;
 		}
+		state.srcKind = 'web';
 	}
 
 	// Peringatan bila halaman web hanya terbaca sedikit (dimuat dengan JavaScript / dilindungi).
@@ -678,12 +679,13 @@
 			var co = isRss ? { name: '', sure: false } : senderCompany(it); // RSS: AI menentukan nama perusahaan dari isi rilis.
 			var cur = $.trim($('#gwp_source').val());
 			if (!cur || cur === state.autoSource || cur === lastAutoSource) {
-				var val = 'Press release' + (co.name ? ' ' + co.name : '');
+				var val = isRss ? (it.from || 'Sumber web') : 'Press release' + (co.name ? ' ' + co.name : '');
 				$('#gwp_source').val(val);
 				state.autoSource = val;
 				lastAutoSource = val;
 			}
 			state.sourceSure = co.sure;
+			state.srcKind = isRss ? 'web' : 'email';
 			state.file = { name: (it.subject || 'rilis').slice(0, 80) };
 			if (isRss && it.url) {
 				addSrcUrl(it.url);
@@ -848,6 +850,22 @@
 			e.stopImmediatePropagation();
 		}
 	});
+
+	// Slug (URL) berisi focus keyword — dinilai Rank Math/Yoast. Hanya untuk post yang belum terbit.
+	function setSlug(slug) {
+		if ($('#original_post_status').val() === 'publish') { return; }
+		var $pn = $('#post_name');
+		if (!$pn.length) { $pn = $('<input type="hidden" name="post_name" id="post_name">').appendTo('#post'); }
+		var cur = $.trim($pn.val());
+		if (cur && cur !== state.autoSlug) { return; } // slug yang diketik manual tidak ditimpa
+		$pn.val(slug);
+		state.autoSlug = slug;
+		$('#editable-post-name, #editable-post-name-full').text(slug);
+		try {
+			var rm = window.wp && window.wp.data && window.wp.data.select('rank-math') && window.wp.data.dispatch('rank-math');
+			if (rm && rm.updatePermalink) { rm.updatePermalink(slug); }
+		} catch (e) { /* abaikan */ }
+	}
 
 	function setTitle(title) {
 		var $t = $('#title');
@@ -1020,6 +1038,7 @@
 			lastAutoSource = d.source;
 			$(document).trigger('gwp:company', [d.source_company]);
 		}
+		if (d.slug) { setSlug(d.slug); }
 		d.content = embedVideos(d.content, d.video_ids && d.video_ids.length ? d.video_ids : state.videos);
 		d.content = markCek(d.content);
 		setTitle(d.title);
@@ -1047,6 +1066,8 @@
 		if (todo) { notes.unshift('Ada ' + todo + ' penanda [TAMBAHKAN: …] untuk diisi.'); }
 		var vids = (d.content.match(/youtube\.com\/watch\?v=/g) || []).length;
 		if (vids) { notes.push(vids + ' video YouTube disematkan.'); }
+		if (d.internal_links) { notes.push(d.internal_links + ' link internal ke artikel ' + (GWP.brand || 'situs') + ' disisipkan.'); }
+		if (d.seo_warn && d.seo_warn.length) { notes.push('SEO: ' + d.seo_warn.join(' ')); }
 		$('#gwp_todo').prop('hidden', !notes.length).text(notes.join(' '));
 		$('#gwp_embargo').remove();
 		$('#gwp_embargo_ts').val('');
@@ -1333,6 +1354,9 @@
 					source: $('#gwp_source').val(),
 					inbox_id: state.inboxId || 0,
 					source_auto: (!state.sourceSure && state.autoSource && $.trim($('#gwp_source').val()) === state.autoSource) ? 1 : 0,
+					source_kind: state.srcKind || 'file',
+					post_id: parseInt($('#post_ID').val(), 10) || 0,
+					topic_hint: [state.file && state.file.name, $.trim($('#title').val())].filter(Boolean).join(' | ').slice(0, 300),
 					opinion: $('#gwp_opinion').val(),
 					instructions: $('#gwp_instructions').val(),
 					ai_opinion: $('#gwp_ai_opinion').is(':checked') ? 1 : 0,

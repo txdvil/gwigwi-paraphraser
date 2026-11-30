@@ -281,6 +281,156 @@ class GWP_Ajax {
 		return array( 'notes' => $out );
 	}
 
+	/* ---------- SEO on-page (aturan Rank Math / Yoast) ---------- */
+
+	/** Aturan focus keyword yang dinilai Rank Math & Yoast: kata yang PERSIS sama di judul, meta, URL, awal konten, subjudul. */
+	public static function seo_rules() {
+		return array(
+			'focus_keyword (TENTUKAN PALING DULU): 2–4 kata dalam bahasa artikel yang paling mungkin diketik orang di Google untuk topik ini (biasanya nama produk/judul/franchise + kata kuncinya, misalnya "buku seni Pokémon" atau "jadwal tayang Frieren season 2"). Setelah dipilih, tulis frasa itu PERSIS SAMA (ejaan, urutan kata, dan karakter khusus seperti é) di semua tempat berikut — plugin SEO mencocokkan frasa persis, sinonim atau terjemahan tidak dihitung.',
+			'title: mengandung focus_keyword persis, sebaiknya di AWAL judul; maksimal ±60 karakter; boleh memuat angka bila wajar; tanpa clickbait.',
+			'meta_description: 140–155 karakter, mengandung focus_keyword persis di kalimat pertama.',
+			'content_html: focus_keyword persis muncul di KALIMAT PERTAMA paragraf pertama, di minimal satu subjudul <h2>/<h3>, dan total ±3–6 kali tersebar alami (kepadatan ±1%). Jangan dijejalkan.',
+			'image_alt: mengandung focus_keyword persis.',
+			'slug: URL pendek 3–6 kata, huruf kecil dipisah tanda hubung, tanpa aksen, mengandung focus_keyword (mis. "buku-seni-pokemon-30-tahun"). Tanpa kata sambung yang tidak perlu.',
+		);
+	}
+
+	/** Normalisasi untuk mencocokkan frasa seperti plugin SEO: huruf kecil, tanpa aksen, spasi tunggal. */
+	public static function seo_norm( $s ) {
+		$s = html_entity_decode( wp_strip_all_tags( (string) $s ), ENT_QUOTES, 'UTF-8' );
+		$s = remove_accents( mb_strtolower( $s ) );
+		return trim( preg_replace( '/\s+/u', ' ', $s ) );
+	}
+
+	public static function seo_has( $hay, $kw ) {
+		$kw = self::seo_norm( $kw );
+		return '' !== $kw && false !== mb_strpos( self::seo_norm( $hay ), $kw );
+	}
+
+	/** Teks awal konten (±10% pertama, minimal paragraf pertama) — bagian yang diperiksa Rank Math. */
+	private static function seo_intro( $html ) {
+		$plain = self::seo_norm( $html );
+		$words = preg_split( '/\s+/u', $plain );
+		$first = preg_match( '#<p[^>]*>(.*?)</p>#is', (string) $html, $m ) ? self::seo_norm( $m[1] ) : '';
+		$cut   = implode( ' ', array_slice( $words, 0, max( 40, (int) ceil( count( $words ) * 0.1 ) ) ) );
+		return mb_strlen( $first ) > mb_strlen( $cut ) ? $first : $cut;
+	}
+
+	/**
+	 * Pastikan focus keyword persis ada di judul, meta description, dan awal konten.
+	 * Bila AI melewatkannya, minta perbaikan kecil (1 panggilan AI, hanya judul/meta/paragraf pertama).
+	 */
+	public static function seo_fix( $res, $language ) {
+		$kw = trim( (string) ( $res['focus_keyword'] ?? '' ) );
+		if ( '' === $kw ) {
+			return $res;
+		}
+		$html  = (string) ( $res['content_html'] ?? '' );
+		$miss  = array();
+		if ( ! self::seo_has( $res['title'] ?? '', $kw ) ) {
+			$miss[] = 'title';
+		}
+		if ( ! self::seo_has( $res['meta_description'] ?? '', $kw ) ) {
+			$miss[] = 'meta_description';
+		}
+		$has_p = preg_match( '#<p[^>]*>.*?</p>#is', $html, $pm );
+		if ( $has_p && ! self::seo_has( self::seo_intro( $html ), $kw ) ) {
+			$miss[] = 'first_paragraph';
+		}
+		if ( ! $miss ) {
+			return $res;
+		}
+		$system = 'Kamu editor SEO. Perbaiki teks agar mengandung FRASA KUNCI persis (ejaan, urutan kata, dan karakter sama persis, tanpa sinonim). Pertahankan makna, fakta, gaya, dan bahasa (' . ( 'id' === $language ? 'Bahasa Indonesia' : 'English' ) . '). title maks. ±60 karakter dengan frasa kunci sebaiknya di awal; meta_description 140–155 karakter dengan frasa kunci di kalimat pertama; first_paragraph tetap HTML satu paragraf <p>…</p> (link <a> di dalamnya dipertahankan) dengan frasa kunci di kalimat pertama.';
+		$input  = "FRASA KUNCI: {$kw}\n\ntitle: " . ( $res['title'] ?? '' ) . "\n\nmeta_description: " . ( $res['meta_description'] ?? '' ) . "\n\nfirst_paragraph: " . ( $has_p ? $pm[0] : '' );
+		$schema = array(
+			'type'             => 'OBJECT',
+			'properties'       => array(
+				'title'            => array( 'type' => 'STRING' ),
+				'meta_description' => array( 'type' => 'STRING' ),
+				'first_paragraph'  => array( 'type' => 'STRING' ),
+			),
+			'required'         => array( 'title', 'meta_description', 'first_paragraph' ),
+			'propertyOrdering' => array( 'title', 'meta_description', 'first_paragraph' ),
+		);
+		$fix = GWP_AI::generate_json( array( array( 'text' => $input ) ), $system, $schema );
+		if ( is_wp_error( $fix ) || ! is_array( $fix ) ) {
+			return $res;
+		}
+		if ( in_array( 'title', $miss, true ) && self::seo_has( $fix['title'] ?? '', $kw ) ) {
+			$res['title'] = $fix['title'];
+		}
+		if ( in_array( 'meta_description', $miss, true ) && self::seo_has( $fix['meta_description'] ?? '', $kw ) ) {
+			$res['meta_description'] = $fix['meta_description'];
+		}
+		$fp = trim( (string) ( $fix['first_paragraph'] ?? '' ) );
+		if ( in_array( 'first_paragraph', $miss, true ) && $has_p && self::seo_has( $fp, $kw ) ) {
+			if ( ! preg_match( '#^<p[\s>]#i', $fp ) ) {
+				$fp = '<p>' . $fp . '</p>';
+			}
+			$pos = strpos( $html, $pm[0] );
+			if ( false !== $pos ) {
+				$res['content_html'] = substr_replace( $html, $fp, $pos, strlen( $pm[0] ) );
+			}
+		}
+		return $res;
+	}
+
+	/** Slug pendek yang pasti memuat focus keyword (Rank Math: "Focus Keyword in the URL"). */
+	public static function seo_slug( $slug, $kw, $title ) {
+		$kw_slug = sanitize_title( remove_accents( $kw ) );
+		$slug    = sanitize_title( remove_accents( '' !== trim( $slug ) ? $slug : $title ) );
+		if ( '' === $kw_slug ) {
+			return $slug;
+		}
+		if ( false === strpos( $slug, $kw_slug ) ) {
+			$from_title = sanitize_title( remove_accents( $title ) );
+			$slug       = false !== strpos( $from_title, $kw_slug ) ? $from_title : $kw_slug . ( $slug ? '-' . $slug : '' );
+		}
+		// Maks. ±75 karakter, dipotong di batas kata tanpa memotong keyword.
+		if ( strlen( $slug ) > 75 ) {
+			$parts = explode( '-', $slug );
+			$out   = '';
+			foreach ( $parts as $p ) {
+				if ( strlen( $out . '-' . $p ) > 75 && false !== strpos( $out, $kw_slug ) ) {
+					break;
+				}
+				$out = '' === $out ? $p : $out . '-' . $p;
+			}
+			$slug = $out;
+		}
+		return $slug;
+	}
+
+	/** Peringatan singkat bila hasil masih gagal di pemeriksaan dasar Rank Math. */
+	public static function seo_check( $res, $content, $length ) {
+		$kw   = (string) ( $res['focus_keyword'] ?? '' );
+		$warn = array();
+		if ( '' === trim( $kw ) ) {
+			return $warn;
+		}
+		$miss = array();
+		if ( ! self::seo_has( $res['title'] ?? '', $kw ) ) {
+			$miss[] = 'judul';
+		}
+		if ( ! self::seo_has( $res['meta_description'] ?? '', $kw ) ) {
+			$miss[] = 'meta description';
+		}
+		if ( ! self::seo_has( self::seo_intro( $content ), $kw ) ) {
+			$miss[] = 'awal konten';
+		}
+		if ( ! preg_match_all( '#<h[23][^>]*>(.*?)</h[23]>#is', $content, $hm ) || ! self::seo_has( implode( ' ', $hm[1] ), $kw ) ) {
+			$miss[] = 'subjudul';
+		}
+		if ( $miss ) {
+			$warn[] = 'Focus keyword "' . $kw . '" belum ada di ' . implode( ', ', $miss ) . '.';
+		}
+		$n = count( preg_split( '/\s+/u', trim( wp_strip_all_tags( $content ) ) ) );
+		if ( $n < 600 ) {
+			$warn[] = 'Panjang ±' . $n . ' kata; Rank Math menyarankan minimal 600' . ( 'pendek' === $length ? ' (pilih panjang "Sedang")' : '' ) . '.';
+		}
+		return $warn;
+	}
+
 	/* ---------- Generate artikel ---------- */
 	public static function do_generate() {
 		$o = GWP_Settings::get();
@@ -300,7 +450,8 @@ class GWP_Ajax {
 			return new WP_Error( 'gwp_empty', 'Tidak ada isi dokumen yang bisa diproses.' );
 		}
 
-		$words = array( 'pendek' => '350–450', 'sedang' => '600–800', 'panjang' => '1000–1300' );
+		// "Sedang" minimal 600 kata: batas bawah analisis panjang konten Rank Math.
+		$words = array( 'pendek' => '350–450', 'sedang' => '700–900 (minimal 600)', 'panjang' => '1000–1300' );
 		$lang  = 'id' === $language ? 'Bahasa Indonesia' : 'English';
 
 		$rules = array(
@@ -312,8 +463,9 @@ class GWP_Ajax {
 			"Format content_html hanya memakai tag: <p>, <h2>, <h3>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <a>. Jangan menulis <h1> dan jangan mengulang judul di dalam konten.",
 			"title: judul menarik dan jelas, maksimal ±65 karakter, tanpa clickbait.",
 			"image_query: 2–6 kata BAHASA INGGRIS untuk mencari foto yang relevan (nama produk/judul/franchise resmi + jenis gambar, misalnya 'Nintendo Switch 2 console' atau 'Gundam GQuuuuuuX key visual'). image_alt: deskripsi singkat gambar dalam bahasa artikel untuk teks alt, mengandung focus_keyword bila wajar.",
-			"excerpt: 1–2 kalimat ringkasan. meta_description: 140–155 karakter, mengandung focus_keyword. focus_keyword: 2–4 kata yang paling mungkin dicari orang. tags: 3–8 tag singkat (nama produk, franchise, perusahaan, kategori).",
+			"excerpt: 1–2 kalimat ringkasan. tags: 3–8 tag singkat (nama produk, franchise, perusahaan, kategori).",
 		);
+		$rules = array_merge( $rules, self::seo_rules() );
 		$ai_opinion = ! $opinion && $o['opinion_ai'] && ! empty( $_POST['ai_opinion'] ); // phpcs:ignore
 		if ( $o['opinion_slots'] ) {
 			$rules[] = $ai_opinion || $opinion
@@ -333,8 +485,20 @@ class GWP_Ajax {
 		}
 		$rules[] = 'Abaikan bagian basa-basi email/press release: salam, permintaan publikasi, kontak PR/media, "about the company" yang panjang, disclaimer, dan catatan untuk editor, kecuali relevan bagi pembaca.';
 		$source_auto = ! empty( $_POST['source_auto'] ); // phpcs:ignore
-		if ( $source_auto ) {
+		$source_kind = in_array( $_POST['source_kind'] ?? '', array( 'email', 'web', 'file' ), true ) ? $_POST['source_kind'] : 'file'; // phpcs:ignore
+		if ( $source_auto && 'web' === $source_kind ) {
+			$rules[] = 'source_is_press_release: true HANYA bila sumber adalah siaran pers / pengumuman resmi yang diterbitkan perusahaan itu sendiri (newsroom resmi perusahaan, layanan distribusi rilis seperti PR TIMES, @Press, Newswire, PR Newswire, Business Wire, atau bagian "Press Release" sebuah situs). false bila sumber adalah artikel berita/ulasan/fitur yang ditulis redaksi media (misalnya Anime News Network bagian berita, Crunchyroll News, Soompi).';
+			$rules[] = 'source_company: bila source_is_press_release true, tulis nama resmi perusahaan/brand yang mengeluarkan rilis (misalnya "KADOKAWA", "Bandai Namco Entertainment Asia"), bukan nama situs distribusinya. Bila false, tulis nama media/situs yang menerbitkan artikel itu (misalnya "Anime News Network", "Crunchyroll News"). Jika tidak jelas, isi string kosong.';
+		} elseif ( $source_auto ) {
 			$rules[] = 'source_company: nama resmi perusahaan/brand yang mengeluarkan press release ini, sesuai penulisan di dokumen (misalnya "Samsung Electronics Indonesia", "Bandai Namco Entertainment Asia"). Jika rilis dikirim agensi PR atas nama brand, tulis nama brand-nya. Jika tidak jelas, isi string kosong.';
+		}
+
+		// Link internal: artikel situs yang mirip dengan topik sumber.
+		$post_id  = (int) ( $_POST['post_id'] ?? 0 ); // phpcs:ignore
+		$link_src = self::text_param( 'topic_hint' ) . "\n" . $source . "\n" . mb_substr( $text, 0, 4000 );
+		$links    = GWP_Writer::related_posts( $link_src, $post_id );
+		if ( $links ) {
+			$rules[] = 'LINK INTERNAL: daftar ARTIKEL TERKAIT DI SITUS berisi artikel ' . GWP_Settings::brand() . ' yang mungkin berhubungan. Bila ada yang benar-benar relevan dengan topik (produk, franchise, judul, tokoh, atau event yang sama), sebut dan tautkan 1–3 artikel di dalam kalimat yang alami, misalnya "…seperti yang sebelumnya kami bahas di <a href=\"URL\">teks jangkar</a>". Teks jangkar deskriptif (bukan "klik di sini") dan bukan focus_keyword persis. Pakai URL PERSIS dari daftar; jangan mengarang URL. Bila tidak ada yang relevan, jangan menautkan apa pun.';
 		}
 		$rules[] = 'embargo: periksa SELURUH sumber (body email, lampiran, catatan) untuk embargo/larangan publikasi sebelum waktu tertentu (mis. "EMBARGO", "Under embargo until", "Not for release before", "Hold until", "Untuk disiarkan/dipublikasikan pada", "Embargoed: …"). Jika ada, isi dengan tanggal, jam, dan zona waktunya persis seperti di sumber (misalnya "20 November 2026, 23:00 WIB"); jika tidak ada, isi string kosong. Tanggal acara/peluncuran biasa BUKAN embargo.';
 		$rules[] = 'embargo_iso: bila embargo ada, tulis waktunya dalam format ISO 8601 LENGKAP DENGAN offset zona waktu sumber, mis. "2026-11-20T23:00:00+07:00". Konversi zona: WIB=+07:00, WITA=+08:00, WIT=+09:00, GMT/UTC=+00:00, SGT/MYT/HKT/PHT=+08:00, JST/KST=+09:00, ICT=+07:00, IST=+05:30, CET=+01:00 (CEST musim panas +02:00), BST=+01:00, ET=-05:00 (EDT -04:00), PT=-08:00 (PDT -07:00), AEDT=+11:00. Bila tahun tidak disebut, pakai tahun terdekat ke depan dari tanggal hari ini. Bila hanya tanggal tanpa jam, pakai 00:00. Bila zona tidak disebut, pakai +07:00 dan isi embargo_tz_assumed=true. Tidak ada embargo → string kosong.';
@@ -371,6 +535,9 @@ class GWP_Ajax {
 		$brief .= $extra ? "Instruksi tambahan: {$extra}\n" : '';
 		$brief .= $catlst ? "\nKATEGORI SITUS (ID: nama):\n" . implode( "\n", $catlst ) . "\n" : '';
 		$brief .= $tag_hint ? "\nTAG YANG SUDAH ADA DI SITUS:\n" . implode( ', ', $tag_hint ) . "\n" : '';
+		$brief .= $links ? "\nARTIKEL TERKAIT DI SITUS (untuk link internal):\n" . implode( "\n", array_map( function ( $l ) {
+			return '- ' . $l['title'] . ' | ' . $l['url'];
+		}, $links ) ) . "\n" : '';
 		$brief .= $opinion ? "\nCATATAN/OPINI PRIBADI PENULIS:\n{$opinion}\n" : '';
 		$brief .= $is_notes ? "\nBerikut CATATAN FAKTA yang sudah diringkas dari dokumen sumber yang panjang:\n" : "\nDOKUMEN SUMBER:\n";
 
@@ -402,9 +569,11 @@ class GWP_Ajax {
 				'embargo_iso'      => array( 'type' => 'STRING' ),
 				'embargo_tz_assumed' => array( 'type' => 'BOOLEAN' ),
 				'source_company'   => array( 'type' => 'STRING' ),
+				'source_is_press_release' => array( 'type' => 'BOOLEAN' ),
+				'slug'             => array( 'type' => 'STRING' ),
 			),
-			'required'         => array( 'title', 'content_html', 'excerpt', 'meta_description', 'focus_keyword', 'tags', 'image_query', 'image_alt', 'embargo', 'category_ids' ),
-			'propertyOrdering' => array( 'title', 'content_html', 'excerpt', 'meta_description', 'focus_keyword', 'tags', 'image_query', 'image_alt', 'embargo', 'category_ids' ),
+			'required'         => array( 'focus_keyword', 'title', 'slug', 'content_html', 'excerpt', 'meta_description', 'tags', 'image_query', 'image_alt', 'embargo', 'category_ids' ),
+			'propertyOrdering' => array( 'focus_keyword', 'title', 'slug', 'content_html', 'excerpt', 'meta_description', 'tags', 'image_query', 'image_alt', 'embargo', 'category_ids' ),
 		);
 
 		$res = GWP_AI::generate_json( $parts, $system, $schema );
@@ -412,10 +581,22 @@ class GWP_Ajax {
 			return $res;
 		}
 
+		$res     = self::seo_fix( $res, $language );
 		$content = wp_kses_post( (string) ( $res['content_html'] ?? '' ) );
+		$content = GWP_Writer::clean_internal_links( $content, $links );
+		$n_links = GWP_Writer::count_internal_links( $content );
+		if ( ! $n_links && $links ) {
+			// AI tidak menautkan apa pun: sisipkan satu "Baca juga" ke artikel yang paling relevan dengan hasil akhir.
+			$after = GWP_Writer::related_posts( ( $res['focus_keyword'] ?? '' ) . ' ' . implode( ' ', (array) ( $res['tags'] ?? array() ) ) . ' ' . ( $res['title'] ?? '' ), $post_id, 1 );
+			if ( $after ) {
+				$content = GWP_Writer::insert_read_also( $content, $after[0], $language );
+				$n_links = 1;
+			}
+		}
 		$source_company = $source_auto ? trim( sanitize_text_field( $res['source_company'] ?? '' ) ) : '';
 		if ( $source_company ) {
-			$source = 'Press release ' . $source_company;
+			$is_pr  = 'web' !== $source_kind || ! empty( $res['source_is_press_release'] );
+			$source = $is_pr ? 'Press release ' . $source_company : $source_company;
 			// Perbaiki nama perusahaan kontak yang ditambahkan otomatis dari rilis ini.
 			$inbox_id = isset( $_POST['inbox_id'] ) ? (int) $_POST['inbox_id'] : 0; // phpcs:ignore
 			if ( $inbox_id && class_exists( 'GWP_Mailer' ) && 'gwp_inbox' === get_post_type( $inbox_id ) ) {
@@ -462,6 +643,9 @@ class GWP_Ajax {
 			'excerpt'          => sanitize_textarea_field( $res['excerpt'] ?? '' ),
 			'meta_description' => sanitize_text_field( $res['meta_description'] ?? '' ),
 			'focus_keyword'    => sanitize_text_field( $res['focus_keyword'] ?? '' ),
+			'slug'             => self::seo_slug( (string) ( $res['slug'] ?? '' ), (string) ( $res['focus_keyword'] ?? '' ), (string) ( $res['title'] ?? '' ) ),
+			'internal_links'   => $n_links,
+			'seo_warn'         => self::seo_check( $res, $content, $length ),
 			'tags'             => array_values( $tags ),
 			'image_query'      => sanitize_text_field( $res['image_query'] ?? '' ),
 			'image_alt'        => sanitize_text_field( $res['image_alt'] ?? '' ),

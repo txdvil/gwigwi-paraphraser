@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.24.1
+Stable tag: 1.25.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,12 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.25.0 =
+* Sumber: awalan "Press release" kini hanya untuk rilis resmi (email, newsroom perusahaan, PR TIMES, dsb.). Artikel berita dari RSS/URL memakai nama medianya saja, mis. "Sumber: Anime News Network".
+* Link internal otomatis: saat parafrase, plugin mencari artikel situs yang mirip (nama produk, judul, franchise) dan AI menyebut serta menautkannya di kalimat yang alami. Bila AI tidak menautkan apa pun, ditambahkan satu "Baca juga". Link ke situs sendiri yang tidak ada di daftar dibuang.
+* SEO Rank Math/Yoast: focus keyword dipilih dulu lalu ditulis persis sama di judul (sebaiknya di awal), meta description, kalimat pertama, subjudul, alt gambar, dan URL. Slug post otomatis berisi focus keyword. Bila judul/meta/paragraf pertama masih belum memuatnya, plugin memperbaikinya dengan satu panggilan AI kecil.
+* Panjang "Sedang" kini 700–900 kata (minimal 600, batas Rank Math). Editor memberi catatan bila keyword atau panjang artikel masih kurang.
 
 = 1.24.1 =
 * Kotak Masuk (editor & widget Dashboard): tombol "Proses rilis" dan "Abaikan" kini berupa tombol ikon — biru (pensil) untuk Proses rilis, merah (tempat sampah) untuk Abaikan. Keterangan muncul saat kursor diarahkan.

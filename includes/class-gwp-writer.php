@@ -924,6 +924,132 @@ class GWP_Writer {
 		return $out;
 	}
 
+	/**
+	 * Artikel terbit yang mirip dengan sebuah teks sumber (untuk link internal saat parafrase).
+	 * Kata/nama penting diambil dari teks (nama produk, judul, franchise, perusahaan), dicari di judul artikel situs,
+	 * lalu diurutkan dari yang paling banyak cocok. Sumber berbahasa Jepang/Korea tetap bisa memakai judul terjemahan (topic hint).
+	 */
+	public static function related_posts( $text, $exclude = 0, $max = 10 ) {
+		$stop = array_flip( explode( ' ', 'the and for with from that this will are was were has have been its their into about after before more new news press release official today announced announces also which what when where who how than then them they you your our out not but all can may year years day days time first one two three dan yang untuk dengan dari ini itu akan juga pada dalam atau oleh sebagai tidak bisa ada lebih baru tahun hari kami kita mereka para serta karena secara hingga sudah telah masih saat setelah sebelum bagi agar sumber rilis berita artikel resmi sumber web' ) );
+		$text  = (string) $text;
+		$score = array();
+		// Frasa berhuruf kapital (nama diri), mis. "Game Freak", "Pokémon Legends".
+		if ( preg_match_all( '/\b(\p{Lu}[\p{L}\p{N}\'’\-]+(?:\s+\p{Lu}[\p{L}\p{N}\'’\-]+){0,2})/u', $text, $m ) ) {
+			foreach ( $m[1] as $ph ) {
+				$k = mb_strtolower( trim( $ph ) );
+				if ( mb_strlen( $k ) < 3 || isset( $stop[ $k ] ) ) {
+					continue;
+				}
+				$multi = false !== strpos( $k, ' ' );
+				$score[ $k ] = ( $score[ $k ] ?? 0 ) + ( $multi ? 3 : 2 );
+				if ( $multi ) { // kata penyusun nama juga dicari sendiri-sendiri (pencarian WP mewajibkan semua kata)
+					foreach ( explode( ' ', $k ) as $w ) {
+						if ( mb_strlen( $w ) >= 3 && ! isset( $stop[ $w ] ) ) {
+							$score[ $w ] = ( $score[ $w ] ?? 0 ) + 1.5;
+						}
+					}
+				}
+			}
+		}
+		// Kata biasa yang sering muncul (berguna untuk sumber yang sudah diterjemahkan / huruf kecil).
+		foreach ( preg_split( '/[^\p{L}\p{N}]+/u', mb_strtolower( $text ) ) as $w ) {
+			if ( mb_strlen( $w ) >= 4 && ! isset( $stop[ $w ] ) && ! preg_match( '/^\d+$/', $w ) && preg_match( '/^[\p{Latin}\p{N}]+$/u', $w ) ) {
+				$score[ $w ] = ( $score[ $w ] ?? 0 ) + 0.5;
+			}
+		}
+		if ( ! $score ) {
+			return array();
+		}
+		arsort( $score );
+		$terms = array_slice( array_keys( $score ), 0, 8 );
+
+		$cand = array();
+		foreach ( $terms as $i => $t ) {
+			$ids = get_posts( array(
+				'post_type'        => 'post',
+				'post_status'      => 'publish',
+				's'                => $t,
+				'posts_per_page'   => 8,
+				'fields'           => 'ids',
+				'no_found_rows'    => true,
+				'suppress_filters' => true,
+				'post__not_in'     => $exclude ? array( (int) $exclude ) : array(),
+			) );
+			foreach ( $ids as $pid ) {
+				$cand[ $pid ] = 1;
+			}
+		}
+		$out = array();
+		foreach ( array_keys( $cand ) as $pid ) {
+			$title = html_entity_decode( get_post_field( 'post_title', $pid ), ENT_QUOTES, 'UTF-8' );
+			$lt    = remove_accents( mb_strtolower( $title ) );
+			$s     = 0;
+			foreach ( $terms as $i => $t ) {
+				if ( false !== mb_strpos( $lt, remove_accents( $t ) ) ) {
+					$s += $score[ $t ] * ( 1 - $i * 0.05 );
+				}
+			}
+			if ( $s < 2 ) { // minimal satu nama penting di judul, atau beberapa kata umum
+				continue;
+			}
+			$out[] = array(
+				'title' => $title,
+				'url'   => get_permalink( $pid ),
+				'score' => $s,
+				'date'  => get_post_field( 'post_date', $pid ),
+			);
+		}
+		usort( $out, function ( $a, $b ) {
+			return $b['score'] <=> $a['score'] ?: strcmp( $b['date'], $a['date'] );
+		} );
+		return array_map( function ( $l ) {
+			return array( 'title' => $l['title'], 'url' => $l['url'] );
+		}, array_slice( $out, 0, $max ) );
+	}
+
+	/** Link ke domain situs sendiri yang tidak ada di daftar dibuang (cegah URL karangan AI); link luar tidak disentuh. */
+	public static function clean_internal_links( $html, $links ) {
+		$home = preg_replace( '/^www\./i', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		$ok   = array();
+		foreach ( $links as $l ) {
+			$ok[ untrailingslashit( $l['url'] ) ] = 1;
+		}
+		return preg_replace_callback( '#<a\s[^>]*href=(["\'])(.*?)\1[^>]*>(.*?)</a>#is', function ( $m ) use ( $ok, $home ) {
+			$url  = html_entity_decode( $m[2] );
+			$host = preg_replace( '/^www\./i', '', (string) wp_parse_url( $url, PHP_URL_HOST ) );
+			$own  = '' === $host || 0 === strcasecmp( $host, $home );
+			if ( ! $own ) {
+				return $m[0];
+			}
+			return isset( $ok[ untrailingslashit( $url ) ] ) ? '<a href="' . esc_url( $url ) . '">' . $m[3] . '</a>' : $m[3];
+		}, (string) $html );
+	}
+
+	public static function count_internal_links( $html ) {
+		$home = preg_replace( '/^www\./i', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		$n    = 0;
+		if ( preg_match_all( '#<a\s[^>]*href=(["\'])(.*?)\1#is', (string) $html, $m ) ) {
+			foreach ( $m[2] as $u ) {
+				$h = preg_replace( '/^www\./i', '', (string) wp_parse_url( html_entity_decode( $u ), PHP_URL_HOST ) );
+				if ( 0 === strcasecmp( $h, $home ) ) {
+					$n++;
+				}
+			}
+		}
+		return $n;
+	}
+
+	/** Sisipkan paragraf "Baca juga" setelah paragraf kedua. */
+	public static function insert_read_also( $html, $link, $language ) {
+		$p   = '<p><strong>' . ( 'id' === $language ? 'Baca juga' : 'Read also' ) . ':</strong> <a href="' . esc_url( $link['url'] ) . '">' . esc_html( $link['title'] ) . '</a></p>';
+		$cnt = 0;
+		$out = preg_replace_callback( '#</p>#i', function ( $m ) use ( &$cnt, $p ) {
+			$cnt++;
+			return 2 === $cnt ? "</p>\n" . $p : $m[0];
+		}, (string) $html );
+		return $cnt >= 2 ? $out : $out . "\n" . $p;
+	}
+
 	/** Kandidat link internal: artikel terbit yang relevan. */
 	public static function internal_links( $kw, $seed = '' ) {
 		$seen = array();

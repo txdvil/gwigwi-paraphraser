@@ -51,6 +51,7 @@ class GWP_Admin_Menu {
 		add_submenu_page( self::TOP, 'Kotak Masuk', 'Kotak Masuk' . $badge, self::CAP, self::TOP, array( __CLASS__, 'render_inbox' ) );
 		add_submenu_page( self::TOP, 'Tulis dari Rilis', 'Tulis dari Rilis', self::CAP, 'post-new.php' );
 		self::$hooks['ideas'] = add_submenu_page( self::TOP, 'Ide Artikel', 'Ide Artikel', self::CAP, 'gwp-ideas', array( 'GWP_Writer', 'render' ) );
+		self::$hooks['planner'] = add_submenu_page( self::TOP, 'Content Planner', 'Content Planner', self::CAP, 'gwp-planner', array( 'GWP_Planner', 'render' ) );
 		self::$hooks['seo']   = add_submenu_page( self::TOP, 'Peluang SEO', 'Peluang SEO', self::CAP, 'gwp-seo', array( 'GWP_Gsc', 'render' ) );
 		self::$hooks['youtube']  = add_submenu_page( self::TOP, 'YouTube', 'YouTube', self::CAP, 'gwp-youtube', function () {
 			GWP_Settings::render( 'youtube' );

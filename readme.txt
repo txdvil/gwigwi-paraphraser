@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.28.0
+Stable tag: 1.29.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.29.0 =
+* Menu baru Content Planner: AI menyusun rencana artikel 7 hari (1–5 artikel per hari) dari Google Trends, data SEO situs (Search Console: kata kunci tanpa artikel, sedang naik, artikel yang perlu diperbarui), riset web opsional untuk rilis/event minggu itu, dan keragaman format serta kategori (kategori yang jarang diisi 30 hari terakhir ikut dipertimbangkan).
+* Komposisi tiap minggu: ±50–60% evergreen/SEO, 25–35% tren/timely, 10–20% pembaruan artikel lama. Tiap rencana punya alasan dan bukti data (impresi/posisi, topik Trends).
+* Rencana dikirim ke Ide Artikel (satu per satu atau semua) untuk riset, outline, dan draft. Rencana pembaruan menautkan ke artikel lama dan Peluang SEO.
 
 = 1.28.0 =
 * Ide Artikel: format baru "Listicle anime (kartu Autonime)", muncul bila plugin Autonime aktif. Tiap anime ditulis sebagai: subjudul H3 bernomor → shortcode [anime_card id="…"] → gambar ber-caption → deskripsi.

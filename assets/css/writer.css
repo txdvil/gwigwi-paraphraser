@@ -61,3 +61,29 @@
 .gwp-wr-ev { background: #f0f0f1; border-radius: 10px; padding: 1px 9px; font-size: 12px; cursor: default; }
 .gwp-wr-ev.is-gsc { background: #e7f5ea; color: #00661b; }
 .gwp-wr-ev.is-trend { background: #fcf0e3; color: #8a4600; }
+
+/* Content Planner */
+.gwp-plan { max-width: 1400px; }
+.gwp-pl-head .inside { padding: 4px 14px 6px; }
+.gwp-pl-summary { font-style: italic; color: #3c434a; }
+.gwp-pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; align-items: start; }
+.gwp-pl-day { background: #f6f7f7; border: 1px solid #dcdcde; border-radius: 6px; padding: 8px; }
+.gwp-pl-dayname { font-weight: 600; margin: 0 0 6px; }
+.gwp-pl-item { position: relative; background: #fff; border: 1px solid #dcdcde; border-left: 4px solid #00a32a; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; }
+.gwp-pl-item.is-timely { border-left-color: #dba617; }
+.gwp-pl-item.is-update { border-left-color: #2271b1; }
+.gwp-pl-item.is-st-sent, .gwp-pl-item.is-st-drafted { opacity: .7; }
+.gwp-pl-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 11px; padding-right: 16px; }
+.gwp-pl-type { font-weight: 600; color: #007017; }
+.is-timely > .gwp-pl-tags .gwp-pl-type, .gwp-pl-type.is-timely { color: #996800; }
+.is-update > .gwp-pl-tags .gwp-pl-type, .gwp-pl-type.is-update { color: #135e96; }
+.gwp-pl-type.is-evergreen { color: #007017; }
+.gwp-pl-src { color: #646970; }
+.gwp-pl-del { position: absolute; top: 6px; right: 8px; color: #b32d2e !important; text-decoration: none; }
+.gwp-pl-title { font-weight: 600; font-size: 13.5px; margin: 6px 0 3px; line-height: 1.35; }
+.gwp-pl-meta { font-size: 12px; color: #50575e; }
+.gwp-pl-reason { font-size: 12px; color: #3c434a; margin: 4px 0; }
+.gwp-pl-evs { display: flex; flex-wrap: wrap; gap: 4px; }
+.gwp-pl-ev { font-size: 11px; background: #f0f6fc; color: #135e96; border-radius: 10px; padding: 1px 7px; }
+.gwp-pl-actions { margin-top: 6px; font-size: 12px; }
+.gwp-pl-ok { color: #007017; font-weight: 600; }

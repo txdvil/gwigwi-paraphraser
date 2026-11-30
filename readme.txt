@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.27.0
+Stable tag: 1.28.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.28.0 =
+* Ide Artikel: format baru "Listicle anime (kartu Autonime)", muncul bila plugin Autonime aktif. Tiap anime ditulis sebagai: subjudul H3 bernomor → shortcode [anime_card id="…"] → gambar ber-caption → deskripsi.
+* Anime yang belum ada di CPT Anime otomatis diimpor dari AniList lewat Autonime sebagai draft (kartu baru tampil setelah anime diterbitkan; editor memberi catatan).
+* Gambar tiap anime: cover dari CPT Anime, atau Google Images bila tidak ada. Featured image draft memakai gambar anime pertama.
 
 = 1.27.0 =
 * Kotak Masuk (halaman Kotak Masuk dan widget Dashboard): kotak centang di tiap rilis, "Pilih semua" (mengikuti filter label yang aktif), dan tombol "Abaikan terpilih" untuk menghapus banyak rilis sekaligus dari daftar.

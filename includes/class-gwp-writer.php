@@ -18,13 +18,17 @@ class GWP_Writer {
 	const STALE = 900; // detik: proses dianggap macet setelah 15 menit.
 
 	public static function formats() {
-		return array(
+		$f = array(
 			'listicle'     => 'Listicle',
 			'tips'         => 'Tips & trik',
 			'panduan'      => 'Panduan evergreen',
 			'perbandingan' => 'Perbandingan',
 			'explainer'    => 'Explainer (Apa itu…)',
 		);
+		if ( class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) {
+			$f['listicle_anime'] = 'Listicle anime (kartu Autonime)';
+		}
+		return $f;
 	}
 
 	public static function init() {
@@ -448,7 +452,7 @@ class GWP_Writer {
 
 		$rules = array(
 			"Tulis judul dan focus_keyword dalam {$lang}.",
-			"Format yang dikenal: listicle (judul berangka, mis. '10 …'), tips (tips & trik/cara), panduan (panduan lengkap), perbandingan (A vs B), explainer (Apa itu …).",
+			"Format yang dikenal: listicle (judul berangka, mis. '10 …'), tips (tips & trik/cara), panduan (panduan lengkap), perbandingan (A vs B), explainer (Apa itu …)" . ( isset( $fmts['listicle_anime'] ) ? ", listicle_anime (daftar berangka yang SETIAP itemnya judul anime, mis. '10 Anime Isekai Terbaik')" : '' ) . '.',
 			'Judul jelas, spesifik, maks. ±65 karakter, tanpa clickbait. Untuk listicle sebut jumlahnya.',
 			'focus_keyword: 2–4 kata yang benar-benar diketik orang di Google. Bila ide menargetkan kata kunci dari Search Console, pakai kata kunci itu (boleh dirapikan) sebagai focus_keyword dan isi target_query dengan kata kunci aslinya persis.',
 			'angle: 1 kalimat sudut pandang/isi yang membuat artikel ini berbeda.',
@@ -612,7 +616,7 @@ class GWP_Writer {
 		$prompt  = "Judul artikel: {$r['title']}\nFormat: {$fmts[ $fmt ]}\nFocus keyword: {$r['kw']}\n" . ( ! empty( $r['angle'] ) ? "Sudut pandang: {$r['angle']}\n" : '' );
 		$prompt .= 'Tanggal sekarang: ' . wp_date( 'j F Y' ) . "\n" . ( $a['extra'] ? "Catatan penulis: {$a['extra']}\n" : '' ) . "\n";
 		$prompt .= 'Lakukan riset di web untuk artikel ini. Kumpulkan FAKTA yang akurat dan terbaru: nama resmi, judul resmi, angka, tanggal, harga, spesifikasi, lokasi, langkah-langkah, aturan, studio/pembuat, platform. '
-			. 'Utamakan sumber resmi dan media terpercaya; bila sumber saling bertentangan, sebutkan. Untuk listicle, kumpulkan kandidat item yang paling layak beserta fakta pendukung tiap item. '
+			. 'Utamakan sumber resmi dan media terpercaya; bila sumber saling bertentangan, sebutkan. Untuk listicle, kumpulkan kandidat item yang paling layak beserta fakta pendukung tiap item; untuk daftar anime catat juga judul romaji resmi (seperti di AniList) dan judul Inggris resmi tiap anime. '
 			. 'Tulis hasilnya sebagai CATATAN RISET berupa poin-poin (bukan artikel), sebutkan nama sumber di akhir tiap poin, maks. 1200 kata.';
 		$res = GWP_AI::research( $prompt, 'Anda peneliti fakta untuk media online ' . $brand . '. Teliti, jangan mengarang; tandai hal yang tidak pasti.', 6 );
 		if ( is_wp_error( $res ) ) {
@@ -634,7 +638,7 @@ class GWP_Writer {
 				'title: boleh memperbaiki judul agar lebih menarik dan sesuai isi (maks. ±65 karakter). Untuk listicle, jumlah item di judul harus sama dengan jumlah section item.',
 				'sections: tiap section punya heading (H2) dan 2–5 points singkat berisi fakta/isi yang akan ditulis (bukan kalimat panjang).',
 				'faq: 0–5 pertanyaan yang sering dicari (wajib 3–5 untuk panduan dan explainer).',
-			) );
+			) ) . ( 'listicle_anime' === $fmt ? "\n- LISTICLE ANIME: satu section per anime; heading \"N. Judul Anime\"; poin pertama persis \"Romaji: <judul romaji resmi AniList> | Inggris: <judul Inggris resmi>\". Jangan menulis penanda [[ANIME]] di outline." : '' );
 		$brief  = "Judul awal: {$r['title']}\nFocus keyword: {$r['kw']}\nFormat: {$fmts[ $fmt ]}\n" . ( ! empty( $r['angle'] ) ? "Sudut pandang: {$r['angle']}\n" : '' );
 		$brief .= $a['extra'] ? "Catatan penulis: {$a['extra']}\n" : '';
 		$brief .= self::gsc_brief( $r );
@@ -804,6 +808,19 @@ class GWP_Writer {
 		}
 		update_post_meta( $pid, '_gwp_idea_id', $a['id'] );
 		update_post_meta( $pid, '_gwp_idea_format', $fmt );
+		// Listicle anime: penanda [[ANIME: …]] → kartu Autonime + gambar (cover CPT / Google Images).
+		$anime_notes = array();
+		if ( false !== stripos( $content, '[[ANIME:' ) && class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) {
+			@set_time_limit( 600 ); // phpcs:ignore — impor AniList + unduh gambar per item
+			$built   = GWP_Anime::build( $content, (int) $pid, $title );
+			$content = $built['content'];
+			wp_update_post( array( 'ID' => $pid, 'post_content' => $content ) );
+			$anime_notes = $built['notes'];
+			if ( $built['thumb'] && ! has_post_thumbnail( $pid ) ) {
+				set_post_thumbnail( $pid, $built['thumb'] );
+			}
+			update_post_meta( $pid, '_gwp_anime_notes', $anime_notes );
+		}
 		self::seo_meta( $pid, sanitize_text_field( $res['focus_keyword'] ?? $r['kw'] ), sanitize_text_field( $res['meta_description'] ?? '' ) );
 
 		$cek  = substr_count( $content, '[CEK:' );
@@ -813,7 +830,7 @@ class GWP_Writer {
 		self::remove( $a['id'] );
 		return array(
 			'title'    => $title,
-			'note'     => GWP_AI::$note,
+			'note'     => trim( GWP_AI::$note . ( $anime_notes ? ' Anime: ' . implode( ' ', $anime_notes ) : '' ) ),
 			'id'       => $a['id'],
 			'post_id'  => (int) $pid,
 			'edit_url' => get_edit_post_link( $pid, 'raw' ),
@@ -843,6 +860,7 @@ class GWP_Writer {
 
 	public static function format_guide( $fmt ) {
 		$g = array(
+			'listicle_anime' => 'Format LISTICLE ANIME: pembuka singkat (2–3 kalimat), lalu SETIAP anime ditulis persis dengan urutan ini: (1) subjudul <h3>bernomor "1. Judul Anime"</h3>; (2) satu paragraf tersendiri yang hanya berisi penanda <p>[[ANIME: judul romaji resmi seperti di AniList | judul Inggris resmi]]</p> (contoh: <p>[[ANIME: Mato Seihei no Slave 2nd Season | Chained Soldier Season 2]]</p>; kosongkan bagian setelah | bila tidak ada judul Inggris) — sistem menggantinya dengan kartu anime dan gambar, jadi JANGAN menulis gambar atau tag <img>; (3) 1–3 paragraf deskripsi: studio, tahun/musim tayang, jumlah episode, genre, platform streaming legal, dan kenapa layak masuk daftar. Setiap item harus satu judul anime (atau satu season tertentu) yang benar-benar ada. Jangan memakai <h2> untuk item. Akhiri dengan penutup singkat atau ajakan berkomentar.',
 			'listicle'     => 'Format LISTICLE: pembuka singkat (2–3 kalimat), lalu setiap item menjadi subjudul H2 bernomor ("1. Nama Item"), 1–3 paragraf per item berisi apa itu, kenapa layak masuk daftar, dan info penting (mis. studio/genre/jumlah episode/harga/lokasi/platform). Akhiri dengan penutup singkat atau ajakan berkomentar.',
 			'tips'         => 'Format TIPS & TRIK: pembuka yang menyebut masalah/kebutuhan pembaca, lalu setiap tips menjadi H2 bernomor dengan langkah konkret (boleh <ol>), tambahkan bagian "Kesalahan yang sering terjadi" bila relevan, dan penutup ringkas.',
 			'panduan'      => 'Format PANDUAN EVERGREEN: pembuka yang menjelaskan apa yang akan dipelajari, H2 per topik utama (H3 bila perlu) berurutan logis dari dasar ke lanjut, bagian FAQ (H2 "FAQ" lalu tiap pertanyaan H3 dengan jawaban singkat) di akhir, lalu kesimpulan.',

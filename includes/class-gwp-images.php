@@ -72,18 +72,71 @@ class GWP_Images {
 		if ( '' === $q ) {
 			wp_send_json_success( array() );
 		}
-		$provider = GWP_Settings::get( 'image_search' );
-		if ( 'google' === $provider ) {
-			$res = self::search_google( $q );
-		} elseif ( 'brave' === $provider ) {
-			$res = self::search_brave( $q );
-		} else {
-			$res = 'openverse' === $provider ? self::search_openverse( $q ) : array();
-		}
+		$res = self::search( $q );
 		if ( is_wp_error( $res ) ) {
 			wp_send_json_error( array( 'message' => $res->get_error_message() ) );
 		}
 		wp_send_json_success( $res );
+	}
+
+	/** Cari gambar dengan penyedia yang dipilih di Pengaturan. */
+	public static function search( $q ) {
+		$provider = GWP_Settings::get( 'image_search' );
+		if ( 'google' === $provider ) {
+			return self::search_google( $q );
+		}
+		if ( 'brave' === $provider ) {
+			return self::search_brave( $q );
+		}
+		return 'openverse' === $provider ? self::search_openverse( $q ) : array();
+	}
+
+	/**
+	 * Unduh gambar dari URL (beberapa cadangan) lalu simpan ke Media Library, terlampir ke $post_id.
+	 *
+	 * @return int|WP_Error ID attachment.
+	 */
+	public static function sideload( $urls, $post_id, $name, $alt, $caption, $title = '', $ref = '' ) {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		$path = null;
+		$src  = '';
+		foreach ( array_unique( array_filter( (array) $urls ) ) as $u ) {
+			if ( ! wp_http_validate_url( $u ) ) {
+				continue;
+			}
+			$p = self::download( $u, $ref );
+			if ( ! is_wp_error( $p ) ) {
+				$path = $p;
+				$src  = $u;
+				break;
+			}
+			$path = $p;
+		}
+		if ( ! $path || is_wp_error( $path ) ) {
+			return $path ? $path : new WP_Error( 'gwp_img', 'Sumber gambar tidak valid.' );
+		}
+		$type = wp_get_image_mime( $path );
+		$ext  = array( 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif' );
+		if ( ! $type || ! isset( $ext[ $type ] ) || filesize( $path ) > 15 * MB_IN_BYTES ) {
+			@unlink( $path ); // phpcs:ignore
+			return new WP_Error( 'gwp_img', 'File bukan gambar yang didukung.' );
+		}
+		$id = media_handle_sideload( array( 'name' => ( $name ? $name : 'gambar' ) . '.' . $ext[ $type ], 'tmp_name' => $path ), $post_id, $alt ? $alt : null, array( 'post_excerpt' => $caption ) );
+		if ( is_wp_error( $id ) ) {
+			@unlink( $path ); // phpcs:ignore
+			return $id;
+		}
+		if ( $alt ) {
+			update_post_meta( $id, '_wp_attachment_image_alt', $alt );
+		}
+		if ( $title ) {
+			wp_update_post( array( 'ID' => $id, 'post_title' => $title ) );
+		}
+		update_post_meta( $id, '_gwp_uploaded', 1 );
+		update_post_meta( $id, '_gwp_image_source', esc_url_raw( $src ) );
+		return $id;
 	}
 
 	public static function search_openverse( $q ) {

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.26.1
+Stable tag: 1.26.2
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.26.2 =
+* Update lebih cepat terlihat: hasil cek GitHub disimpan 1 jam (sebelumnya 6 jam). Tombol bawaan WordPress "Check again" di Dashboard → Updates kini juga memaksa cek GitHub.
 
 = 1.26.1 =
 * Gambar dari halaman sumber (RSS/URL) yang dilindungi anti-hotlink, seperti Koreaboo, kini tetap masuk ke panel gambar, featured image, dan artikel. Gambar yang gagal dimuat browser tidak lagi dibuang; server mengunduhnya dengan Referer halaman asli.

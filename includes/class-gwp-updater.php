@@ -26,6 +26,14 @@ class GWP_Updater {
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), 10, 2 );
 		add_action( 'wp_ajax_gwp_upd_save', array( __CLASS__, 'ajax_save' ) );
 		add_action( 'wp_ajax_gwp_upd_check', array( __CLASS__, 'ajax_check' ) );
+		// Tombol bawaan WordPress "Check again" (Dashboard → Updates) juga memaksa cek GitHub.
+		add_action( 'load-update-core.php', array( __CLASS__, 'on_force_check' ) );
+	}
+
+	public static function on_force_check() {
+		if ( ! empty( $_GET['force-check'] ) && current_user_can( 'update_plugins' ) ) { // phpcs:ignore
+			delete_site_transient( self::CACHE );
+		}
 	}
 
 	public static function basename() {
@@ -89,13 +97,13 @@ class GWP_Updater {
 			'headers' => self::headers(),
 		) );
 		if ( is_wp_error( $res ) ) {
-			set_site_transient( self::CACHE, 'error', HOUR_IN_SECONDS );
+			set_site_transient( self::CACHE, 'error', 15 * MINUTE_IN_SECONDS );
 			return new WP_Error( 'gwp_upd', 'Gagal menghubungi GitHub: ' . $res->get_error_message() );
 		}
 		$code = (int) wp_remote_retrieve_response_code( $res );
 		$d    = json_decode( wp_remote_retrieve_body( $res ), true );
 		if ( 200 !== $code ) {
-			set_site_transient( self::CACHE, 'error', HOUR_IN_SECONDS );
+			set_site_transient( self::CACHE, 'error', 15 * MINUTE_IN_SECONDS );
 			if ( 404 === $code ) {
 				$msg = self::token()
 					? 'Repo ' . $repo . ' tidak ditemukan, belum punya rilis, atau token tidak punya akses ke repo ini.'
@@ -135,7 +143,7 @@ class GWP_Updater {
 			'package' => $package,
 			'private' => $private,
 		);
-		set_site_transient( self::CACHE, $out, 6 * HOUR_IN_SECONDS );
+		set_site_transient( self::CACHE, $out, HOUR_IN_SECONDS ); // 1 jam: rilis baru cepat terlihat (batas GitHub 60 permintaan/jam per IP tetap aman)
 		return $out;
 	}
 

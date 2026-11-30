@@ -47,7 +47,15 @@
 .gwp-inbox-meta { color: #646970; font-size: 11px; margin: 2px 0 5px; }
 .gwp-inbox-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .gwp-inbox-actions .button-small { font-size: 11px; min-height: 24px; line-height: 22px; padding: 0 6px; }
-.gwp-inbox-dismiss { margin-left: auto !important; color: #b32d2e !important; text-decoration: none; font-size: 13px; }
+.gwp-inbox-dismiss { margin-left: auto !important; }
+.gwp-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px; color: #fff; cursor: pointer; flex-shrink: 0; }
+.gwp-icon-btn .dashicons { font-size: 16px; width: 16px; height: 16px; line-height: 1; }
+.gwp-icon-btn:focus { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2271b1; }
+.gwp-icon-btn:disabled { opacity: .45; cursor: default; }
+.gwp-icon-process { background: #2271b1; }
+.gwp-icon-process:hover:not(:disabled) { background: #135e96; color: #fff; }
+.gwp-icon-dismiss { background: #d63638; }
+.gwp-icon-dismiss:hover:not(:disabled) { background: #b32d2e; color: #fff; }
 .gwp-or { text-align: center; color: #646970; font-size: 11px; margin: 10px 0 4px; position: relative; }
 .gwp-or::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid #dcdcde; }
 .gwp-or span { background: #fff; padding: 0 8px; position: relative; }

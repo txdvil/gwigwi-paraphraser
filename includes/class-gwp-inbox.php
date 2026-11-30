@@ -250,8 +250,8 @@ class GWP_Inbox {
 				echo '<div class="gwp-dw-pub">⚠ Mungkin sudah ' . ( 'future' === $it['published']['status'] ? 'terjadwal' : 'tayang' ) . ': <a href="' . esc_url( $it['published']['link'] ) . '" target="_blank">' . esc_html( $it['published']['title'] ) . '</a></div>';
 			}
 			echo '</div>';
-			echo '<div class="gwp-dw-actions"><a class="button button-primary button-small" href="' . esc_url( admin_url( 'post-new.php?gwp_inbox=' . (int) $it['id'] ) ) . '">Proses rilis</a>';
-			echo '<button type="button" class="button-link gwp-dw-dismiss" title="Abaikan (hapus dari daftar)">Abaikan</button></div>';
+			echo '<div class="gwp-dw-actions gwp-dw-icons"><a class="gwp-icon-btn gwp-icon-process" href="' . esc_url( admin_url( 'post-new.php?gwp_inbox=' . (int) $it['id'] ) ) . '" title="Proses rilis" aria-label="Proses rilis"><span class="dashicons dashicons-edit" aria-hidden="true"></span></a>';
+			echo '<button type="button" class="gwp-icon-btn gwp-icon-dismiss gwp-dw-dismiss" title="Abaikan (hapus dari daftar)" aria-label="Abaikan"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button></div>';
 			echo '</li>';
 		}
 		echo '</ul>';
@@ -275,7 +275,14 @@ class GWP_Inbox {
 			.gwp-dw-meta { color:#646970; font-size:12px; margin-top:2px; }
 			.gwp-dw-tags { margin-left:6px; color:#50575e; }
 			.gwp-dw-actions { display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0; }
-			.gwp-dw-dismiss { color:#b32d2e !important; font-size:12px; text-decoration:none; }
+			.gwp-dw-actions.gwp-dw-icons { flex-direction:row; align-items:center; gap:6px; }
+			.gwp-icon-btn { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; border:0; border-radius:4px; color:#fff !important; cursor:pointer; text-decoration:none; }
+			.gwp-icon-btn .dashicons { font-size:16px; width:16px; height:16px; line-height:1; }
+			.gwp-icon-btn:focus { outline:none; box-shadow:0 0 0 2px #fff, 0 0 0 4px #2271b1; }
+			.gwp-icon-process { background:#2271b1; }
+			.gwp-icon-process:hover { background:#135e96; }
+			.gwp-icon-dismiss { background:#d63638; }
+			.gwp-icon-dismiss:hover { background:#b32d2e; }
 			.gwp-dw-empty { padding:14px 12px 0; margin:0; }
 			.gwp-dw-foot { padding:8px 12px 12px; margin:0; color:#646970; }
 			.gwp-dw-list li.is-gone { opacity:.4; }

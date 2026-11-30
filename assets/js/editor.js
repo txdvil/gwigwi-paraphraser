@@ -585,9 +585,9 @@
 					.append($('<a target="_blank" rel="noopener">').attr('href', it.published.link).text(it.published.title)));
 			}
 			$li.append($('<div class="gwp-inbox-actions">')
-				.append($('<button type="button" class="button button-small gwp-inbox-process">Proses rilis</button>').data('id', it.id))
+				.append($('<button type="button" class="gwp-icon-btn gwp-icon-process gwp-inbox-process" title="Proses rilis" aria-label="Proses rilis"><span class="dashicons dashicons-edit" aria-hidden="true"></span></button>').data('id', it.id))
 				.append($('<span class="gwp-inbox-tags">').text(tags.join('  ')).attr('title', 'email / dokumen / gambar / video / link cloud / lampiran bermasalah'))
-				.append($('<button type="button" class="button-link gwp-inbox-dismiss" title="Abaikan (hapus dari daftar)">✕</button>').data('id', it.id)));
+				.append($('<button type="button" class="gwp-icon-btn gwp-icon-dismiss gwp-inbox-dismiss" title="Abaikan (hapus dari daftar)" aria-label="Abaikan"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>').data('id', it.id)));
 			$list.append($li);
 		});
 	}

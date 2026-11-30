@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.25.0
+Stable tag: 1.26.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.26.0 =
+* Pencarian gambar Google Images (lewat Serper.dev). Pilih di Pengaturan → tab Gambar dan isi API key Serper. Hasil diberi badge "G"; gambar yang dipilih diunggah ke Media Library dan caption-nya otomatis "Sumber: <nama situs>". Judul gambar tetap mengikuti judul artikel.
+* Saat memasang gambar manual sebelum parafrase, alt text dan nama file memakai judul artikel.
 
 = 1.25.0 =
 * Sumber: awalan "Press release" kini hanya untuk rilis resmi (email, newsroom perusahaan, PR TIMES, dsb.). Artikel berita dari RSS/URL memakai nama medianya saja, mis. "Sumber: Anime News Network".

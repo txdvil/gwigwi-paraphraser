@@ -30,6 +30,7 @@ class GWP_Settings {
 			'image_auto'      => 1,
 			'image_search'    => 'openverse',
 			'brave_api_key'   => '',
+			'serper_api_key'  => '',
 			'inbox_key'       => '',
 			'inbox_label'     => 'Press Release',
 			'inbox_days'      => 7,
@@ -179,7 +180,12 @@ class GWP_Settings {
 		$out['temperature']     = min( 2, max( 0, (float) ( $in['temperature'] ?? $d['temperature'] ) ) );
 		$out['opinion_ai']      = empty( $in['opinion_ai'] ) ? 0 : 1;
 		$out['image_auto']      = empty( $in['image_auto'] ) ? 0 : 1;
-		$out['image_search']    = in_array( $in['image_search'] ?? '', array( 'none', 'openverse', 'brave' ), true ) ? $in['image_search'] : $d['image_search'];
+		$out['image_search']    = in_array( $in['image_search'] ?? '', array( 'none', 'openverse', 'brave', 'google' ), true ) ? $in['image_search'] : $d['image_search'];
+		$sk                     = isset( $in['serper_api_key'] ) ? trim( sanitize_text_field( $in['serper_api_key'] ) ) : '';
+		$out['serper_api_key']  = '' === $sk ? ( $old['serper_api_key'] ?? '' ) : $sk;
+		if ( ! empty( $in['serper_api_key_clear'] ) ) {
+			$out['serper_api_key'] = '';
+		}
 		$bk                     = isset( $in['brave_api_key'] ) ? trim( sanitize_text_field( $in['brave_api_key'] ) ) : '';
 		$out['brave_api_key']   = '' === $bk ? $old['brave_api_key'] : $bk;
 		if ( ! empty( $in['brave_api_key_clear'] ) ) {
@@ -412,9 +418,20 @@ class GWP_Settings {
 					<tr>
 						<th scope="row">Pencarian gambar</th>
 						<td>
+							<label style="display:block;margin-bottom:6px"><input type="radio" name="<?php echo esc_attr( $n ); ?>[image_search]" value="google" <?php checked( $o['image_search'], 'google' ); ?>> <strong>Google Images</strong> (lewat Serper.dev): hasil sama seperti Google Images. Sumber gambar (nama situs) otomatis masuk ke caption.</label>
 							<label style="display:block;margin-bottom:6px"><input type="radio" name="<?php echo esc_attr( $n ); ?>[image_search]" value="openverse" <?php checked( $o['image_search'], 'openverse' ); ?>> <strong>Openverse</strong>: gratis tanpa key, hanya gambar berlisensi Creative Commons yang boleh dipakai komersial (kredit otomatis). Kurang lengkap untuk foto produk baru.</label>
 							<label style="display:block;margin-bottom:6px"><input type="radio" name="<?php echo esc_attr( $n ); ?>[image_search]" value="brave" <?php checked( $o['image_search'], 'brave' ); ?>> <strong>Brave Image Search</strong>: hasil paling relevan (seperti Google Images), tapi <em>hak cipta tidak terjamin</em>. Periksa sumbernya sebelum terbit.</label>
 							<label style="display:block"><input type="radio" name="<?php echo esc_attr( $n ); ?>[image_search]" value="none" <?php checked( $o['image_search'], 'none' ); ?>> Tidak usah mencari, pakai gambar dari file saja</label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_serper_key">API key Serper (Google Images)</label></th>
+						<td>
+							<input type="password" id="gwp_serper_key" name="<?php echo esc_attr( $n ); ?>[serper_api_key]" class="regular-text" autocomplete="new-password" placeholder="<?php echo ! empty( $o['serper_api_key'] ) ? esc_attr( 'Tersimpan (…' . substr( $o['serper_api_key'], -4 ) . ')' ) : ''; ?>">
+							<?php if ( ! empty( $o['serper_api_key'] ) ) : ?>
+								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[serper_api_key_clear]" value="1"> Hapus key</label>
+							<?php endif; ?>
+							<p class="description">Hanya untuk Google Images. Daftar di <a href="https://serper.dev/" target="_blank" rel="noopener">serper.dev</a>, lalu salin API key dari dashboard. Satu pencarian = satu kredit.</p>
 						</td>
 					</tr>
 					<tr>

@@ -1098,12 +1098,13 @@
 	function renderImages() {
 		var $grid = $('#gwp_img_grid').empty();
 		imgState.cands.forEach(function (c, i) {
-			var badge = c.origin === 'doc' ? 'file' : (c.safe ? 'CC' : '©?');
+			var badge = c.origin === 'doc' ? 'file' : (c.origin === 'google' ? 'G' : (c.safe ? 'CC' : '©?'));
 			var $el = $('<div class="gwp-img">')
 				.toggleClass('is-featured', i === imgState.featuredIdx)
 				.toggleClass('is-inserted', !!c.inserted)
 				.toggleClass('is-busy', !!c.busy)
 				.attr('title', (c.title ? c.title + ' — ' : '') + c.credit + (c.safe ? '' : ' (hak cipta belum diperiksa)'))
+				.toggleClass('is-google', c.origin === 'google')
 				.append($('<img loading="lazy" alt="">').attr('src', c.thumb))
 				.append($('<span class="gwp-img-badge">').toggleClass('is-warn', !c.safe).text(badge))
 				.append($('<div class="gwp-img-actions">')
@@ -1139,7 +1140,7 @@
 	function uploadCand(c, featured) {
 		if (c.att && !featured) { return $.Deferred().resolve(c.att).promise(); }
 		var m = imgState.meta || {};
-		var data = { post_id: $('#post_ID').val(), title: $('#title').val() || m.title || '', alt: m.image_alt || m.title || '', caption: c.credit, name: m.focus_keyword || m.title || 'gwigwi', featured: featured ? 1 : 0 };
+		var data = { post_id: $('#post_ID').val(), title: $('#title').val() || m.title || '', alt: m.image_alt || m.title || $('#title').val() || '', caption: c.credit, name: m.focus_keyword || m.title || $('#title').val() || 'gambar', featured: featured ? 1 : 0 };
 		if (c.att) { data.attach_id = c.att.id; } else if (c.data) { data.data = c.data; } else { data.url = c.full; data.fallback = c.fallback; }
 		c.busy = true; renderImages();
 		return post('gwp_image_upload', data).then(function (att) {

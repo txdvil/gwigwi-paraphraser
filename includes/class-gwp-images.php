@@ -73,7 +73,13 @@ class GWP_Images {
 			wp_send_json_success( array() );
 		}
 		$provider = GWP_Settings::get( 'image_search' );
-		$res      = 'brave' === $provider ? self::search_brave( $q ) : ( 'openverse' === $provider ? self::search_openverse( $q ) : array() );
+		if ( 'google' === $provider ) {
+			$res = self::search_google( $q );
+		} elseif ( 'brave' === $provider ) {
+			$res = self::search_brave( $q );
+		} else {
+			$res = 'openverse' === $provider ? self::search_openverse( $q ) : array();
+		}
 		if ( is_wp_error( $res ) ) {
 			wp_send_json_error( array( 'message' => $res->get_error_message() ) );
 		}
@@ -116,6 +122,65 @@ class GWP_Images {
 				'width'    => (int) ( $r['width'] ?? 0 ),
 				'height'   => (int) ( $r['height'] ?? 0 ),
 				'credit'   => trim( 'Foto: ' . ( $creator ? $creator . ' / ' : '' ) . trim( $license ) . ' via ' . ucfirst( (string) ( $r['provider'] ?? $r['source'] ?? 'Openverse' ) ) ),
+				'safe'     => true,
+			);
+		}
+		return $out;
+	}
+
+	/** Google Images lewat Serper.dev (Google tidak lagi membuka API pencarian gambar resmi untuk pengguna baru). */
+	public static function search_google( $q ) {
+		$key = trim( (string) GWP_Settings::get( 'serper_api_key' ) );
+		if ( ! $key ) {
+			return new WP_Error( 'gwp_img', 'API key Serper (Google Images) belum diisi di Pengaturan → tab Gambar.' );
+		}
+		$res = wp_remote_post( 'https://google.serper.dev/images', array(
+			'timeout' => 20,
+			'headers' => array(
+				'X-API-KEY'    => $key,
+				'Content-Type' => 'application/json',
+			),
+			'body'    => wp_json_encode( array(
+				'q'   => $q,
+				'num' => 20,
+				'gl'  => 'id',
+			) ),
+		) );
+		if ( is_wp_error( $res ) ) {
+			return new WP_Error( 'gwp_img', 'Google Images (Serper) tidak bisa dihubungi: ' . $res->get_error_message() );
+		}
+		$code = wp_remote_retrieve_response_code( $res );
+		$data = json_decode( wp_remote_retrieve_body( $res ), true );
+		if ( 200 !== $code ) {
+			$msg = is_array( $data ) ? ( $data['message'] ?? ( $data['error'] ?? '' ) ) : '';
+			if ( 401 === $code || 403 === $code ) {
+				$msg = 'API key Serper ditolak atau kredit habis' . ( $msg ? ' (' . $msg . ')' : '' );
+			}
+			return new WP_Error( 'gwp_img', 'Google Images error: ' . ( $msg ? $msg : 'HTTP ' . $code ) );
+		}
+		$out = array();
+		foreach ( (array) ( $data['images'] ?? array() ) as $r ) {
+			$full  = $r['imageUrl'] ?? '';
+			$thumb = $r['thumbnailUrl'] ?? '';
+			if ( ! $full && ! $thumb ) {
+				continue;
+			}
+			$page   = (string) ( $r['link'] ?? '' );
+			$domain = (string) ( $r['domain'] ?? '' );
+			if ( '' === $domain && $page ) {
+				$domain = (string) wp_parse_url( $page, PHP_URL_HOST );
+			}
+			$domain = preg_replace( '/^www\./i', '', sanitize_text_field( $domain ) );
+			$name   = sanitize_text_field( $r['source'] ?? '' );
+			$out[]  = array(
+				'provider' => 'google',
+				'full'     => esc_url_raw( $full ? $full : $thumb ),
+				'thumb'    => esc_url_raw( $thumb ? $thumb : $full ),
+				'page'     => esc_url_raw( $page ),
+				'title'    => sanitize_text_field( $r['title'] ?? '' ),
+				'width'    => (int) ( $r['imageWidth'] ?? 0 ),
+				'height'   => (int) ( $r['imageHeight'] ?? 0 ),
+				'credit'   => 'Sumber: ' . ( $domain ? $domain : ( $name ? $name : 'Google Images' ) ),
 				'safe'     => true,
 			);
 		}

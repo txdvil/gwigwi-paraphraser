@@ -28,6 +28,55 @@ class GWP_Updater {
 		add_action( 'wp_ajax_gwp_upd_check', array( __CLASS__, 'ajax_check' ) );
 		// Tombol bawaan WordPress "Check again" (Dashboard → Updates) juga memaksa cek GitHub.
 		add_action( 'load-update-core.php', array( __CLASS__, 'on_force_check' ) );
+		// Link "Cek update sekarang" di baris plugin (halaman Plugins).
+		add_filter( 'plugin_row_meta', array( __CLASS__, 'row_meta' ), 10, 2 );
+		add_action( 'admin_post_gwp_check_update', array( __CLASS__, 'check_now' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'check_notice' ) );
+	}
+
+	public static function row_meta( $links, $file ) {
+		if ( self::basename() === $file && current_user_can( 'update_plugins' ) ) {
+			$links[] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=gwp_check_update' ), 'gwp_check_update' ) ) . '">Cek update sekarang</a>';
+		}
+		return $links;
+	}
+
+	public static function check_now() {
+		check_admin_referer( 'gwp_check_update' );
+		if ( ! current_user_can( 'update_plugins' ) ) {
+			wp_die( 'Tidak diizinkan.' );
+		}
+		$rel = self::latest( true );
+		delete_site_transient( 'update_plugins' );
+		wp_update_plugins();
+		if ( is_wp_error( $rel ) ) {
+			$msg = 'err|' . $rel->get_error_message();
+		} elseif ( version_compare( $rel['version'], GWP_VERSION, '>' ) ) {
+			$msg = 'new|' . $rel['version'];
+		} else {
+			$msg = 'ok|' . GWP_VERSION;
+		}
+		set_transient( 'gwp_check_msg_' . get_current_user_id(), $msg, 120 );
+		wp_safe_redirect( admin_url( 'plugins.php?plugin_status=all' ) );
+		exit;
+	}
+
+	public static function check_notice() {
+		$key = 'gwp_check_msg_' . get_current_user_id();
+		$msg = get_transient( $key );
+		if ( ! $msg ) {
+			return;
+		}
+		delete_transient( $key );
+		list( $type, $val ) = array_pad( explode( '|', (string) $msg, 2 ), 2, '' );
+		$name = esc_html( GWP_Settings::brand() . ' Paraphraser' );
+		if ( 'new' === $type ) {
+			echo '<div class="notice notice-warning is-dismissible"><p><strong>' . $name . '</strong>: versi ' . esc_html( $val ) . ' tersedia. Klik "update now" di baris plugin.</p></div>';
+		} elseif ( 'ok' === $type ) {
+			echo '<div class="notice notice-success is-dismissible"><p><strong>' . $name . '</strong>: sudah versi terbaru (' . esc_html( $val ) . ').</p></div>';
+		} else {
+			echo '<div class="notice notice-error is-dismissible"><p><strong>' . $name . '</strong>: cek update gagal. ' . esc_html( $val ) . '</p></div>';
+		}
 	}
 
 	public static function on_force_check() {

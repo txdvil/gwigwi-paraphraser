@@ -220,11 +220,16 @@ class GWP_Metabox {
 				<p id="gwp_todo" class="gwp-warn" hidden></p>
 			</div>
 
-			<div id="gwp_images" class="gwp-images" hidden>
+			<?php
+			// Panel gambar selalu tampil (juga saat menulis manual tanpa parafrase), kecuali pencarian gambar dimatikan.
+			$img_names = array( 'google' => 'Google Images', 'brave' => 'Brave', 'openverse' => 'Openverse' );
+			$img_prov  = $img_names[ $o['image_search'] ] ?? '';
+			?>
+			<div id="gwp_images" class="gwp-images"<?php echo $img_prov ? '' : ' hidden'; ?>>
 				<p class="gwp-images-head"><strong>Gambar</strong> <span id="gwp_img_status" class="gwp-hint"></span></p>
 				<div id="gwp_img_grid" class="gwp-img-grid"></div>
 				<div class="gwp-row gwp-img-search">
-					<input type="text" id="gwp_img_q" placeholder="Cari gambar lain…" aria-label="Kata kunci gambar">
+					<input type="text" id="gwp_img_q" placeholder="<?php echo esc_attr( 'Cari gambar' . ( $img_prov ? ' di ' . $img_prov : '' ) . '… (kosong = pakai judul)' ); ?>" aria-label="Kata kunci gambar">
 					<button type="button" class="button" id="gwp_img_find"<?php disabled( 'none', $o['image_search'] ); ?>>Cari</button>
 				</div>
 				<p class="gwp-hint">★ = jadikan featured image, ＋ = sisipkan ke artikel (di posisi kursor, atau setelah paragraf pertama).</p>

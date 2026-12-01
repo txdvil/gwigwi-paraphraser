@@ -1474,9 +1474,15 @@
 		}).on('click', '.gwp-img-ins', function () {
 			insertImage($(this).data('i'), true).fail(function (e) { imgNote('gagal: ' + e.message); });
 		});
-		$('#gwp_img_find').on('click', function () { searchImages($.trim($('#gwp_img_q').val())); });
+		// Kotak kosong = cari dengan judul artikel (berguna saat menulis manual).
+		var imgQuery = function () {
+			var q = $.trim($('#gwp_img_q').val()) || $.trim($('#title').val());
+			if (!q) { imgNote('ketik kata kunci atau isi judul dulu'); }
+			return q;
+		};
+		$('#gwp_img_find').on('click', function () { var q = imgQuery(); if (q) { searchImages(q); } });
 		$('#gwp_img_q').on('keydown', function (e) {
-			if (e.key === 'Enter') { e.preventDefault(); searchImages($.trim(this.value)); }
+			if (e.key === 'Enter') { e.preventDefault(); var q = imgQuery(); if (q) { searchImages(q); } }
 		});
 		$dupe.on('click', '#gwp_force', function () {
 			state.forceDupe = true;

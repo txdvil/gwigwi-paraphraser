@@ -87,3 +87,8 @@
 .gwp-pl-ev { font-size: 11px; background: #f0f6fc; color: #135e96; border-radius: 10px; padding: 1px 7px; }
 .gwp-pl-actions { margin-top: 6px; font-size: 12px; }
 .gwp-pl-ok { color: #007017; font-weight: 600; }
+
+.gwp-wr-metric { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 10px; padding: 8px 10px; background: #fff; border: 1px solid #dcdcde; border-radius: 4px; font-size: 12.5px; }
+.gwp-wr-metric label { display: inline-flex; align-items: center; gap: 4px; }
+.gwp-wr-metric input[type=number] { width: 70px; }
+.gwp-wr-presets .button-link { text-decoration: none; }

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.29.2
+Stable tag: 1.30.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.30.0 =
+* Ide Artikel: saring daftar ide berdasarkan data Search Console — impresi minimum, rentang posisi, dan "hanya yang punya data" — serta urutkan menurut impresi terbanyak, posisi terbaik, atau paling dekat halaman 1. Ada tombol cepat "Hampir halaman 1" (posisi 8–20) dan "Impresi ≥ 100". Pilihan saringan tersimpan di browser.
 
 = 1.29.2 =
 * Ide Artikel: bila pencarian web gagal (kuota Gemini habis, Free Tier, atau web search Claude belum aktif), "Riset & buat outline" tetap jalan tanpa pencarian web. Semua angka, tanggal, dan harga ditandai [CEK] dan penyebabnya ditampilkan.

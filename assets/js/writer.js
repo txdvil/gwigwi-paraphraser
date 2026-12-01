@@ -73,9 +73,59 @@
 		});
 	}
 
+	// Saring & urutkan berdasarkan data Search Console (impresi, posisi rata-rata).
+	function num(sel) { var v = $.trim($(sel).val()); return v === '' ? null : parseFloat(v.replace(',', '.')); }
+	function metricActive() {
+		return num('#gwp_wr_imp_min') !== null || num('#gwp_wr_pos_min') !== null || num('#gwp_wr_pos_max') !== null || $('#gwp_wr_gsc_only').is(':checked');
+	}
+	function metricOk(x) {
+		var g = x.gsc && x.gsc.imp ? x.gsc : null;
+		var imin = num('#gwp_wr_imp_min'), pmin = num('#gwp_wr_pos_min'), pmax = num('#gwp_wr_pos_max');
+		if (!g) { return !(imin !== null || pmin !== null || pmax !== null || $('#gwp_wr_gsc_only').is(':checked')); }
+		var imp = Number(g.imp) || 0, pos = Number(g.pos) || 0;
+		if (imin !== null && imp < imin) { return false; }
+		if (pmin !== null && pos < pmin) { return false; }
+		if (pmax !== null && pos > pmax) { return false; }
+		return true;
+	}
+	function sortList(list) {
+		var mode = $('#gwp_wr_sort').val() || 'new';
+		if (mode === 'new') { return list; }
+		var imp = function (x) { return x.gsc && x.gsc.imp ? Number(x.gsc.imp) : -1; };
+		var pos = function (x) { return x.gsc && x.gsc.pos ? Number(x.gsc.pos) : 999; };
+		return list.slice().sort(function (a, b) {
+			if (mode === 'imp') { return imp(b) - imp(a); }
+			if (mode === 'pos') { return pos(a) - pos(b); }
+			var na = pos(a) >= 8 && pos(a) <= 20, nb = pos(b) >= 8 && pos(b) <= 20; // near: halaman 2 dulu, lalu impresi
+			return (nb - na) || (imp(b) - imp(a));
+		});
+	}
+	function saveMetric() {
+		try { localStorage.setItem('gwp_wr_metric', JSON.stringify({ i: $('#gwp_wr_imp_min').val(), a: $('#gwp_wr_pos_min').val(), b: $('#gwp_wr_pos_max').val(), g: $('#gwp_wr_gsc_only').is(':checked'), s: $('#gwp_wr_sort').val() })); } catch (e) {}
+	}
+	(function loadMetric() {
+		try {
+			var m = JSON.parse(localStorage.getItem('gwp_wr_metric') || 'null');
+			if (m) { $('#gwp_wr_imp_min').val(m.i || ''); $('#gwp_wr_pos_min').val(m.a || ''); $('#gwp_wr_pos_max').val(m.b || ''); $('#gwp_wr_gsc_only').prop('checked', !!m.g); $('#gwp_wr_sort').val(m.s || 'new'); }
+		} catch (e) {}
+	})();
+	$('.gwp-wr-metric').on('input change', 'input, select', function () { saveMetric(); render(); });
+	$('.gwp-wr-metric').on('click', '[data-p]', function () {
+		var p = $(this).data('p');
+		$('#gwp_wr_imp_min, #gwp_wr_pos_min, #gwp_wr_pos_max').val('');
+		$('#gwp_wr_gsc_only').prop('checked', false);
+		if (p === 'near') { $('#gwp_wr_pos_min').val(8); $('#gwp_wr_pos_max').val(20); $('#gwp_wr_sort').val('imp'); }
+		if (p === 'big') { $('#gwp_wr_imp_min').val(100); $('#gwp_wr_sort').val('imp'); }
+		if (p === 'reset') { $('#gwp_wr_sort').val('new'); }
+		saveMetric(); render();
+	});
+
 	function render() {
 		var $l = $('#gwp_wr_list').empty();
-		var list = items.filter(function (x) { return filter === 'all' || x.status === filter; });
+		var list = items.filter(function (x) { return (filter === 'all' || x.status === filter) && metricOk(x); });
+		list = sortList(list);
+		var nMetric = items.filter(function (x) { return filter === 'all' || x.status === filter; }).length;
+		$('#gwp_wr_count').text(metricActive() ? list.length + ' dari ' + nMetric + ' ide cocok' : '');
 		if (!list.length) {
 			$l.append('<p class="description">' + (items.length ? 'Tidak ada ide di filter ini.' : 'Belum ada ide. Isi topik di atas lalu klik <strong>Cari ide</strong>.') + '</p>');
 			return;

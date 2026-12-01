@@ -158,6 +158,24 @@ class GWP_Writer {
 				<button type="button" class="button-link" data-f="idea">Ide</button> ·
 				<button type="button" class="button-link" data-f="outlined">Outline siap</button>
 			</div>
+			<div class="gwp-wr-metric">
+				<strong>Saring data Search Console:</strong>
+				<label>Impresi min. <input type="number" id="gwp_wr_imp_min" min="0" step="1" placeholder="0"></label>
+				<label>Posisi <input type="number" id="gwp_wr_pos_min" min="1" step="0.1" placeholder="1"> – <input type="number" id="gwp_wr_pos_max" min="1" step="0.1" placeholder="100"></label>
+				<label><input type="checkbox" id="gwp_wr_gsc_only"> Hanya yang punya data</label>
+				<label>Urutkan <select id="gwp_wr_sort">
+					<option value="new">Terbaru</option>
+					<option value="imp">Impresi terbanyak</option>
+					<option value="pos">Posisi terbaik</option>
+					<option value="near">Paling dekat halaman 1 (posisi 8–20)</option>
+				</select></label>
+				<span class="gwp-wr-presets">Cepat:
+					<button type="button" class="button-link" data-p="near">Hampir halaman 1</button> ·
+					<button type="button" class="button-link" data-p="big">Impresi ≥ 100</button> ·
+					<button type="button" class="button-link" data-p="reset">Reset</button>
+				</span>
+				<span id="gwp_wr_count" class="gwp-hint"></span>
+			</div>
 			<div id="gwp_wr_list" class="gwp-wr-list"><p class="description">Memuat…</p></div>
 		</div>
 		<?php

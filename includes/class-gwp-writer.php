@@ -619,8 +619,11 @@ class GWP_Writer {
 			. 'Utamakan sumber resmi dan media terpercaya; bila sumber saling bertentangan, sebutkan. Untuk listicle, kumpulkan kandidat item yang paling layak beserta fakta pendukung tiap item; untuk daftar anime catat juga judul romaji resmi (seperti di AniList) dan judul Inggris resmi tiap anime. '
 			. 'Tulis hasilnya sebagai CATATAN RISET berupa poin-poin (bukan artikel), sebutkan nama sumber di akhir tiap poin, maks. 1200 kata.';
 		$res = GWP_AI::research( $prompt, 'Anda peneliti fakta untuk media online ' . $brand . '. Teliti, jangan mengarang; tandai hal yang tidak pasti.', 6 );
-		if ( is_wp_error( $res ) ) {
-			return $res;
+		$no_web = is_wp_error( $res );
+		if ( $no_web ) {
+			// Pencarian web tidak tersedia (kuota/billing/fitur mati): outline tetap dibuat dari pengetahuan AI, fakta ditandai [CEK].
+			GWP_AI::$note = trim( GWP_AI::$note . ' ⚠ Riset web gagal, outline dibuat tanpa pencarian web: semua angka, tanggal, dan harga ditandai [CEK]. Penyebab: ' . mb_strimwidth( $res->get_error_message(), 0, 260, '…' ) );
+			$res = array( 'text' => '(Tidak ada riset web. Susun dari pengetahuan umum yang mapan; tandai setiap angka, tanggal, harga, nama resmi, atau klaim yang bisa berubah dengan [CEK: …].)', 'sources' => array() );
 		}
 		$notes   = mb_substr( $res['text'], 0, 14000 );
 		$sources = array();
@@ -634,7 +637,7 @@ class GWP_Writer {
 		$system = "Anda editor SEO media online {$brand}. Susun OUTLINE artikel dalam {$lang} dari catatan riset.\nATURAN:\n- "
 			. implode( "\n- ", array(
 				self::format_guide( $fmt ),
-				'Gunakan hanya fakta yang ada di catatan riset. Item/poin yang tidak didukung catatan jangan dimasukkan.',
+				$no_web ? 'TIDAK ADA riset web: pakai hanya pengetahuan umum yang mapan dan jangan mengarang detail spesifik; tulis setiap angka, tanggal, harga, nama resmi, atau fakta yang bisa berubah dengan penanda [CEK: …].' : 'Gunakan hanya fakta yang ada di catatan riset. Item/poin yang tidak didukung catatan jangan dimasukkan.',
 				'title: boleh memperbaiki judul agar lebih menarik dan sesuai isi (maks. ±65 karakter). Untuk listicle, jumlah item di judul harus sama dengan jumlah section item.',
 				'sections: tiap section punya heading (H2) dan 2–5 points singkat berisi fakta/isi yang akan ditulis (bukan kalimat panjang).',
 				'faq: 0–5 pertanyaan yang sering dicari (wajib 3–5 untuk panduan dan explainer).',

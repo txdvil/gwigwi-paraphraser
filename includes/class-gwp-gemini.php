@@ -136,10 +136,15 @@ class GWP_Gemini {
 				if ( 404 === $code ) {
 					$msg .= ' (Model "' . $m . '" tidak ditemukan. Cek nama model di Pengaturan.)';
 				} elseif ( 429 === $code ) {
-					$daily = (bool) preg_match( '/per ?day|PerDay|daily/i', $msg );
-					$msg   = $daily
+					$daily   = (bool) preg_match( '/per ?day|PerDay|daily/i', $msg );
+					$billing = ! $daily && false !== stripos( $msg, 'check your plan and billing' ) && ! preg_match( '/per ?minute|PerMinute/i', $msg );
+					if ( $billing ) {
+						$daily = true; // percuma diulang dalam hitungan detik
+						$msg   = 'Kuota Gemini habis atau fitur ini tidak tersedia di Free Tier (mis. pencarian Google untuk riset web hanya bisa dengan billing aktif). Aktifkan billing di Google AI Studio, atau isi API key Claude sebagai cadangan.';
+					}
+					$msg   = $billing ? $msg : ( $daily
 						? 'Kuota harian gratis Gemini untuk model "' . $m . '" habis (Free Tier). Kuota pulih otomatis tengah malam waktu Pasifik (' . wp_date( 'H:i T', ( new DateTimeImmutable( 'tomorrow', new DateTimeZone( 'America/Los_Angeles' ) ) )->getTimestamp() ) . '), atau aktifkan billing di Google AI Studio.'
-						: $msg . ' (Rate limit per menit. Coba lagi beberapa saat.)';
+						: $msg . ' (Rate limit per menit. Coba lagi beberapa saat.)' );
 				} elseif ( in_array( $code, $retryable, true ) ) {
 					$msg .= ' (Model "' . $m . '" sedang sibuk' . ( count( $models ) > 1 ? ', sudah dicoba juga model cadangan' : '' ) . '.)';
 				}

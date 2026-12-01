@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.29.1
+Stable tag: 1.29.2
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.29.2 =
+* Ide Artikel: bila pencarian web gagal (kuota Gemini habis, Free Tier, atau web search Claude belum aktif), "Riset & buat outline" tetap jalan tanpa pencarian web. Semua angka, tanggal, dan harga ditandai [CEK] dan penyebabnya ditampilkan.
+* Pesan error Gemini "exceeded your current quota … plan and billing" kini dijelaskan dengan benar (kuota/billing, bukan batas per menit) dan tidak diulang percuma.
 
 = 1.29.1 =
 * Panel Gambar di kotak editor kini selalu tampil, juga saat menulis post baru secara manual tanpa parafrase. Kotak pencarian yang dikosongkan memakai judul artikel sebagai kata kunci.

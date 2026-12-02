@@ -998,7 +998,7 @@ class GWP_YouTube {
 		}
 		$thumb = self::thumbnail( $rec['id'], $pid, $art['image_alt'] ? $art['image_alt'] : $art['title'] );
 		if ( ! is_wp_error( $thumb ) ) {
-			set_post_thumbnail( $pid, $thumb );
+			GWP_Collage::set_featured( $pid, $thumb );
 		} else {
 			update_post_meta( $pid, '_gwp_yt_thumb_error', $thumb->get_error_message() );
 		}

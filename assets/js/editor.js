@@ -1165,14 +1165,15 @@
 		imgNote('memasang featured image…');
 		return uploadCand(c, true).then(function (att) {
 			imgState.featuredIdx = i;
+			var fid = att.featured_id || att.id; // bisa berupa kanvas 1200×675 bila gambar asli < 1200 px
 			// Perbarui kotak "Featured image" bawaan WordPress tanpa reload.
 			if (window.wp && wp.media && wp.media.featuredImage && wp.media.view && wp.media.view.settings && wp.media.view.settings.post) {
-				wp.media.featuredImage.set(att.id);
+				wp.media.featuredImage.set(fid);
 			} else {
-				$('#_thumbnail_id').val(att.id);
+				$('#_thumbnail_id').val(fid);
 			}
 			renderImages();
-			imgNote('featured image terpasang');
+			imgNote(att.widened ? 'featured image terpasang (gambar < 1200 px, dibuatkan kanvas 1200×675 berlatar blur)' : 'featured image terpasang');
 			return att;
 		});
 	}
@@ -1212,9 +1213,9 @@
 	}
 
 	function pickFeatured() {
-		// Utamakan gambar landscape dari file, lalu yang berlisensi aman, lalu hasil web.
+		// Utamakan gambar dari file, lalu yang berlisensi aman, lalu hasil web; di tiap kelompok yang lebar ≥1200 px dan landscape dulu.
 		var order = imgState.cands.map(function (c, i) { return i; });
-		var score = function (c) { return (c.origin === 'doc' ? 0 : (c.safe ? 1 : 2)) * 10 + (c.w && c.h && c.w >= c.h ? 0 : 1); };
+		var score = function (c) { return (c.origin === 'doc' ? 0 : (c.safe ? 1 : 2)) * 10 + (c.w >= 1200 ? 0 : 4) + (c.w && c.h && c.w >= c.h ? 0 : 1); };
 		order.sort(function (a, b) { return score(imgState.cands[a]) - score(imgState.cands[b]) || a - b; });
 		return order;
 	}

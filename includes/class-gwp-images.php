@@ -346,11 +346,11 @@ class GWP_Images {
 			if ( 'attachment' !== get_post_type( $attach_id ) || ! current_user_can( 'edit_post', $attach_id ) ) {
 				wp_send_json_error( array( 'message' => 'Gambar tidak valid.' ) );
 			}
-			if ( $featured ) {
-				set_post_thumbnail( $post_id, $attach_id );
-			}
-			$large = wp_get_attachment_image_src( $attach_id, 'large' );
+			$feat_id = $featured ? GWP_Collage::set_featured( $post_id, $attach_id ) : 0;
+			$large   = wp_get_attachment_image_src( $attach_id, 'large' );
 			wp_send_json_success( array(
+				'featured_id' => $feat_id,
+				'widened'     => $feat_id && $feat_id !== $attach_id,
 				'id'      => $attach_id,
 				'url'     => $large ? $large[0] : wp_get_attachment_url( $attach_id ),
 				'width'   => $large ? (int) $large[1] : 0,
@@ -397,12 +397,12 @@ class GWP_Images {
 		if ( ! empty( $tmp['source'] ) ) {
 			update_post_meta( $id, '_gwp_image_source', esc_url_raw( $tmp['source'] ) );
 		}
-		if ( $featured ) {
-			set_post_thumbnail( $post_id, $id );
-		}
+		$feat_id = $featured ? GWP_Collage::set_featured( $post_id, $id ) : 0;
 
 		$large = wp_get_attachment_image_src( $id, 'large' );
 		wp_send_json_success( array(
+			'featured_id' => $feat_id,
+			'widened'     => $feat_id && $feat_id !== $id,
 			'id'      => $id,
 			'url'     => $large ? $large[0] : wp_get_attachment_url( $id ),
 			'width'   => $large ? (int) $large[1] : 0,
@@ -483,7 +483,8 @@ class GWP_Images {
 
 		// 2) URL publik (dengan cadangan, misalnya thumbnail Brave bila situs asli memblokir).
 		$urls = array();
-		foreach ( array( 'url', 'fallback' ) as $k ) {
+		// Featured image tidak memakai cadangan thumbnail (terlalu kecil untuk Discover).
+		foreach ( ( empty( $_POST['featured'] ) ? array( 'url', 'fallback' ) : array( 'url' ) ) as $k ) { // phpcs:ignore
 			if ( ! empty( $_POST[ $k ] ) ) { // phpcs:ignore
 				$u = esc_url_raw( wp_unslash( $_POST[ $k ] ) ); // phpcs:ignore
 				if ( $u && wp_http_validate_url( $u ) ) {

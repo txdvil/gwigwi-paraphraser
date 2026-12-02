@@ -258,12 +258,21 @@ class GWP_Collage {
 			self::banner( $canvas, $banner, $opt['color'] ?? '#e50012' );
 		}
 
+		$id = self::save( $canvas, $post_id, $title ? $title : 'kolase-anime', $alt, $caption, $suffix );
+		if ( ! is_wp_error( $id ) ) {
+			update_post_meta( $id, '_gwp_collage', 1 );
+		}
+		return $id;
+	}
+
+	/** Simpan kanvas GD sebagai JPEG di Media Library. */
+	private static function save( $canvas, $post_id, $title, $alt, $caption, $suffix ) {
 		$up = wp_upload_dir();
 		if ( ! empty( $up['error'] ) ) {
 			imagedestroy( $canvas );
 			return new WP_Error( 'gwp_collage', $up['error'] );
 		}
-		$name = wp_unique_filename( $up['path'], sanitize_title( $title ? $title : 'kolase-anime' ) . '-' . $suffix . '.jpg' );
+		$name = wp_unique_filename( $up['path'], sanitize_title( $title ) . '-' . $suffix . '.jpg' );
 		$file = trailingslashit( $up['path'] ) . $name;
 		$ok   = imagejpeg( $canvas, $file, 88 );
 		imagedestroy( $canvas );
@@ -284,7 +293,88 @@ class GWP_Collage {
 		wp_update_attachment_metadata( $id, wp_generate_attachment_metadata( $id, $file ) );
 		update_post_meta( $id, '_wp_attachment_image_alt', $alt );
 		update_post_meta( $id, '_gwp_uploaded', 1 );
-		update_post_meta( $id, '_gwp_collage', 1 );
 		return (int) $id;
+	}
+
+	/** Lebar minimal featured image (Google Discover / kartu besar media sosial). */
+	const MIN_FEATURED = 1200;
+
+	/**
+	 * Pastikan featured image minimal 1200 px. Gambar yang lebih kecil diletakkan di tengah kanvas 1200×675
+	 * dengan latar versi gambar yang sama yang diperbesar dan di-blur, bukan diperbesar sampai pecah.
+	 * Gambar asli tetap utuh (dipakai di isi artikel). Mengembalikan ID gambar yang layak jadi featured.
+	 */
+	public static function ensure_wide( $att_id, $post_id = 0 ) {
+		$att_id = (int) $att_id;
+		if ( ! $att_id || ! self::supported() ) {
+			return $att_id;
+		}
+		$meta = wp_get_attachment_metadata( $att_id );
+		$w    = (int) ( $meta['width'] ?? 0 );
+		if ( ! $w ) {
+			$sz = @getimagesize( (string) get_attached_file( $att_id ) ); // phpcs:ignore
+			$w  = $sz ? (int) $sz[0] : 0;
+		}
+		if ( ! $w || $w >= self::MIN_FEATURED ) {
+			return $att_id;
+		}
+		$done = (int) get_post_meta( $att_id, '_gwp_wide_id', true ); // sudah pernah dibuat
+		if ( $done && get_attached_file( $done ) && file_exists( get_attached_file( $done ) ) ) {
+			return $done;
+		}
+		$src = self::load( $att_id );
+		if ( ! $src ) {
+			return $att_id;
+		}
+		$W  = self::W;
+		$H  = self::H;
+		$sw = imagesx( $src );
+		$sh = imagesy( $src );
+
+		// Latar: potong "cover", perkecil 1/10, blur berulang, perbesar lagi → blur halus dan murah; sedikit digelapkan.
+		$sm = imagecreatetruecolor( (int) ( $W / 10 ), (int) ( $H / 10 ) );
+		self::place( $sm, $src, array( 0, 0, imagesx( $sm ), imagesy( $sm ) ) );
+		for ( $i = 0; $i < 6; $i++ ) {
+			imagefilter( $sm, IMG_FILTER_GAUSSIAN_BLUR );
+		}
+		imagefilter( $sm, IMG_FILTER_BRIGHTNESS, -35 );
+		$canvas = imagecreatetruecolor( $W, $H );
+		imagecopyresampled( $canvas, $sm, 0, 0, 0, 0, $W, $H, imagesx( $sm ), imagesy( $sm ) );
+		imagedestroy( $sm );
+
+		// Gambar asli utuh di tengah: muat setinggi kanvas, diperbesar maksimal 1,6× agar tidak pecah.
+		$scale = min( ( $W - 40 ) / $sw, ( $H - 40 ) / $sh, 1.6 );
+		$dw    = (int) round( $sw * $scale );
+		$dh    = (int) round( $sh * $scale );
+		$dx    = (int) ( ( $W - $dw ) / 2 );
+		$dy    = (int) ( ( $H - $dh ) / 2 );
+		// Bayangan tipis agar gambar "terangkat" dari latar.
+		imagealphablending( $canvas, true );
+		for ( $k = 1; $k <= 8; $k++ ) {
+			imagefilledrectangle( $canvas, $dx - $k + 4, $dy - $k + 8, $dx + $dw + $k + 4, $dy + $dh + $k + 8, imagecolorallocatealpha( $canvas, 0, 0, 0, 120 ) );
+		}
+		imagecopyresampled( $canvas, $src, $dx, $dy, 0, 0, $dw, $dh, $sw, $sh );
+		imagedestroy( $src );
+
+		$title = get_the_title( $att_id );
+		$alt   = (string) get_post_meta( $att_id, '_wp_attachment_image_alt', true );
+		$id    = self::save( $canvas, $post_id ? $post_id : (int) wp_get_post_parent_id( $att_id ), $title ? $title : 'featured', $alt, (string) wp_get_attachment_caption( $att_id ), 'featured' );
+		if ( is_wp_error( $id ) ) {
+			return $att_id;
+		}
+		update_post_meta( $id, '_gwp_wide_of', $att_id );
+		update_post_meta( $att_id, '_gwp_wide_id', $id );
+		$srcurl = get_post_meta( $att_id, '_gwp_image_source', true );
+		if ( $srcurl ) {
+			update_post_meta( $id, '_gwp_image_source', $srcurl );
+		}
+		return (int) $id;
+	}
+
+	/** set_post_thumbnail, dengan jaminan lebar ≥1200 px. */
+	public static function set_featured( $post_id, $att_id ) {
+		$id = self::ensure_wide( $att_id, $post_id );
+		set_post_thumbnail( $post_id, $id );
+		return $id;
 	}
 }

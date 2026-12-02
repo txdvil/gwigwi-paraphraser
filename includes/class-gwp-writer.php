@@ -896,7 +896,7 @@ class GWP_Writer {
 				}
 			}
 			if ( $built['thumb'] && ! has_post_thumbnail( $pid ) ) {
-				set_post_thumbnail( $pid, $built['thumb'] );
+				GWP_Collage::set_featured( $pid, $built['thumb'] );
 			}
 			update_post_meta( $pid, '_gwp_anime_notes', $anime_notes );
 		}
@@ -929,26 +929,62 @@ class GWP_Writer {
 	/* ---------- Gambar draft ---------- */
 
 	/** Cari & unggah satu gambar (coba beberapa hasil teratas). */
-	private static function fetch_image( $query, $pid, $post_title, $alt, &$used ) {
+	/**
+	 * Cari & unduh gambar. Gambar isi: lebar minimal 600 px. Featured: utamakan ≥1200 px (Google Discover),
+	 * tanpa cadangan thumbnail; bila tidak ada yang mencapai 1200 px, gambar terbesar dipakai lalu dibuatkan
+	 * kanvas 1200×675 berlatar blur (GWP_Collage::ensure_wide).
+	 */
+	private static function fetch_image( $query, $pid, $post_title, $alt, &$used, $featured = false ) {
 		$found = GWP_Images::search( $query );
 		if ( is_wp_error( $found ) || ! $found ) {
 			return is_wp_error( $found ) ? $found : null;
 		}
+		$min = $featured ? 400 : 600;
+		if ( $featured ) { // yang lebarnya diketahui ≥1200 dicoba lebih dulu (urutan asli dipertahankan)
+			$big   = array_filter( $found, function ( $c ) {
+				return (int) ( $c['width'] ?? 0 ) >= GWP_Collage::MIN_FEATURED;
+			} );
+			$found = array_merge( $big, array_diff_key( $found, $big ) );
+		}
 		$tries = 0;
+		$best  = 0;
+		$bestw = 0;
 		foreach ( $found as $c ) {
-			if ( isset( $used[ $c['full'] ] ) || ( ! empty( $c['width'] ) && $c['width'] < 400 ) ) {
+			if ( isset( $used[ $c['full'] ] ) || ( ! empty( $c['width'] ) && $c['width'] < $min ) ) {
 				continue;
 			}
-			if ( ++$tries > 4 ) {
+			if ( ++$tries > ( $featured ? 5 : 4 ) ) {
 				break;
 			}
 			$used[ $c['full'] ] = 1;
-			$att = GWP_Images::sideload( array( $c['full'], $c['thumb'] ), $pid, sanitize_title( $alt ? $alt : $post_title ), $alt, $c['credit'], $post_title, $c['page'] ?? '' );
-			if ( ! is_wp_error( $att ) ) {
+			$urls = $featured ? array( $c['full'] ) : array( $c['full'], $c['thumb'] );
+			$att  = GWP_Images::sideload( $urls, $pid, sanitize_title( $alt ? $alt : $post_title ), $alt, $c['credit'], $post_title, $c['page'] ?? '' );
+			if ( is_wp_error( $att ) ) {
+				continue;
+			}
+			$meta = wp_get_attachment_metadata( $att );
+			$w    = (int) ( $meta['width'] ?? 0 );
+			if ( $w && $w < $min ) { // ternyata kecil (mis. thumbnail): buang
+				wp_delete_attachment( $att, true );
+				continue;
+			}
+			if ( ! $featured || ! $w || $w >= GWP_Collage::MIN_FEATURED ) {
+				if ( $best ) {
+					wp_delete_attachment( $best, true );
+				}
 				return $att;
 			}
+			if ( $w > $bestw ) { // simpan yang terbesar sambil mencari yang ≥1200
+				if ( $best ) {
+					wp_delete_attachment( $best, true );
+				}
+				$best  = $att;
+				$bestw = $w;
+			} else {
+				wp_delete_attachment( $att, true );
+			}
 		}
-		return null;
+		return $best ? $best : null;
 	}
 
 	private static function figure_html( $att, $alt ) {
@@ -1030,16 +1066,16 @@ class GWP_Writer {
 		// Featured image.
 		$feat = false;
 		if ( ! has_post_thumbnail( $pid ) && ! $errs ) {
-			$att = self::fetch_image( '' !== trim( $featured_q ) ? $featured_q : ( $kw ? $kw : $title ), $pid, $title, $kw ? $kw : $title, $used );
+			$att = self::fetch_image( '' !== trim( $featured_q ) ? $featured_q : ( $kw ? $kw : $title ), $pid, $title, $kw ? $kw : $title, $used, true );
 			if ( is_wp_error( $att ) ) {
 				$errs[] = $att->get_error_message();
 			} elseif ( $att ) {
-				set_post_thumbnail( $pid, $att );
+				GWP_Collage::set_featured( $pid, $att );
 				$feat = true;
 			}
 		}
 		if ( ! $feat && ! has_post_thumbnail( $pid ) && preg_match( '/wp-image-(\d+)/', $content, $m ) ) {
-			set_post_thumbnail( $pid, (int) $m[1] ); // cadangan: gambar pertama di artikel
+			GWP_Collage::set_featured( $pid, (int) $m[1] ); // cadangan: gambar pertama di artikel
 			$feat = true;
 		}
 		$note = 'listicle_anime' === $fmt

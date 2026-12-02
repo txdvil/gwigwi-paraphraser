@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.35.0
+Stable tag: 1.36.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,12 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.36.0 =
+* Featured image minimal lebar 1200 px agar layak untuk Google Discover dan kartu besar media sosial. Berlaku di semua jalur: Parafrase (★ dan otomatis), Ide Artikel, YouTube, dan gambar cadangan listicle anime.
+* Pencarian featured image mencoba kandidat ≥1200 px lebih dulu dan tidak lagi memakai thumbnail sebagai cadangan.
+* Bila tidak ada kandidat yang mencapai 1200 px (sering terjadi pada gambar press release), gambar terbesar diletakkan utuh di tengah kanvas 1200×675 berlatar versi blur dari gambar itu sendiri. Gambar asli tetap dipakai di isi artikel.
+* Gambar di isi artikel (Ide Artikel) minimal lebar 600 px. Hasil unduhan yang ternyata lebih kecil langsung dihapus.
 
 = 1.35.0 =
 * Link internal (Parafrase & Ide Artikel) jauh lebih akurat. Kandidat artikel kini dicari berdasarkan NAMA penting (tokoh, grup, judul, produk), bukan kata umum seperti "Panduan", "2026", "jadwal", atau "foto". Nama huruf kecil seperti "aespa" dikenali lewat tag situs.

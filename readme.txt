@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.36.0
+Stable tag: 1.37.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.37.0 =
+* Hook featured image: setiap featured image artikel yang dipasang dengan cara apa pun (kotak Featured image WordPress, plugin lain, REST/app, maupun plugin ini) otomatis dicek; bila lebarnya di bawah 1200 px diganti kanvas 1200×675 berlatar blur. Bisa dimatikan di Pengaturan → Gambar. CPT anime tidak terpengaruh (filter `gwp_wide_post_types`).
+* Tombol "Perbaiki featured image lama" di Pengaturan → Gambar: memeriksa semua artikel secara bertahap (terbaru dulu), dengan progres, daftar artikel yang diperbaiki, dan tombol berhenti. Aman diulang.
 
 = 1.36.0 =
 * Featured image minimal lebar 1200 px agar layak untuk Google Discover dan kartu besar media sosial. Berlaku di semua jalur: Parafrase (★ dan otomatis), Ide Artikel, YouTube, dan gambar cadangan listicle anime.

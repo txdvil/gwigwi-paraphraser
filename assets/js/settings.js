@@ -318,5 +318,34 @@
 				.fail(function (x) { $s.css('color', '#b32d2e').text('Gagal menghubungi server (HTTP ' + x.status + ').'); })
 				.always(function () { $b.prop('disabled', false); });
 		});
+
+		// Perbaiki featured image lama (< 1200 px) secara bertahap.
+		var fixStop = false;
+		$('#gwp_fix_featured_stop').on('click', function () { fixStop = true; });
+		$('#gwp_fix_featured').on('click', function () {
+			var $btn = $(this), $st = $('#gwp_fix_featured_status'), $log = $('#gwp_fix_featured_log'), $stop = $('#gwp_fix_featured_stop');
+			var total = 0, scanned = 0, fixed = 0;
+			fixStop = false;
+			$btn.prop('disabled', true); $stop.prop('hidden', false); $log.empty();
+			$st.text('Memeriksa…');
+			var finish = function (msg) { $btn.prop('disabled', false); $stop.prop('hidden', true); $st.text(msg); };
+			var step = function (before) {
+				$.post(GWP_SETTINGS.ajax, { action: 'gwp_fix_featured', nonce: GWP_SETTINGS.nonce, before: before || 0 })
+					.done(function (res) {
+						if (!res.success) { finish(res.data.message); return; }
+						var d = res.data;
+						if (!before) { total = d.total; }
+						scanned += d.scanned; fixed += d.fixed.length;
+						d.fixed.forEach(function (f) { $log.prepend($('<li>').append($('<a target="_blank">').attr('href', f.url).text(f.title))); });
+						var prog = 'Diperiksa ' + Math.min(scanned, total || scanned) + (total ? ' / ' + total : '') + ' artikel, diperbaiki ' + fixed + '.';
+						if (d.done) { finish('Selesai. ' + prog); return; }
+						if (fixStop) { finish('Dihentikan. ' + prog); return; }
+						$st.text(prog + ' …');
+						step(d.before);
+					})
+					.fail(function () { finish('Gagal menghubungi server (diperiksa ' + scanned + '). Klik lagi untuk melanjutkan.'); });
+			};
+			step(0);
+		});
 	});
 })(jQuery);

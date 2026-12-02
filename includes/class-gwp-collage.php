@@ -377,4 +377,94 @@ class GWP_Collage {
 		set_post_thumbnail( $post_id, $id );
 		return $id;
 	}
+
+	/* ---------- Hook: setiap featured image yang dipasang dengan cara apa pun ---------- */
+
+	private static $busy = false;
+
+	public static function init() {
+		add_action( 'added_post_meta', array( __CLASS__, 'on_thumb' ), 10, 4 );
+		add_action( 'updated_post_meta', array( __CLASS__, 'on_thumb' ), 10, 4 );
+		add_action( 'wp_ajax_gwp_fix_featured', array( __CLASS__, 'ajax_fix' ) );
+	}
+
+	/** Jenis konten yang featured image-nya dijaga ≥1200 px (CPT anime tidak: cover-nya memang portrait). */
+	public static function post_types() {
+		return (array) apply_filters( 'gwp_wide_post_types', array( 'post' ) );
+	}
+
+	/** Ganti featured image yang lebih kecil dari 1200 px dengan kanvasnya. Mengembalikan ID baru bila diganti. */
+	public static function fix_post( $post_id, $att_id ) {
+		$att_id = (int) $att_id;
+		if ( ! $att_id || 'attachment' !== get_post_type( $att_id ) || ! in_array( get_post_type( $post_id ), self::post_types(), true ) ) {
+			return 0;
+		}
+		$new = self::ensure_wide( $att_id, $post_id );
+		if ( ! $new || $new === $att_id ) {
+			return 0;
+		}
+		self::$busy = true;
+		update_post_meta( $post_id, '_thumbnail_id', $new );
+		self::$busy = false;
+		return $new;
+	}
+
+	public static function on_thumb( $meta_id, $post_id, $key, $value ) {
+		if ( '_thumbnail_id' !== $key || self::$busy || ! GWP_Settings::get( 'featured_wide' ) || wp_is_post_revision( $post_id ) || ! self::supported() ) {
+			return;
+		}
+		self::fix_post( $post_id, (int) $value );
+	}
+
+	/** Perbaiki featured image lama secara bertahap (dipanggil berulang dari halaman pengaturan). */
+	public static function ajax_fix() {
+		check_ajax_referer( 'gwp_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => 'Hanya administrator.' ), 403 );
+		}
+		if ( ! self::supported() ) {
+			wp_send_json_error( array( 'message' => 'Server tidak mendukung GD, kanvas tidak bisa dibuat.' ) );
+		}
+		@set_time_limit( 120 ); // phpcs:ignore
+		$before = (int) ( $_POST['before'] ?? 0 ); // phpcs:ignore
+		$args   = array(
+			'post_type'        => self::post_types(),
+			'post_status'      => array( 'publish', 'future', 'draft', 'pending', 'private' ),
+			'meta_key'         => '_thumbnail_id', // phpcs:ignore
+			'orderby'          => 'ID',
+			'order'            => 'DESC',
+			'fields'           => 'ids',
+			'suppress_filters' => true,
+		);
+		$total = 0;
+		if ( ! $before ) {
+			$total = count( get_posts( $args + array( 'posts_per_page' => -1 ) ) );
+		}
+		$where = function ( $w ) use ( $before ) {
+			global $wpdb;
+			return $before ? $w . $wpdb->prepare( " AND {$wpdb->posts}.ID < %d", $before ) : $w;
+		};
+		add_filter( 'posts_where', $where );
+		$ids = get_posts( array_merge( $args, array( 'posts_per_page' => 12, 'suppress_filters' => false ) ) );
+		remove_filter( 'posts_where', $where );
+		$fixed = array();
+		$last  = $before;
+		$t0    = microtime( true );
+		foreach ( $ids as $pid ) {
+			$last = $pid;
+			if ( self::fix_post( $pid, (int) get_post_thumbnail_id( $pid ) ) ) {
+				$fixed[] = array( 'title' => html_entity_decode( get_the_title( $pid ), ENT_QUOTES, 'UTF-8' ), 'url' => get_edit_post_link( $pid, 'raw' ) );
+			}
+			if ( microtime( true ) - $t0 > 40 ) {
+				break;
+			}
+		}
+		wp_send_json_success( array(
+			'total'   => $total,
+			'scanned' => count( $ids ) ? array_search( $last, $ids, true ) + 1 : 0,
+			'fixed'   => $fixed,
+			'before'  => $last,
+			'done'    => ! $ids || ( count( $ids ) < 12 && $last === end( $ids ) ),
+		) );
+	}
 }

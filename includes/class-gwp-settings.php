@@ -31,6 +31,7 @@ class GWP_Settings {
 			'image_search'    => 'openverse',
 			'anime_collage'   => 'auto',
 			'collage_banner'  => 1,
+			'featured_wide'   => 1,
 			'collage_color'   => '#e50012',
 			'brave_api_key'   => '',
 			'serper_api_key'  => '',
@@ -183,6 +184,7 @@ class GWP_Settings {
 		$out['temperature']     = min( 2, max( 0, (float) ( $in['temperature'] ?? $d['temperature'] ) ) );
 		$out['opinion_ai']      = empty( $in['opinion_ai'] ) ? 0 : 1;
 		$out['image_auto']      = empty( $in['image_auto'] ) ? 0 : 1;
+		$out['featured_wide']   = empty( $in['featured_wide'] ) ? 0 : 1;
 		$out['image_search']    = in_array( $in['image_search'] ?? '', array( 'none', 'openverse', 'brave', 'google' ), true ) ? $in['image_search'] : $d['image_search'];
 		$out['anime_collage']   = array_key_exists( $in['anime_collage'] ?? '', GWP_Collage::layouts() ) ? $in['anime_collage'] : ( $old['anime_collage'] ?? $d['anime_collage'] );
 		$out['collage_banner']  = isset( $in['anime_collage'] ) ? ( empty( $in['collage_banner'] ) ? 0 : 1 ) : (int) ( $old['collage_banner'] ?? 1 );
@@ -430,6 +432,16 @@ class GWP_Settings {
 							<label style="display:block;margin-bottom:6px"><input type="radio" name="<?php echo esc_attr( $n ); ?>[image_search]" value="brave" <?php checked( $o['image_search'], 'brave' ); ?>> <strong>Brave Image Search</strong>: hasil paling relevan (seperti Google Images), tapi <em>hak cipta tidak terjamin</em>. Periksa sumbernya sebelum terbit.</label>
 							<label style="display:block"><input type="radio" name="<?php echo esc_attr( $n ); ?>[image_search]" value="none" <?php checked( $o['image_search'], 'none' ); ?>> Tidak usah mencari, pakai gambar dari file saja</label>
 						</td>
+					</tr>
+					<tr>
+						<th scope="row">Featured image ≥1200 px</th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[featured_wide]" value="1" <?php checked( ! empty( $o['featured_wide'] ) ); ?>> Setiap featured image artikel yang lebarnya di bawah 1200 px otomatis diganti kanvas 1200×675 berlatar blur</label>
+						<p class="description">Berlaku untuk semua cara memasang featured image (plugin ini, kotak Featured image bawaan WordPress, plugin lain, REST/app). Gambar asli tetap ada di Media Library. Google Discover dan kartu besar media sosial butuh lebar minimal 1200 px.<?php echo GWP_Collage::supported() ? '' : ' <strong>Server tidak mendukung GD, fitur ini tidak aktif.</strong>'; ?></p>
+						<p style="margin-top:10px"><button type="button" class="button" id="gwp_fix_featured">Perbaiki featured image lama</button>
+							<button type="button" class="button-link" id="gwp_fix_featured_stop" hidden>Berhenti</button>
+							<span id="gwp_fix_featured_status" style="margin-left:8px"></span></p>
+						<p class="description">Memeriksa semua artikel (terbaru dulu) dan membuatkan kanvas untuk featured image yang kecil. Berjalan bertahap; biarkan halaman ini terbuka sampai selesai. Aman diulang: yang sudah diperbaiki dilewati.</p>
+						<ul id="gwp_fix_featured_log" style="max-height:180px;overflow:auto;margin:6px 0 0 18px;list-style:disc"></ul></td>
 					</tr>
 					<?php if ( class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) : ?>
 					<tr>

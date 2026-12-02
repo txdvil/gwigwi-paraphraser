@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.33.0
+Stable tag: 1.34.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.34.0 =
+* Kolase listicle anime kini memakai banner judul artikel: gradasi gelap di bawah dan kotak warna merek (default merah GwiGwi #e50012) berisi judul, maksimal 3 baris dan ukuran huruf menyesuaikan. Font: font template GwiGwi Social Card bila terpasang, selain itu Open Sauce Sans (bawaan plugin, lisensi OFL). Banner dan warna bisa diatur di Pengaturan → Gambar.
+* Versi portrait 1080×1350 (tanpa teks) ikut dibuat dan disimpan untuk GwiGwi Social Card v1.12+ sebagai foto kartu feed, story, dan sampul carousel.
 
 = 1.33.0 =
 * Listicle anime: featured image otomatis berupa kolase 1200×675 dari cover anime di artikel (3–6 anime), dibuat di server dengan GD — tanpa AI. Cover dipotong rapi (tidak gepeng, wajah di bagian atas dipertahankan) dengan garis pemisah tipis. Caption kolase berisi judul-judul animenya.

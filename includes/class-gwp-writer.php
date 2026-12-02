@@ -879,10 +879,18 @@ class GWP_Writer {
 			// Featured image: kolase cover anime (tanpa AI), bila diaktifkan dan ada ≥3 gambar.
 			$layout = GWP_Settings::get( 'anime_collage' );
 			if ( 'off' !== $layout && count( $built['atts'] ) >= 3 && GWP_Collage::supported() ) {
-				$col = GWP_Collage::make( $built['atts'], (int) $pid, $title, $title, implode( ', ', array_slice( $built['names'], 0, 6 ) ), $layout );
+				$cap   = implode( ', ', array_slice( $built['names'], 0, 6 ) );
+				$color = GWP_Settings::get( 'collage_color' );
+				$col   = GWP_Collage::make( $built['atts'], (int) $pid, $title, $title, $cap, $layout, array( 'banner' => GWP_Settings::get( 'collage_banner' ) ? $title : '', 'color' => $color ) );
 				if ( ! is_wp_error( $col ) ) {
 					set_post_thumbnail( $pid, $col );
-					$anime_notes[] = 'Featured image: kolase ' . min( 6, count( $built['atts'] ) ) . ' anime.';
+					$anime_notes[] = 'Featured image: kolase ' . min( 6, count( $built['atts'] ) ) . ' anime' . ( GWP_Settings::get( 'collage_banner' ) ? ' dengan banner judul' : '' ) . '.';
+					// Versi portrait 1080×1350 tanpa teks untuk GwiGwi Social Card (judul ditulis oleh template Social Card).
+					$por = GWP_Collage::make( $built['atts'], (int) $pid, $title, $title, $cap, 'auto', array( 'w' => 1080, 'h' => 1350, 'suffix' => 'kolase-portrait' ) );
+					if ( ! is_wp_error( $por ) ) {
+						update_post_meta( $pid, '_gwsc_photo_id', $por );
+						$anime_notes[] = 'Versi portrait untuk Social Card juga dibuat.';
+					}
 				} else {
 					$anime_notes[] = 'Kolase gagal: ' . $col->get_error_message();
 				}

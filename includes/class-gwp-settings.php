@@ -30,6 +30,8 @@ class GWP_Settings {
 			'image_auto'      => 1,
 			'image_search'    => 'openverse',
 			'anime_collage'   => 'auto',
+			'collage_banner'  => 1,
+			'collage_color'   => '#e50012',
 			'brave_api_key'   => '',
 			'serper_api_key'  => '',
 			'inbox_key'       => '',
@@ -183,6 +185,9 @@ class GWP_Settings {
 		$out['image_auto']      = empty( $in['image_auto'] ) ? 0 : 1;
 		$out['image_search']    = in_array( $in['image_search'] ?? '', array( 'none', 'openverse', 'brave', 'google' ), true ) ? $in['image_search'] : $d['image_search'];
 		$out['anime_collage']   = array_key_exists( $in['anime_collage'] ?? '', GWP_Collage::layouts() ) ? $in['anime_collage'] : ( $old['anime_collage'] ?? $d['anime_collage'] );
+		$out['collage_banner']  = isset( $in['anime_collage'] ) ? ( empty( $in['collage_banner'] ) ? 0 : 1 ) : (int) ( $old['collage_banner'] ?? 1 );
+		$cc                     = isset( $in['collage_color'] ) ? sanitize_hex_color( $in['collage_color'] ) : '';
+		$out['collage_color']   = $cc ? $cc : (string) ( $old['collage_color'] ?? '#e50012' );
 		$sk                     = isset( $in['serper_api_key'] ) ? trim( sanitize_text_field( $in['serper_api_key'] ) ) : '';
 		$out['serper_api_key']  = '' === $sk ? ( $old['serper_api_key'] ?? '' ) : $sk;
 		if ( ! empty( $in['serper_api_key_clear'] ) ) {
@@ -436,6 +441,9 @@ class GWP_Settings {
 								<?php endforeach; ?>
 							</select>
 							<p class="description">Kolase 1200×675 dari cover anime di artikel (Ide Artikel → Listicle anime), dibuat di server tanpa AI.<?php echo GWP_Collage::supported() ? '' : ' <strong>Server tidak mendukung GD, kolase tidak bisa dibuat.</strong>'; ?></p>
+							<p><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[collage_banner]" value="1" <?php checked( ! empty( $o['collage_banner'] ) ); ?>> Banner judul artikel di kolase</label>
+								&nbsp; Warna kotak judul <input type="color" name="<?php echo esc_attr( $n ); ?>[collage_color]" value="<?php echo esc_attr( $o['collage_color'] ?? '#e50012' ); ?>"></p>
+							<p class="description">Font: <?php echo esc_html( basename( GWP_Collage::font() ) ); ?> (<?php echo class_exists( 'GWSC_Plugin' ) ? 'sama dengan template GwiGwi Social Card' : 'bawaan plugin'; ?>). Versi portrait 1080×1350 tanpa teks juga dibuat dan dipakai GwiGwi Social Card (v1.12+) sebagai foto postingan &amp; story.</p>
 						</td>
 					</tr>
 					<?php endif; ?>

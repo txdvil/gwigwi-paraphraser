@@ -34,10 +34,11 @@ class GWP_Collage {
 	}
 
 	/** Kotak-kotak [x, y, w, h] untuk tata letak & jumlah gambar. */
-	private static function boxes( $layout, $n ) {
+	private static function boxes( $layout, $n, $W = self::W, $H = self::H ) {
 		$g = self::GAP;
-		$W = self::W;
-		$H = self::H;
+		if ( $H > $W ) {
+			return self::boxes_portrait( $n, $W, $H );
+		}
 		if ( 'auto' === $layout ) {
 			$layout = $n >= 5 ? 'hero' : 'grid3';
 		}
@@ -75,6 +76,116 @@ class GWP_Collage {
 		return $b;
 	}
 
+	/** Portrait (4:5, untuk Social Card): 3 → 1 besar di atas + 2 di bawah; 4–5 → 2×2; ≥6 → 2×3. */
+	private static function boxes_portrait( $n, $W, $H ) {
+		$g = self::GAP;
+		$b = array();
+		if ( $n >= 6 || $n === 4 || $n === 5 ) {
+			$rows = $n >= 6 ? 3 : 2;
+			$w    = ( $W - $g ) / 2;
+			$h    = ( $H - ( $rows - 1 ) * $g ) / $rows;
+			for ( $r = 0; $r < $rows; $r++ ) {
+				for ( $c = 0; $c < 2; $c++ ) {
+					$b[] = array( (int) round( $c * ( $w + $g ) ), (int) round( $r * ( $h + $g ) ), (int) round( $w ), (int) round( $h ) );
+				}
+			}
+			return $b;
+		}
+		$th  = (int) round( $H * 0.56 );
+		$b[] = array( 0, 0, $W, $th );
+		$w   = ( $W - $g ) / 2;
+		for ( $c = 0; $c < 2; $c++ ) {
+			$b[] = array( (int) round( $c * ( $w + $g ) ), $th + $g, (int) round( $w ), $H - $th - $g );
+		}
+		return $b;
+	}
+
+	/** Font banner: font template GwiGwi Social Card bila terpasang, selain itu Open Sauce Sans bawaan plugin. */
+	public static function font() {
+		if ( class_exists( 'GWSC_Plugin' ) && method_exists( 'GWSC_Plugin', 'font_path' ) ) {
+			$f = GWSC_Plugin::font_path();
+			if ( $f && is_readable( $f ) ) {
+				return $f;
+			}
+		}
+		return GWP_DIR . 'assets/fonts/OpenSauceSans-ExtraBold.ttf';
+	}
+
+	private static function hex( $c, $def = array( 229, 0, 18 ) ) {
+		$c = ltrim( (string) $c, '#' );
+		if ( ! preg_match( '/^[0-9a-f]{6}$/i', $c ) ) {
+			return $def;
+		}
+		return array( hexdec( substr( $c, 0, 2 ) ), hexdec( substr( $c, 2, 2 ) ), hexdec( substr( $c, 4, 2 ) ) );
+	}
+
+	/** Bungkus teks ke beberapa baris selebar $max piksel; kecilkan huruf sampai muat $lines baris. */
+	private static function fit( $font, $text, $max, $lines, $size, $min ) {
+		for ( ; $size >= $min; $size -= 2 ) {
+			$words = preg_split( '/\s+/u', trim( $text ) );
+			$out   = array();
+			$cur   = '';
+			foreach ( $words as $w ) {
+				$try = '' === $cur ? $w : $cur . ' ' . $w;
+				$bb  = imagettfbbox( $size, 0, $font, $try );
+				if ( ( $bb[2] - $bb[0] ) <= $max || '' === $cur ) {
+					$cur = $try;
+				} else {
+					$out[] = $cur;
+					$cur   = $w;
+				}
+			}
+			if ( '' !== $cur ) {
+				$out[] = $cur;
+			}
+			if ( count( $out ) <= $lines ) {
+				return array( $out, $size );
+			}
+		}
+		// Tetap terlalu panjang: potong dan beri elipsis.
+		$out                   = array_slice( $out, 0, $lines );
+		$out[ $lines - 1 ]    .= '…';
+		return array( $out, $min );
+	}
+
+	/** Banner judul: gradasi gelap di bawah + kotak warna merek berisi judul (gaya template GwiGwi). */
+	private static function banner( $im, $title, $color ) {
+		$font = self::font();
+		if ( '' === trim( $title ) || ! function_exists( 'imagettftext' ) || ! is_readable( $font ) ) {
+			return;
+		}
+		$W = imagesx( $im );
+		$H = imagesy( $im );
+		imagealphablending( $im, true );
+		// Gradasi gelap 45% bagian bawah agar teks selalu terbaca.
+		$gh = (int) round( $H * 0.45 );
+		for ( $i = 0; $i < $gh; $i++ ) {
+			$a = (int) round( 127 - 100 * ( $i / $gh ) ); // 127 = transparan … 27 = cukup gelap
+			imagefilledrectangle( $im, 0, $H - $gh + $i, $W, $H - $gh + $i, imagecolorallocatealpha( $im, 0, 0, 0, max( 0, min( 127, $a ) ) ) );
+		}
+		$pad  = 34;
+		$bpad = 18;
+		list( $lines, $size ) = self::fit( $font, $title, $W - 2 * $pad - 2 * $bpad, 3, 46, 26 );
+		$lh   = (int) round( $size * 1.32 );
+		$cap  = imagettfbbox( $size, 0, $font, 'H' );
+		$caph = abs( $cap[7] - $cap[1] );
+		$tw   = 0;
+		foreach ( $lines as $l ) {
+			$bb = imagettfbbox( $size, 0, $font, $l );
+			$tw = max( $tw, $bb[2] - $bb[0] );
+		}
+		$bh = ( count( $lines ) - 1 ) * $lh + $caph + 2 * $bpad + (int) round( $size * 0.25 );
+		$x1 = $pad;
+		$y2 = $H - $pad;
+		$y1 = $y2 - $bh;
+		list( $r, $g, $b ) = self::hex( $color );
+		imagefilledrectangle( $im, $x1, $y1, $x1 + $tw + 2 * $bpad, $y2, imagecolorallocate( $im, $r, $g, $b ) );
+		$white = imagecolorallocate( $im, 255, 255, 255 );
+		foreach ( $lines as $i => $l ) {
+			imagettftext( $im, $size, 0, $x1 + $bpad, $y1 + $bpad + $caph + $i * $lh, $white, $font, $l );
+		}
+	}
+
 	private static function load( $att_id ) {
 		$file = get_attached_file( $att_id );
 		if ( ! $file || ! file_exists( $file ) || filesize( $file ) > 20 * MB_IN_BYTES ) {
@@ -108,7 +219,11 @@ class GWP_Collage {
 	 * @param string $caption   Caption (judul-judul anime).
 	 * @return int|WP_Error ID attachment kolase.
 	 */
-	public static function make( $atts, $post_id, $title, $alt, $caption, $layout = 'auto' ) {
+	public static function make( $atts, $post_id, $title, $alt, $caption, $layout = 'auto', $opt = array() ) {
+		$W      = (int) ( $opt['w'] ?? self::W );
+		$H      = (int) ( $opt['h'] ?? self::H );
+		$banner = (string) ( $opt['banner'] ?? '' );
+		$suffix = (string) ( $opt['suffix'] ?? 'kolase' );
 		if ( ! self::supported() ) {
 			return new WP_Error( 'gwp_collage', 'Server tidak mendukung GD.' );
 		}
@@ -128,8 +243,8 @@ class GWP_Collage {
 			}
 			return new WP_Error( 'gwp_collage', 'Gambar anime kurang dari 3.' );
 		}
-		$boxes  = self::boxes( $layout, count( $imgs ) );
-		$canvas = imagecreatetruecolor( self::W, self::H );
+		$boxes  = self::boxes( $layout, count( $imgs ), $W, $H );
+		$canvas = imagecreatetruecolor( $W, $H );
 		imagefill( $canvas, 0, 0, imagecolorallocate( $canvas, 15, 15, 20 ) ); // warna celah/garis pemisah
 		foreach ( $boxes as $i => $box ) {
 			if ( isset( $imgs[ $i ] ) ) {
@@ -139,13 +254,16 @@ class GWP_Collage {
 		foreach ( $imgs as $im ) {
 			imagedestroy( $im );
 		}
+		if ( '' !== $banner ) {
+			self::banner( $canvas, $banner, $opt['color'] ?? '#e50012' );
+		}
 
 		$up = wp_upload_dir();
 		if ( ! empty( $up['error'] ) ) {
 			imagedestroy( $canvas );
 			return new WP_Error( 'gwp_collage', $up['error'] );
 		}
-		$name = wp_unique_filename( $up['path'], sanitize_title( $title ? $title : 'kolase-anime' ) . '-kolase.jpg' );
+		$name = wp_unique_filename( $up['path'], sanitize_title( $title ? $title : 'kolase-anime' ) . '-' . $suffix . '.jpg' );
 		$file = trailingslashit( $up['path'] ) . $name;
 		$ok   = imagejpeg( $canvas, $file, 88 );
 		imagedestroy( $canvas );

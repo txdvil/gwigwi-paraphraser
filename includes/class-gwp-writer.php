@@ -876,6 +876,17 @@ class GWP_Writer {
 			$content = $built['content'];
 			wp_update_post( array( 'ID' => $pid, 'post_content' => $content ) );
 			$anime_notes = $built['notes'];
+			// Featured image: kolase cover anime (tanpa AI), bila diaktifkan dan ada ≥3 gambar.
+			$layout = GWP_Settings::get( 'anime_collage' );
+			if ( 'off' !== $layout && count( $built['atts'] ) >= 3 && GWP_Collage::supported() ) {
+				$col = GWP_Collage::make( $built['atts'], (int) $pid, $title, $title, implode( ', ', array_slice( $built['names'], 0, 6 ) ), $layout );
+				if ( ! is_wp_error( $col ) ) {
+					set_post_thumbnail( $pid, $col );
+					$anime_notes[] = 'Featured image: kolase ' . min( 6, count( $built['atts'] ) ) . ' anime.';
+				} else {
+					$anime_notes[] = 'Kolase gagal: ' . $col->get_error_message();
+				}
+			}
 			if ( $built['thumb'] && ! has_post_thumbnail( $pid ) ) {
 				set_post_thumbnail( $pid, $built['thumb'] );
 			}
@@ -1023,7 +1034,9 @@ class GWP_Writer {
 			set_post_thumbnail( $pid, (int) $m[1] ); // cadangan: gambar pertama di artikel
 			$feat = true;
 		}
-		$note = 'Gambar: ' . $inserted . ' di artikel' . ( $feat || has_post_thumbnail( $pid ) ? ' + featured image' : ', featured image belum ada' ) . '.';
+		$note = 'listicle_anime' === $fmt
+			? ( has_post_thumbnail( $pid ) ? '' : 'Featured image belum ada.' ) // gambar per anime dilaporkan di catatan anime
+			: 'Gambar: ' . $inserted . ' di artikel' . ( $feat || has_post_thumbnail( $pid ) ? ' + featured image' : ', featured image belum ada' ) . '.';
 		if ( $errs ) {
 			$note .= ' ⚠ Pencarian gambar: ' . mb_strimwidth( $errs[0], 0, 160, '…' );
 		}

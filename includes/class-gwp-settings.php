@@ -29,6 +29,7 @@ class GWP_Settings {
 			'opinion_ai'      => 1,
 			'image_auto'      => 1,
 			'image_search'    => 'openverse',
+			'anime_collage'   => 'auto',
 			'brave_api_key'   => '',
 			'serper_api_key'  => '',
 			'inbox_key'       => '',
@@ -181,6 +182,7 @@ class GWP_Settings {
 		$out['opinion_ai']      = empty( $in['opinion_ai'] ) ? 0 : 1;
 		$out['image_auto']      = empty( $in['image_auto'] ) ? 0 : 1;
 		$out['image_search']    = in_array( $in['image_search'] ?? '', array( 'none', 'openverse', 'brave', 'google' ), true ) ? $in['image_search'] : $d['image_search'];
+		$out['anime_collage']   = array_key_exists( $in['anime_collage'] ?? '', GWP_Collage::layouts() ) ? $in['anime_collage'] : ( $old['anime_collage'] ?? $d['anime_collage'] );
 		$sk                     = isset( $in['serper_api_key'] ) ? trim( sanitize_text_field( $in['serper_api_key'] ) ) : '';
 		$out['serper_api_key']  = '' === $sk ? ( $old['serper_api_key'] ?? '' ) : $sk;
 		if ( ! empty( $in['serper_api_key_clear'] ) ) {
@@ -424,6 +426,19 @@ class GWP_Settings {
 							<label style="display:block"><input type="radio" name="<?php echo esc_attr( $n ); ?>[image_search]" value="none" <?php checked( $o['image_search'], 'none' ); ?>> Tidak usah mencari, pakai gambar dari file saja</label>
 						</td>
 					</tr>
+					<?php if ( class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) : ?>
+					<tr>
+						<th scope="row"><label for="gwp_anime_collage">Featured image listicle anime</label></th>
+						<td>
+							<select id="gwp_anime_collage" name="<?php echo esc_attr( $n ); ?>[anime_collage]">
+								<?php foreach ( GWP_Collage::layouts() as $lk => $lv ) : ?>
+									<option value="<?php echo esc_attr( $lk ); ?>" <?php selected( $o['anime_collage'] ?? 'auto', $lk ); ?>><?php echo esc_html( $lv ); ?></option>
+								<?php endforeach; ?>
+							</select>
+							<p class="description">Kolase 1200×675 dari cover anime di artikel (Ide Artikel → Listicle anime), dibuat di server tanpa AI.<?php echo GWP_Collage::supported() ? '' : ' <strong>Server tidak mendukung GD, kolase tidak bisa dibuat.</strong>'; ?></p>
+						</td>
+					</tr>
+					<?php endif; ?>
 					<tr>
 						<th scope="row"><label for="gwp_serper_key">API key Serper (Google Images)</label></th>
 						<td>

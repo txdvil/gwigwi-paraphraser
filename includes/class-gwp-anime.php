@@ -182,7 +182,9 @@ class GWP_Anime {
 	public static function build( $content, $post_id, $post_title ) {
 		$notes = array();
 		$first = 0;
-		$out   = preg_replace_callback( '#(?:<p>\s*)?\[\[ANIME:\s*([^\]|]+?)\s*(?:\|\s*([^\]]*?)\s*)?\]\](?:\s*</p>)?#iu', function ( $m ) use ( &$notes, &$first, $post_id, $post_title ) {
+		$atts  = array();
+		$names = array();
+		$out   = preg_replace_callback( '#(?:<p>\s*)?\[\[ANIME:\s*([^\]|]+?)\s*(?:\|\s*([^\]]*?)\s*)?\]\](?:\s*</p>)?#iu', function ( $m ) use ( &$notes, &$first, &$atts, &$names, $post_id, $post_title ) {
 			$romaji  = trim( html_entity_decode( $m[1], ENT_QUOTES, 'UTF-8' ) );
 			$english = trim( html_entity_decode( $m[2] ?? '', ENT_QUOTES, 'UTF-8' ) );
 			$r       = self::resolve( $romaji, $english );
@@ -202,12 +204,15 @@ class GWP_Anime {
 				}
 			}
 			$img = self::image( $aid, $name, $post_id, $post_title );
-			if ( $img && ! $first && preg_match( '/attachment_(\d+)|wp-image-(\d+)/', $img, $im ) ) {
-				$first = (int) ( $im[1] ? $im[1] : $im[2] );
+			if ( $img && preg_match( '/attachment_(\d+)|wp-image-(\d+)/', $img, $im ) ) {
+				$att = (int) ( $im[1] ? $im[1] : $im[2] );
+				$first = $first ? $first : $att;
+				$atts[]  = $att;
+				$names[] = $name;
 			}
 			return "\n" . $html . "\n\n" . $img . "\n\n";
 		}, (string) $content );
-		return array( 'content' => $out, 'notes' => $notes, 'thumb' => $first );
+		return array( 'content' => $out, 'notes' => $notes, 'thumb' => $first, 'atts' => $atts, 'names' => $names );
 	}
 
 	/* ---------- Katalog CPT anime untuk ide artikel, Content Planner & Peluang SEO ---------- */

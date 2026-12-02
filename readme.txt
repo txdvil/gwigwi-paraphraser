@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.32.0
+Stable tag: 1.33.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.33.0 =
+* Listicle anime: featured image otomatis berupa kolase 1200×675 dari cover anime di artikel (3–6 anime), dibuat di server dengan GD — tanpa AI. Cover dipotong rapi (tidak gepeng, wajah di bagian atas dipertahankan) dengan garis pemisah tipis. Caption kolase berisi judul-judul animenya.
+* Pilihan tata letak di Pengaturan → Gambar: Otomatis (1 besar + 4 kecil bila ≥5 anime, 3 kolom bila 3–4), 1 besar + 4 kecil, Grid 2×3, Grid 3 kolom, atau Mati.
 
 = 1.32.0 =
 * Draft dari Ide Artikel kini langsung bergambar: featured image + 2–3 gambar di isi artikel, dipasang setelah paragraf pertama di bawah subjudul yang paling visual. Format listicle: satu gambar tepat di bawah subjudul SETIAP item. AI menentukan kata kunci pencarian gambar tiap bagian; gambar diunggah ke Media Library dengan judul artikel, alt text dari subjudul, dan caption sumber. Memakai penyedia gambar di Pengaturan → Gambar (Google Images/Brave/Openverse); dilewati bila pencarian gambar dimatikan.

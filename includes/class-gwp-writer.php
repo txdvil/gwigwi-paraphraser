@@ -771,6 +771,11 @@ class GWP_Writer {
 		if ( 'listicle_anime' !== $fmt && ! empty( $r['anime'] ) && class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) {
 			$rules[] = 'KARTU ANIME: anime berikut punya halaman di situs: ' . implode( '; ', wp_list_pluck( $r['anime'], 'title' ) ) . '. Untuk anime yang benar-benar dibahas, sisipkan SATU KALI paragraf penanda <p>[[ANIME: judul persis seperti di daftar | ]]</p> tepat setelah paragraf pertama yang membahasnya (maks. 5 penanda). Sistem menggantinya dengan kartu anime dan gambar — jangan menulis gambar sendiri.';
 		}
+		if ( 'none' !== GWP_Settings::get( 'image_search' ) ) {
+			$rules[] = 'GAMBAR (sistem mencari & memasang gambar; JANGAN menulis tag <img>): featured_query = kata kunci pencarian gambar utama artikel. images = daftar {heading, query}: '
+				. ( in_array( $fmt, array( 'listicle', 'listicle_anime' ), true ) ? 'SATU untuk SETIAP item listicle, heading = teks subjudul item persis seperti di content_html.' : '2–3 gambar untuk subjudul yang paling visual, heading = teks subjudul persis seperti di content_html.' )
+				. ' query = kata kunci spesifik untuk mesin pencari gambar (nama resmi produk/judul/tempat/tokoh, boleh bahasa Inggris atau bahasa aslinya; tambahkan kata seperti "official", "key visual", "poster", atau "photo" bila membantu), bukan kalimat panjang.';
+		}
 		$system = GWP_Settings::style_prompt() . "\n\nATURAN:\n- " . implode( "\n- ", $rules );
 
 		$catlst = array();
@@ -800,9 +805,22 @@ class GWP_Writer {
 				'focus_keyword'    => array( 'type' => 'STRING' ),
 				'tags'             => array( 'type' => 'ARRAY', 'items' => array( 'type' => 'STRING' ) ),
 				'category_ids'     => array( 'type' => 'ARRAY', 'items' => array( 'type' => 'INTEGER' ) ),
+				'featured_query'   => array( 'type' => 'STRING' ),
+				'images'           => array(
+					'type'  => 'ARRAY',
+					'items' => array(
+						'type'             => 'OBJECT',
+						'properties'       => array(
+							'heading' => array( 'type' => 'STRING' ),
+							'query'   => array( 'type' => 'STRING' ),
+						),
+						'required'         => array( 'heading', 'query' ),
+						'propertyOrdering' => array( 'heading', 'query' ),
+					),
+				),
 			),
-			'required'         => array( 'title', 'content_html', 'excerpt', 'meta_description', 'focus_keyword', 'tags', 'category_ids' ),
-			'propertyOrdering' => array( 'title', 'content_html', 'excerpt', 'meta_description', 'focus_keyword', 'tags', 'category_ids' ),
+			'required'         => array( 'title', 'content_html', 'excerpt', 'meta_description', 'focus_keyword', 'tags', 'category_ids', 'featured_query', 'images' ),
+			'propertyOrdering' => array( 'title', 'content_html', 'excerpt', 'meta_description', 'focus_keyword', 'tags', 'category_ids', 'featured_query', 'images' ),
 		);
 		$res = GWP_AI::generate_json( array( array( 'text' => $brief ) ), $system, $schema );
 		if ( is_wp_error( $res ) ) {
@@ -863,6 +881,14 @@ class GWP_Writer {
 			}
 			update_post_meta( $pid, '_gwp_anime_notes', $anime_notes );
 		}
+		// Gambar: featured image + 2–3 gambar di isi (listicle: satu per item).
+		$img_note = '';
+		if ( 'none' !== GWP_Settings::get( 'image_search' ) ) {
+			@set_time_limit( 900 ); // phpcs:ignore
+			$img      = self::add_images( (int) $pid, $content, $title, (string) ( $res['focus_keyword'] ?? $r['kw'] ), (string) ( $res['featured_query'] ?? '' ), (array) ( $res['images'] ?? array() ), $fmt );
+			$content  = $img['content'];
+			$img_note = $img['note'];
+		}
 		self::seo_meta( $pid, sanitize_text_field( $res['focus_keyword'] ?? $r['kw'] ), sanitize_text_field( $res['meta_description'] ?? '' ) );
 
 		$cek  = substr_count( $content, '[CEK:' );
@@ -872,13 +898,136 @@ class GWP_Writer {
 		self::remove( $a['id'] );
 		return array(
 			'title'    => $title,
-			'note'     => trim( GWP_AI::$note . ( $anime_notes ? ' Anime: ' . implode( ' ', $anime_notes ) : '' ) ),
+			'note'     => trim( GWP_AI::$note . ( $img_note ? ' ' . $img_note : '' ) . ( $anime_notes ? ' Anime: ' . implode( ' ', $anime_notes ) : '' ) ),
 			'id'       => $a['id'],
 			'post_id'  => (int) $pid,
 			'edit_url' => get_edit_post_link( $pid, 'raw' ),
 			'cek'      => $cek,
 			'todo'     => $todo,
 		);
+	}
+
+	/* ---------- Gambar draft ---------- */
+
+	/** Cari & unggah satu gambar (coba beberapa hasil teratas). */
+	private static function fetch_image( $query, $pid, $post_title, $alt, &$used ) {
+		$found = GWP_Images::search( $query );
+		if ( is_wp_error( $found ) || ! $found ) {
+			return is_wp_error( $found ) ? $found : null;
+		}
+		$tries = 0;
+		foreach ( $found as $c ) {
+			if ( isset( $used[ $c['full'] ] ) || ( ! empty( $c['width'] ) && $c['width'] < 400 ) ) {
+				continue;
+			}
+			if ( ++$tries > 4 ) {
+				break;
+			}
+			$used[ $c['full'] ] = 1;
+			$att = GWP_Images::sideload( array( $c['full'], $c['thumb'] ), $pid, sanitize_title( $alt ? $alt : $post_title ), $alt, $c['credit'], $post_title, $c['page'] ?? '' );
+			if ( ! is_wp_error( $att ) ) {
+				return $att;
+			}
+		}
+		return null;
+	}
+
+	private static function figure_html( $att, $alt ) {
+		$src = wp_get_attachment_image_src( $att, 'large' );
+		if ( ! $src ) {
+			return '';
+		}
+		$cap = (string) wp_get_attachment_caption( $att );
+		$img = '<img class="aligncenter size-large wp-image-' . (int) $att . '" src="' . esc_url( $src[0] ) . '" alt="' . esc_attr( $alt ) . '" width="' . (int) $src[1] . '" height="' . (int) $src[2] . '" />';
+		return '' === $cap ? '<p>' . $img . '</p>' : '[caption id="attachment_' . (int) $att . '" align="aligncenter" width="' . (int) $src[1] . '"]' . $img . ' ' . esc_html( $cap ) . '[/caption]';
+	}
+
+	private static function hnorm( $s ) {
+		return trim( preg_replace( '/[^\p{L}\p{N}]+/u', ' ', remove_accents( mb_strtolower( html_entity_decode( wp_strip_all_tags( (string) $s ), ENT_QUOTES, 'UTF-8' ) ) ) ) );
+	}
+
+	/**
+	 * Featured image + gambar di isi draft Ide Artikel.
+	 * Listicle: gambar tepat di bawah subjudul tiap item. Format lain: setelah paragraf pertama di bawah subjudul.
+	 */
+	public static function add_images( $pid, $content, $title, $kw, $featured_q, $images, $fmt ) {
+		$used     = array();
+		$inserted = 0;
+		$errs     = array();
+		$listicle = in_array( $fmt, array( 'listicle', 'listicle_anime' ), true );
+		$max      = $listicle ? 15 : 3;
+
+		// Gambar isi. Listicle anime: item sudah diberi gambar oleh kartu anime.
+		if ( 'listicle_anime' !== $fmt ) {
+			preg_match_all( '#<h([23])[^>]*>(.*?)</h\1>#is', $content, $hs, PREG_OFFSET_CAPTURE );
+			$heads = array();
+			foreach ( $hs[0] as $i => $h ) {
+				$heads[] = array( 'norm' => self::hnorm( $hs[2][ $i ][0] ), 'end' => $h[1] + strlen( $h[0] ), 'tag' => $h[0] );
+			}
+			$plan = array();
+			foreach ( array_slice( $images, 0, $max ) as $im ) {
+				$hn = self::hnorm( $im['heading'] ?? '' );
+				$q  = trim( sanitize_text_field( $im['query'] ?? '' ) );
+				if ( '' === $hn || '' === $q ) {
+					continue;
+				}
+				foreach ( $heads as $k => $h ) {
+					if ( ! isset( $plan[ $k ] ) && ( $h['norm'] === $hn || ( mb_strlen( $hn ) > 6 && ( false !== mb_strpos( $h['norm'], $hn ) || false !== mb_strpos( $hn, $h['norm'] ) ) ) ) ) {
+						$plan[ $k ] = $q;
+						break;
+					}
+				}
+			}
+			// Sisipkan dari belakang agar offset tetap benar.
+			krsort( $plan );
+			foreach ( $plan as $k => $q ) {
+				$alt = wp_strip_all_tags( $hs[2][ $k ][0] );
+				$alt = trim( preg_replace( '/^\s*\d+[.)]\s*/', '', $alt ) );
+				$att = self::fetch_image( $q, $pid, $title, $alt, $used );
+				if ( is_wp_error( $att ) ) {
+					$errs[] = $att->get_error_message();
+					break; // mis. API key/kredit habis: tidak perlu mencoba item lain
+				}
+				if ( ! $att ) {
+					continue;
+				}
+				$fig = "\n" . self::figure_html( $att, $alt ) . "\n";
+				$pos = $heads[ $k ]['end'];
+				if ( ! $listicle ) { // setelah paragraf pertama di bawah subjudul
+					$p = stripos( $content, '</p>', $pos );
+					$n = isset( $heads[ $k + 1 ] ) ? strpos( $content, $heads[ $k + 1 ]['tag'], $pos ) : false;
+					if ( false !== $p && ( false === $n || $p < $n ) ) {
+						$pos = $p + 4;
+					}
+				}
+				$content = substr( $content, 0, $pos ) . $fig . substr( $content, $pos );
+				$inserted++;
+			}
+			if ( $inserted ) {
+				wp_update_post( array( 'ID' => $pid, 'post_content' => $content ) );
+			}
+		}
+
+		// Featured image.
+		$feat = false;
+		if ( ! has_post_thumbnail( $pid ) && ! $errs ) {
+			$att = self::fetch_image( '' !== trim( $featured_q ) ? $featured_q : ( $kw ? $kw : $title ), $pid, $title, $kw ? $kw : $title, $used );
+			if ( is_wp_error( $att ) ) {
+				$errs[] = $att->get_error_message();
+			} elseif ( $att ) {
+				set_post_thumbnail( $pid, $att );
+				$feat = true;
+			}
+		}
+		if ( ! $feat && ! has_post_thumbnail( $pid ) && preg_match( '/wp-image-(\d+)/', $content, $m ) ) {
+			set_post_thumbnail( $pid, (int) $m[1] ); // cadangan: gambar pertama di artikel
+			$feat = true;
+		}
+		$note = 'Gambar: ' . $inserted . ' di artikel' . ( $feat || has_post_thumbnail( $pid ) ? ' + featured image' : ', featured image belum ada' ) . '.';
+		if ( $errs ) {
+			$note .= ' ⚠ Pencarian gambar: ' . mb_strimwidth( $errs[0], 0, 160, '…' );
+		}
+		return array( 'content' => $content, 'note' => $note );
 	}
 
 	/* ---------- Pembantu ---------- */

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.31.2
+Stable tag: 1.32.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.32.0 =
+* Draft dari Ide Artikel kini langsung bergambar: featured image + 2–3 gambar di isi artikel, dipasang setelah paragraf pertama di bawah subjudul yang paling visual. Format listicle: satu gambar tepat di bawah subjudul SETIAP item. AI menentukan kata kunci pencarian gambar tiap bagian; gambar diunggah ke Media Library dengan judul artikel, alt text dari subjudul, dan caption sumber. Memakai penyedia gambar di Pengaturan → Gambar (Google Images/Brave/Openverse); dilewati bila pencarian gambar dimatikan.
 
 = 1.31.2 =
 * Pencarian gambar: hasil yang berupa file gambar langsung (.jpg/.png/.webp) ditaruh paling atas; SVG, ikon kecil, dan tautan media sosial yang butuh login (Instagram, Facebook, TikTok, X) tidak ditampilkan.

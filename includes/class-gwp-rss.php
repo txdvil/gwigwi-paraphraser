@@ -75,6 +75,9 @@ class GWP_Rss {
 		$kr_inc = '아이돌, 걸그룹, 보이그룹, 케이팝, K팝, K-POP, 컴백, 데뷔, 앨범, 음원, 콘서트, 월드투어, 팬미팅, 드라마, OST, 넷플릭스, 한류';
 		$kr_exc = '채용, 모집, 입찰';
 		$jp_exc = '求人, 採用';
+		// Ketat untuk feed umum (PR Newswire, Yonhap): hanya yang jelas K-pop/Korea, tanpa kata umum seperti "album".
+		$en_inc = 'K-pop, KPOP, Korean idol, girl group, boy group, fan meeting, fanmeeting, Weverse, HYBE, SM Entertainment, JYP, YG Entertainment, Starship, Kakao Entertainment, CJ ENM, BTS, BLACKPINK, Stray Kids, SEVENTEEN, TWICE, NewJeans, aespa, IVE, ENHYPEN, TXT, ATEEZ, LE SSERAFIM, K-drama, Hallyu, KCON, MAMA Awards';
+		$jp_kpop = 'K-POP, KPOP, 韓流, アイドル, ボーイズグループ, ガールズグループ, ファンミーティング, ライブ, ツアー, デビュー, アルバム, 韓国ドラマ, 韓ドラ, HYBE, SM, JYP, Weverse';
 		return array(
 			'kpop'   => array(
 				'title' => 'K-pop & budaya pop Korea',
@@ -89,6 +92,17 @@ class GWP_Rss {
 					array( 'name' => 'Soompi (berita, sumber ide)', 'label' => 'Soompi · ide', 'url' => 'https://www.soompi.com/feed', 'include' => '', 'exclude' => '' ),
 					array( 'name' => 'Koreaboo (berita, sumber ide)', 'label' => 'Koreaboo · ide', 'url' => 'https://www.koreaboo.com/feed/', 'include' => '', 'exclude' => '' ),
 					array( 'name' => 'Korea.net – Culture', 'label' => 'Korea.net', 'url' => 'https://www.korea.net/koreanet/rss/news/7', 'include' => 'K-pop, Hallyu, drama, concert, idol, film, webtoon, BTS', 'exclude' => '' ),
+					// Rilis resmi tambahan (v1.31.1).
+					array( 'name' => 'PR Newswire APAC – Music (halaman daftar)', 'label' => 'PR Newswire', 'url' => 'https://www.prnewswire.com/apac/news-releases/entertainment-media-latest-news/music-list/', 'include' => $en_inc, 'exclude' => '' ),
+					array( 'name' => 'PR TIMES – 韓流 (Hallyu)', 'label' => 'PR TIMES', 'url' => 'https://prtimes.jp/topics/keywords/%E9%9F%93%E6%B5%81', 'include' => '', 'exclude' => $jp_exc ),
+					array( 'name' => 'PR TIMES – 韓国 (Korea)', 'label' => 'PR TIMES', 'url' => 'https://prtimes.jp/topics/keywords/%E9%9F%93%E5%9B%BD', 'include' => $jp_kpop, 'exclude' => $jp_exc . ', 化粧品, コスメ, 美容液' ),
+					array( 'name' => 'Korea.net – Food/Travel', 'label' => 'Korea.net', 'url' => 'https://www.korea.net/koreanet/rss/news/8', 'include' => 'Hallyu, K-food, drama, film, festival, K-pop, idol, filming location', 'exclude' => '' ),
+					// Media berita: sumber ide & fakta (sebut sumber, jangan parafrase utuh).
+					array( 'name' => 'Yonhap English (berita, sumber ide)', 'label' => 'Yonhap · ide', 'url' => 'https://en.yna.co.kr/RSS/news.xml', 'include' => $en_inc, 'exclude' => '' ),
+					array( 'name' => 'K-VIBE (berita, sumber ide)', 'label' => 'K-VIBE · ide', 'url' => 'https://m.korean-vibe.com/news/rss.php', 'include' => $en_inc, 'exclude' => '' ),
+					array( 'name' => 'Korea Times – K-pop (halaman daftar, sumber ide)', 'label' => 'Korea Times · ide', 'url' => 'https://www.koreatimes.co.kr/entertainment/k-pop', 'include' => '', 'exclude' => '' ),
+					array( 'name' => 'Seoulbeats (ulasan, sumber ide)', 'label' => 'Seoulbeats · ide', 'url' => 'https://seoulbeats.com/feed', 'include' => '', 'exclude' => '' ),
+					array( 'name' => 'K Crush America (sumber ide)', 'label' => 'K Crush · ide', 'url' => 'https://kcrush.com/feed', 'include' => $en_inc, 'exclude' => '' ),
 				),
 			),
 			'anime'  => array(

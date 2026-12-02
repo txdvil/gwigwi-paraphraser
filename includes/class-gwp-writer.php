@@ -752,7 +752,7 @@ class GWP_Writer {
 		$words  = array( 'pendek' => '600–800', 'sedang' => '1000–1400', 'panjang' => '1600–2200' );
 		$cats   = GWP_YouTube::categories();
 		$catdef = (int) get_option( 'default_category' );
-		$links  = self::internal_links( $r['kw'] ? $r['kw'] : $r['title'], $r['seed'] ?? '' );
+		$links  = self::internal_links( (string) $r['kw'], (string) ( $r['seed'] ?? '' ), (string) $r['title'], wp_list_pluck( (array) ( $r['anime'] ?? array() ), 'title' ) );
 
 		$rules = array(
 			self::format_guide( $fmt ),
@@ -761,7 +761,7 @@ class GWP_Writer {
 			'PENGALAMAN PRIBADI: artikel ini akan dilengkapi penulis. Sisipkan 1–2 penanda <p><strong>[TAMBAHKAN: …]</strong></p> di tempat yang paling cocok untuk pengalaman, foto, atau opini pribadi penulis (mis. "[TAMBAHKAN: pengalaman kamu memakai JR Pass]"). Jangan mengaku punya pengalaman yang tidak ada.',
 			'Tulis untuk manusia: pembuka 2–3 kalimat yang langsung menjawab maksud pencarian, paragraf pendek (2–4 kalimat), bahasa natural, tanpa basa-basi dan tanpa kalimat klise AI.',
 			'focus_keyword muncul alami di paragraf pertama dan di salah satu subjudul. Jangan diulang berlebihan.',
-			'LINK INTERNAL: bila relevan, tautkan 2–4 artikel dari daftar ARTIKEL TERKAIT DI SITUS memakai <a href="URL persis dari daftar">teks jangkar alami</a>. Jangan membuat URL lain dan jangan menulis link ke situs luar (referensi ditambahkan otomatis oleh sistem).',
+			'LINK INTERNAL: bila relevan, tautkan 2–4 artikel dari daftar ARTIKEL TERKAIT DI SITUS memakai <a href="URL persis dari daftar">teks jangkar alami</a>. Teks jangkar WAJIB memuat nama (tokoh, grup, judul, produk) yang juga tertulis di judul artikel tujuan, dan kalimatnya harus membahas hal yang sama dengan artikel itu; jangan menautkan sebuah nama ke artikel tentang orang/hal lain. Link yang tidak memenuhi ini dihapus sistem. Jangan membuat URL lain dan jangan menulis link ke situs luar (referensi ditambahkan otomatis oleh sistem).',
 			'Format content_html hanya memakai tag: <p>, <h2>, <h3>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <a>' . ( 'perbandingan' === $fmt ? ', <table>, <thead>, <tbody>, <tr>, <th>, <td>' : '' ) . '. Jangan menulis <h1> dan jangan mengulang judul di konten.',
 			'title: maks. ±65 karakter, mengandung focus_keyword bila wajar. excerpt: 1–2 kalimat. meta_description: 140–155 karakter, mengandung focus_keyword.',
 			'tags: 3–8 tag singkat. UTAMAKAN tag yang sudah ada di situs dengan ejaan persis sama.',
@@ -1154,104 +1154,256 @@ class GWP_Writer {
 		return $out;
 	}
 
+	/** Kata umum yang bukan nama: tidak dipakai mencari kandidat link dan tidak dihitung sebagai kecocokan anchor ↔ judul. */
+	private static function generic_words() {
+		static $g = null;
+		if ( null === $g ) {
+			$g = array_flip( explode( ' ', 'the and for with from that this will are was were has have been its their into about after before more new news press release official today announced announces also which what when where who how than then them they you your our out not but all can may year years day days time first one two three four five ten top best vs '
+				. 'dan yang untuk dengan dari ini itu akan juga pada dalam atau oleh sebagai tidak bisa ada lebih baru tahun hari kami kita mereka para serta karena secara hingga sudah telah masih saat setelah sebelum bagi agar sumber rilis berita artikel resmi web di ke se nya pun lagi kini segera resmi '
+				. 'panduan jadwal daftar cara tips trik lengkap terbaru terkini terbaik update info informasi rumor kabar fakta alasan review ulasan harga tanggal waktu bulan minggu pekan wajib tonton nonton watch simak lihat baca '
+				. 'foto photo photos pic pics gambar video videos teaser trailer mv clip klip konten content live streaming siaran tayang episode season musim part bagian '
+				. 'konser concert tour tur fanmeeting album single lagu song songs musik music comeback debut chart rekor record award awards penghargaan '
+				. 'kpop pop korea korean korsel jepang japan japanese indonesia indonesian global dunia world idol grup group member members anggota fans fan penggemar agensi agency label '
+				. 'anime manga game games film movie movies drama series serial aktor aktris actor actress penyanyi singer rapper '
+				. 'januari februari maret april mei juni juli agustus september oktober november desember january february march may june july august october december '
+				. 'senin selasa rabu kamis jumat sabtu minggu monday tuesday wednesday thursday friday saturday sunday' ) );
+		}
+		return $g;
+	}
+
+	/** Normalisasi untuk pencocokan nama: huruf kecil, tanpa aksen, tanda baca jadi spasi, diapit spasi. */
+	private static function lnorm( $s ) {
+		$s = remove_accents( mb_strtolower( html_entity_decode( wp_strip_all_tags( (string) $s ), ENT_QUOTES, 'UTF-8' ) ) );
+		return ' ' . trim( preg_replace( '/[^\p{L}\p{N}]+/u', ' ', $s ) ) . ' ';
+	}
+
+	/** Kata bermakna (bukan kata umum/angka) dari sebuah teks yang sudah dinormalisasi. */
+	private static function sig_words( $norm ) {
+		$g   = self::generic_words();
+		$out = array();
+		foreach ( explode( ' ', trim( $norm ) ) as $w ) {
+			if ( mb_strlen( $w ) >= 2 && ! isset( $g[ $w ] ) && ! preg_match( '/^\d+$/', $w ) ) {
+				$out[ $w ] = 1;
+			}
+		}
+		return $out;
+	}
+
+	/** Tag situs (id, nama ternormalisasi), di-cache 12 jam. */
+	private static function site_tags() {
+		$c = get_transient( 'gwp_link_tags' );
+		if ( is_array( $c ) ) {
+			return $c;
+		}
+		$terms = get_terms( array( 'taxonomy' => 'post_tag', 'hide_empty' => true, 'orderby' => 'count', 'order' => 'DESC', 'number' => 3000 ) );
+		$c     = array();
+		$g     = self::generic_words();
+		foreach ( is_array( $terms ) ? $terms : array() as $t ) {
+			$n = trim( self::lnorm( $t->name ) );
+			if ( mb_strlen( $n ) < 2 || isset( $g[ $n ] ) || preg_match( '/^\d+$/', $n ) || ! self::sig_words( " $n " ) ) {
+				continue;
+			}
+			$c[ $t->term_id ] = $n;
+		}
+		set_transient( 'gwp_link_tags', $c, 12 * HOUR_IN_SECONDS );
+		return $c;
+	}
+
 	/**
-	 * Artikel terbit yang mirip dengan sebuah teks sumber (untuk link internal saat parafrase).
-	 * Kata/nama penting diambil dari teks (nama produk, judul, franchise, perusahaan), dicari di judul artikel situs,
-	 * lalu diurutkan dari yang paling banyak cocok. Sumber berbahasa Jepang/Korea tetap bisa memakai judul terjemahan (topic hint).
+	 * Nama penting (orang, grup, judul, produk, perusahaan) dari teks, dengan bobot.
+	 * Sumber: (1) frasa berhuruf kapital yang bukan sekadar awal kalimat, (2) tag situs yang namanya muncul di teks
+	 * (menangkap nama huruf kecil seperti "aespa"), (3) $names tambahan (mis. tag hasil AI). Kata umum dibuang.
+	 * @return array nama ternormalisasi => ['w' => bobot, 'tag' => term_id|0]
 	 */
-	public static function related_posts( $text, $exclude = 0, $max = 10 ) {
-		$stop = array_flip( explode( ' ', 'the and for with from that this will are was were has have been its their into about after before more new news press release official today announced announces also which what when where who how than then them they you your our out not but all can may year years day days time first one two three dan yang untuk dengan dari ini itu akan juga pada dalam atau oleh sebagai tidak bisa ada lebih baru tahun hari kami kita mereka para serta karena secara hingga sudah telah masih saat setelah sebelum bagi agar sumber rilis berita artikel resmi sumber web' ) );
-		$text  = (string) $text;
-		$score = array();
-		// Frasa berhuruf kapital (nama diri), mis. "Game Freak", "Pokémon Legends".
-		if ( preg_match_all( '/\b(\p{Lu}[\p{L}\p{N}\'’\-]+(?:\s+\p{Lu}[\p{L}\p{N}\'’\-]+){0,2})/u', $text, $m ) ) {
+	public static function entities( $text, $names = array() ) {
+		$text = html_entity_decode( wp_strip_all_tags( (string) $text ), ENT_QUOTES, 'UTF-8' );
+		$norm = self::lnorm( $text );
+		$g    = self::generic_words();
+		$ent  = array();
+		$add  = function ( $n, $w, $tag = 0 ) use ( &$ent, $norm ) {
+			$n = trim( $n );
+			if ( '' === $n ) {
+				return;
+			}
+			$cnt = max( 1, substr_count( $norm, " $n " ) );
+			$w  *= 1 + 0.25 * min( 4, $cnt - 1 ); // nama yang sering disebut = subjek utama
+			if ( ! isset( $ent[ $n ] ) || $ent[ $n ]['w'] < $w ) {
+				$ent[ $n ] = array( 'w' => $w, 'tag' => $tag ? $tag : ( $ent[ $n ]['tag'] ?? 0 ) );
+			} elseif ( $tag ) {
+				$ent[ $n ]['tag'] = $tag;
+			}
+		};
+		if ( preg_match_all( '/(?<![\p{L}\p{N}])(\p{Lu}[\p{L}\p{N}\'’\-&]*(?:\s+\p{Lu}[\p{L}\p{N}\'’\-&]*){0,3})/u', $text, $m ) ) {
 			foreach ( $m[1] as $ph ) {
-				$k = mb_strtolower( trim( $ph ) );
-				if ( mb_strlen( $k ) < 3 || isset( $stop[ $k ] ) ) {
+				$words = explode( ' ', trim( self::lnorm( $ph ) ) );
+				// Buang kata umum di awal/akhir frasa ("Jadwal Konser BLACKPINK" → "blackpink").
+				while ( $words && ( isset( $g[ $words[0] ] ) || preg_match( '/^\d+$/', $words[0] ) ) ) {
+					array_shift( $words );
+				}
+				while ( $words && ( isset( $g[ end( $words ) ] ) || preg_match( '/^\d+$/', end( $words ) ) ) ) {
+					array_pop( $words );
+				}
+				if ( ! $words ) {
 					continue;
 				}
-				$multi = false !== strpos( $k, ' ' );
-				$score[ $k ] = ( $score[ $k ] ?? 0 ) + ( $multi ? 3 : 2 );
-				if ( $multi ) { // kata penyusun nama juga dicari sendiri-sendiri (pencarian WP mewajibkan semua kata)
-					foreach ( explode( ' ', $k ) as $w ) {
-						if ( mb_strlen( $w ) >= 3 && ! isset( $stop[ $w ] ) ) {
-							$score[ $w ] = ( $score[ $w ] ?? 0 ) + 1.5;
-						}
-					}
+				$n = implode( ' ', $words );
+				if ( count( $words ) > 1 ) {
+					$add( $n, 3 );
+					continue;
 				}
+				if ( mb_strlen( $n ) < 2 ) {
+					continue;
+				}
+				$raw  = trim( $ph );
+				$caps = preg_match( '/\p{Lu}.*\p{Lu}|\p{N}/u', $raw ); // BLACKPINK, JISOO, Hearts2Hearts, NewJeans
+				// Kata Kapital biasa yang juga muncul dalam huruf kecil di teks = awal kalimat, bukan nama.
+				if ( ! $caps && preg_match( '/(?<![\p{L}\p{N}])' . preg_quote( $n, '/' ) . '(?![\p{L}\p{N}])/u', remove_accents( $text ) ) ) {
+					continue;
+				}
+				$add( $n, $caps ? 2.5 : 2 );
 			}
 		}
-		// Kata biasa yang sering muncul (berguna untuk sumber yang sudah diterjemahkan / huruf kecil).
-		foreach ( preg_split( '/[^\p{L}\p{N}]+/u', mb_strtolower( $text ) ) as $w ) {
-			if ( mb_strlen( $w ) >= 4 && ! isset( $stop[ $w ] ) && ! preg_match( '/^\d+$/', $w ) && preg_match( '/^[\p{Latin}\p{N}]+$/u', $w ) ) {
-				$score[ $w ] = ( $score[ $w ] ?? 0 ) + 0.5;
+		foreach ( self::site_tags() as $id => $n ) {
+			if ( false !== strpos( $norm, " $n " ) ) {
+				$add( $n, 3, $id );
 			}
 		}
-		if ( ! $score ) {
+		foreach ( (array) $names as $nm ) {
+			$n = trim( self::lnorm( $nm ) );
+			if ( $n && ! isset( $g[ $n ] ) && self::sig_words( " $n " ) ) {
+				$add( $n, 3 );
+			}
+		}
+		uasort( $ent, function ( $a, $b ) {
+			return $b['w'] <=> $a['w'];
+		} );
+		return array_slice( $ent, 0, 12, true );
+	}
+
+	/**
+	 * Artikel terbit yang relevan untuk link internal.
+	 * Kandidat diambil per NAMA penting (bukan per kata umum), plus artikel yang memakai tag nama yang sama.
+	 * Skor: nama di judul + tag sama + kategori sama. Artikel hanya masuk bila judulnya memuat salah satu nama itu.
+	 *
+	 * @param string $text    Teks sumber/topik.
+	 * @param int    $exclude Post ID yang dikecualikan (artikel itu sendiri).
+	 * @param int    $max     Jumlah maksimal.
+	 * @param array  $names   Nama tambahan (mis. tag hasil AI).
+	 * @param array  $cats    ID kategori artikel ini, bila sudah diketahui.
+	 */
+	public static function related_posts( $text, $exclude = 0, $max = 10, $names = array(), $cats = array() ) {
+		$ent = self::entities( $text, $names );
+		if ( ! $ent ) {
 			return array();
 		}
-		arsort( $score );
-		$terms = array_slice( array_keys( $score ), 0, 8 );
-
+		$base = array(
+			'post_type'        => 'post',
+			'post_status'      => 'publish',
+			'fields'           => 'ids',
+			'no_found_rows'    => true,
+			'suppress_filters' => true,
+			'post__not_in'     => $exclude ? array( (int) $exclude ) : array(),
+		);
 		$cand = array();
-		foreach ( $terms as $i => $t ) {
-			$ids = get_posts( array(
-				'post_type'        => 'post',
-				'post_status'      => 'publish',
-				's'                => $t,
-				'posts_per_page'   => 8,
-				'fields'           => 'ids',
-				'no_found_rows'    => true,
-				'suppress_filters' => true,
-				'post__not_in'     => $exclude ? array( (int) $exclude ) : array(),
-			) );
-			foreach ( $ids as $pid ) {
+		foreach ( array_slice( array_keys( $ent ), 0, 8 ) as $n ) {
+			foreach ( get_posts( $base + array( 's' => $n, 'posts_per_page' => 10 ) ) as $pid ) {
 				$cand[ $pid ] = 1;
 			}
 		}
-		$out = array();
+		$tag_ids = array_values( array_filter( wp_list_pluck( $ent, 'tag' ) ) );
+		if ( $tag_ids ) {
+			foreach ( get_posts( $base + array( 'tag__in' => $tag_ids, 'posts_per_page' => 30 ) ) as $pid ) {
+				$cand[ $pid ] = 1;
+			}
+		}
+		if ( ! $cand ) {
+			return array();
+		}
+		$def  = (int) get_option( 'default_category' );
+		$cats = array_diff( array_map( 'intval', (array) $cats ), array( 0, $def ) );
+		$rows = array();
+		$cc   = array();
 		foreach ( array_keys( $cand ) as $pid ) {
 			$title = html_entity_decode( get_post_field( 'post_title', $pid ), ENT_QUOTES, 'UTF-8' );
-			$lt    = remove_accents( mb_strtolower( $title ) );
+			$lt    = self::lnorm( $title );
 			$s     = 0;
-			foreach ( $terms as $i => $t ) {
-				if ( false !== mb_strpos( $lt, remove_accents( $t ) ) ) {
-					$s += $score[ $t ] * ( 1 - $i * 0.05 );
+			$hit   = false;
+			foreach ( $ent as $n => $e ) {
+				if ( false !== strpos( $lt, " $n " ) ) {
+					$s  += $e['w'];
+					$hit = true;
 				}
 			}
-			if ( $s < 2 ) { // minimal satu nama penting di judul, atau beberapa kata umum
+			if ( ! $hit ) { // judul tidak memuat satu pun nama penting → bukan artikel terkait
 				continue;
 			}
-			$out[] = array(
-				'title' => $title,
-				'url'   => get_permalink( $pid ),
-				'score' => $s,
-				'date'  => get_post_field( 'post_date', $pid ),
-			);
+			$ptags = $tag_ids ? wp_get_post_tags( $pid, array( 'fields' => 'ids' ) ) : array();
+			$s    += 1.5 * min( 3, count( array_intersect( $tag_ids, (array) $ptags ) ) );
+			$pc    = array_diff( wp_get_post_categories( $pid ), array( $def ) );
+			foreach ( $pc as $c ) {
+				$cc[ $c ] = ( $cc[ $c ] ?? 0 ) + 1;
+			}
+			$rows[ $pid ] = array( 'title' => $title, 'url' => get_permalink( $pid ), 'score' => $s, 'cats' => $pc, 'date' => get_post_field( 'post_date', $pid ) );
 		}
-		usort( $out, function ( $a, $b ) {
+		if ( ! $cats && $cc ) { // kategori artikel belum diketahui: pakai kategori yang dominan di antara kandidat
+			arsort( $cc );
+			$cats = array_keys( array_slice( $cc, 0, 2, true ) );
+		}
+		foreach ( $rows as &$r ) {
+			$r['score'] += 1 * min( 2, count( array_intersect( $cats, $r['cats'] ) ) );
+		}
+		unset( $r );
+		$rows = array_values( $rows );
+		usort( $rows, function ( $a, $b ) {
 			return $b['score'] <=> $a['score'] ?: strcmp( $b['date'], $a['date'] );
 		} );
 		return array_map( function ( $l ) {
 			return array( 'title' => $l['title'], 'url' => $l['url'] );
-		}, array_slice( $out, 0, $max ) );
+		}, array_slice( $rows, 0, $max ) );
 	}
 
-	/** Link ke domain situs sendiri yang tidak ada di daftar dibuang (cegah URL karangan AI); link luar tidak disentuh. */
-	public static function clean_internal_links( $html, $links ) {
+	/**
+	 * Teks jangkar cocok dengan artikel tujuan bila keduanya berbagi minimal satu nama/kata bermakna
+	 * (mis. anchor "BLACKPINK" → judul harus memuat "BLACKPINK"). Kata umum seperti "foto", "jadwal", "K-pop" tidak dihitung.
+	 */
+	public static function anchor_ok( $anchor, $title ) {
+		$a = self::sig_words( self::lnorm( $anchor ) );
+		if ( ! $a ) {
+			return false;
+		}
+		$tn = self::lnorm( $title );
+		$t  = self::sig_words( $tn );
+		if ( array_intersect_key( $a, $t ) ) {
+			return true;
+		}
+		// Nama yang ditulis beda spasi/tanda baca: "Hearts2Hearts" vs "Hearts 2 Hearts", "G-Dragon" vs "GDragon".
+		$ts = str_replace( ' ', '', $tn );
+		$as = str_replace( ' ', '', self::lnorm( $anchor ) );
+		return mb_strlen( $as ) >= 4 && false !== mb_strpos( $ts, $as );
+	}
+
+	/**
+	 * Link ke domain situs sendiri yang tidak ada di daftar, atau yang teks jangkarnya tidak nyambung dengan judul
+	 * artikel tujuan, dibuang (teksnya tetap). Link luar tidak disentuh.
+	 */
+	public static function clean_internal_links( $html, $links, $own_only = true ) {
 		$home = preg_replace( '/^www\./i', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		$ok   = array();
 		foreach ( $links as $l ) {
-			$ok[ untrailingslashit( $l['url'] ) ] = 1;
+			$ok[ untrailingslashit( $l['url'] ) ] = $l['title'];
 		}
-		return preg_replace_callback( '#<a\s[^>]*href=(["\'])(.*?)\1[^>]*>(.*?)</a>#is', function ( $m ) use ( $ok, $home ) {
+		return preg_replace_callback( '#<a\s[^>]*href=(["\'])(.*?)\1[^>]*>(.*?)</a>#is', function ( $m ) use ( $ok, $home, $own_only ) {
 			$url  = html_entity_decode( $m[2] );
 			$host = preg_replace( '/^www\./i', '', (string) wp_parse_url( $url, PHP_URL_HOST ) );
 			$own  = '' === $host || 0 === strcasecmp( $host, $home );
-			if ( ! $own ) {
+			if ( ! $own && $own_only ) {
 				return $m[0];
 			}
-			return isset( $ok[ untrailingslashit( $url ) ] ) ? '<a href="' . esc_url( $url ) . '">' . $m[3] . '</a>' : $m[3];
+			$key = untrailingslashit( $url );
+			if ( isset( $ok[ $key ] ) && self::anchor_ok( $m[3], $ok[ $key ] ) ) {
+				return '<a href="' . esc_url( $url ) . '">' . $m[3] . '</a>';
+			}
+			return $m[3];
 		}, (string) $html );
 	}
 
@@ -1280,53 +1432,14 @@ class GWP_Writer {
 		return $cnt >= 2 ? $out : $out . "\n" . $p;
 	}
 
-	/** Kandidat link internal: artikel terbit yang relevan. */
-	public static function internal_links( $kw, $seed = '' ) {
-		$seen = array();
-		$out  = array();
-		$qs   = array_unique( array_filter( array( $kw, $seed ) ) );
-		// Juga coba per kata (kata kunci panjang jarang cocok persis).
-		foreach ( preg_split( '/\s+/u', (string) $kw ) as $w ) {
-			if ( mb_strlen( $w ) >= 4 ) {
-				$qs[] = $w;
-			}
-		}
-		foreach ( $qs as $q ) {
-			$ids = get_posts( array(
-				'post_type'        => 'post',
-				'post_status'      => 'publish',
-				's'                => $q,
-				'posts_per_page'   => 8,
-				'fields'           => 'ids',
-				'no_found_rows'    => true,
-				'suppress_filters' => true,
-			) );
-			foreach ( $ids as $pid ) {
-				if ( isset( $seen[ $pid ] ) ) {
-					continue;
-				}
-				$seen[ $pid ] = 1;
-				$out[]        = array(
-					'title' => html_entity_decode( get_post_field( 'post_title', $pid ), ENT_QUOTES, 'UTF-8' ),
-					'url'   => get_permalink( $pid ),
-				);
-				if ( count( $out ) >= 12 ) {
-					break 2;
-				}
-			}
-		}
-		return $out;
+	/** Kandidat link internal untuk Ide Artikel: artikel terbit yang relevan dengan judul/keyword. */
+	public static function internal_links( $kw, $seed = '', $title = '', $names = array(), $cats = array() ) {
+		return self::related_posts( trim( $title . "\n" . $kw . "\n" . $seed ), 0, 12, $names, $cats );
 	}
 
-	/** Buang link yang tidak berasal dari daftar link internal (cegah URL karangan AI). */
+	/** Buang semua link yang tidak dari daftar atau anchor-nya tidak nyambung dengan judul tujuan (Ide Artikel tidak boleh link luar). */
 	public static function clean_links( $html, $links ) {
-		$ok = array();
-		foreach ( $links as $l ) {
-			$ok[ untrailingslashit( $l['url'] ) ] = 1;
-		}
-		return preg_replace_callback( '#<a\s[^>]*href=(["\'])(.*?)\1[^>]*>(.*?)</a>#is', function ( $m ) use ( $ok ) {
-			return isset( $ok[ untrailingslashit( html_entity_decode( $m[2] ) ) ] ) ? '<a href="' . esc_url( $m[2] ) . '">' . $m[3] . '</a>' : $m[3];
-		}, $html );
+		return self::clean_internal_links( $html, $links, false );
 	}
 
 	/** Daftar referensi hasil riset web, tautan rel="nofollow". */
@@ -1375,4 +1488,11 @@ class GWP_Writer {
 			update_post_meta( $pid, '_gwp_meta_description', $desc );
 		}
 	}
+}
+
+// Cache tag untuk pencocokan link internal ikut diperbarui saat tag berubah.
+foreach ( array( 'created_post_tag', 'edited_post_tag', 'delete_post_tag' ) as $gwp_h ) {
+	add_action( $gwp_h, function () {
+		delete_transient( 'gwp_link_tags' );
+	} );
 }

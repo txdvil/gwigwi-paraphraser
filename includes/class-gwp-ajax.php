@@ -496,9 +496,10 @@ class GWP_Ajax {
 		// Link internal: artikel situs yang mirip dengan topik sumber.
 		$post_id  = (int) ( $_POST['post_id'] ?? 0 ); // phpcs:ignore
 		$link_src = self::text_param( 'topic_hint' ) . "\n" . $source . "\n" . mb_substr( $text, 0, 4000 );
-		$links    = GWP_Writer::related_posts( $link_src, $post_id );
+		$link_cat = $post_id ? wp_get_post_categories( $post_id ) : array();
+		$links    = GWP_Writer::related_posts( $link_src, $post_id, 10, array(), $link_cat );
 		if ( $links ) {
-			$rules[] = 'LINK INTERNAL: daftar ARTIKEL TERKAIT DI SITUS berisi artikel ' . GWP_Settings::brand() . ' yang mungkin berhubungan. Bila ada yang benar-benar relevan dengan topik (produk, franchise, judul, tokoh, atau event yang sama), sebut dan tautkan 1–3 artikel di dalam kalimat yang alami, misalnya "…seperti yang sebelumnya kami bahas di <a href=\"URL\">teks jangkar</a>". Teks jangkar deskriptif (bukan "klik di sini") dan bukan focus_keyword persis. Pakai URL PERSIS dari daftar; jangan mengarang URL. Bila tidak ada yang relevan, jangan menautkan apa pun.';
+			$rules[] = 'LINK INTERNAL: daftar ARTIKEL TERKAIT DI SITUS berisi artikel ' . GWP_Settings::brand() . ' yang mungkin berhubungan. Bila ada yang benar-benar relevan dengan topik (produk, franchise, judul, tokoh, atau event yang sama), sebut dan tautkan 1–3 artikel di dalam kalimat yang alami, misalnya "…seperti yang sebelumnya kami bahas di <a href=\"URL\">teks jangkar</a>". Teks jangkar deskriptif (bukan "klik di sini"), bukan focus_keyword persis, dan WAJIB memuat nama (tokoh, grup, judul, produk) yang juga tertulis di judul artikel tujuan. Jangan menautkan sebuah nama ke artikel tentang orang/grup/hal lain; link yang anchor-nya tidak nyambung dengan judul tujuan akan dihapus sistem. Pakai URL PERSIS dari daftar; jangan mengarang URL. Bila tidak ada yang relevan, jangan menautkan apa pun.';
 		}
 		$rules[] = 'embargo: periksa SELURUH sumber (body email, lampiran, catatan) untuk embargo/larangan publikasi sebelum waktu tertentu (mis. "EMBARGO", "Under embargo until", "Not for release before", "Hold until", "Untuk disiarkan/dipublikasikan pada", "Embargoed: …"). Jika ada, isi dengan tanggal, jam, dan zona waktunya persis seperti di sumber (misalnya "20 November 2026, 23:00 WIB"); jika tidak ada, isi string kosong. Tanggal acara/peluncuran biasa BUKAN embargo.';
 		$rules[] = 'embargo_iso: bila embargo ada, tulis waktunya dalam format ISO 8601 LENGKAP DENGAN offset zona waktu sumber, mis. "2026-11-20T23:00:00+07:00". Konversi zona: WIB=+07:00, WITA=+08:00, WIT=+09:00, GMT/UTC=+00:00, SGT/MYT/HKT/PHT=+08:00, JST/KST=+09:00, ICT=+07:00, IST=+05:30, CET=+01:00 (CEST musim panas +02:00), BST=+01:00, ET=-05:00 (EDT -04:00), PT=-08:00 (PDT -07:00), AEDT=+11:00. Bila tahun tidak disebut, pakai tahun terdekat ke depan dari tanggal hari ini. Bila hanya tanggal tanpa jam, pakai 00:00. Bila zona tidak disebut, pakai +07:00 dan isi embargo_tz_assumed=true. Tidak ada embargo → string kosong.';
@@ -587,7 +588,7 @@ class GWP_Ajax {
 		$n_links = GWP_Writer::count_internal_links( $content );
 		if ( ! $n_links && $links ) {
 			// AI tidak menautkan apa pun: sisipkan satu "Baca juga" ke artikel yang paling relevan dengan hasil akhir.
-			$after = GWP_Writer::related_posts( ( $res['focus_keyword'] ?? '' ) . ' ' . implode( ' ', (array) ( $res['tags'] ?? array() ) ) . ' ' . ( $res['title'] ?? '' ), $post_id, 1 );
+			$after = GWP_Writer::related_posts( ( $res['title'] ?? '' ) . "\n" . ( $res['focus_keyword'] ?? '' ) . "\n" . mb_substr( wp_strip_all_tags( $content ), 0, 3000 ), $post_id, 1, (array) ( $res['tags'] ?? array() ), array_map( 'intval', (array) ( $res['category_ids'] ?? array() ) ) );
 			if ( $after ) {
 				$content = GWP_Writer::insert_read_also( $content, $after[0], $language );
 				$n_links = 1;

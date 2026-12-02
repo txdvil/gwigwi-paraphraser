@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.34.0
+Stable tag: 1.35.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,12 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.35.0 =
+* Link internal (Parafrase & Ide Artikel) jauh lebih akurat. Kandidat artikel kini dicari berdasarkan NAMA penting (tokoh, grup, judul, produk), bukan kata umum seperti "Panduan", "2026", "jadwal", atau "foto". Nama huruf kecil seperti "aespa" dikenali lewat tag situs.
+* Urutan kandidat mempertimbangkan nama di judul, tag yang sama, dan kategori yang sama. Artikel hanya masuk daftar bila judulnya memuat nama itu.
+* Setiap link yang ditulis AI dicek: teks jangkar harus memuat nama yang ada di judul artikel tujuan. Contoh: "BLACKPINK" tidak boleh menaut ke artikel foto aespa. Link yang tidak nyambung dihapus dan teksnya tetap dipertahankan.
+* "Baca juga" otomatis memakai isi artikel hasil, tag, dan kategorinya.
 
 = 1.34.0 =
 * Kolase listicle anime kini memakai banner judul artikel: gradasi gelap di bawah dan kotak warna merek (default merah GwiGwi #e50012) berisi judul, maksimal 3 baris dan ukuran huruf menyesuaikan. Font: font template GwiGwi Social Card bila terpasang, selain itu Open Sauce Sans (bawaan plugin, lisensi OFL). Banner dan warna bisa diatur di Pengaturan → Gambar.

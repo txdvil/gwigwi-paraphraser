@@ -1132,7 +1132,8 @@
 			imgState.cands = imgState.cands.filter(function (c) { return c.origin === 'doc' || c.att; });
 			var featuredAtt = imgState.featuredIdx >= 0 ? imgState.cands.indexOf(imgState.cands[imgState.featuredIdx]) : -1;
 			list.forEach(function (r) {
-				imgState.cands.push({ origin: r.provider, thumb: r.thumb, full: r.full, fallback: r.thumb, credit: r.credit, safe: r.safe, title: r.title, w: r.width, h: r.height });
+				// ref = halaman asal gambar: banyak situs hanya mengirim file gambar bila Referer-nya halaman mereka sendiri.
+				imgState.cands.push({ origin: r.provider, thumb: r.thumb, full: r.full, fallback: r.thumb, ref: r.page || '', credit: r.credit, safe: r.safe, title: r.title, w: r.width, h: r.height });
 			});
 			imgState.featuredIdx = featuredAtt;
 			imgNote(list.length ? list.length + ' hasil pencarian' : 'tidak ada hasil untuk "' + q + '"');

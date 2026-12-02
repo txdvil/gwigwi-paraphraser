@@ -118,7 +118,7 @@ class GWP_Images {
 			return $path ? $path : new WP_Error( 'gwp_img', 'Sumber gambar tidak valid.' );
 		}
 		$type = wp_get_image_mime( $path );
-		$ext  = array( 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif' );
+		$ext  = self::mimes();
 		if ( ! $type || ! isset( $ext[ $type ] ) || filesize( $path ) > 15 * MB_IN_BYTES ) {
 			@unlink( $path ); // phpcs:ignore
 			return new WP_Error( 'gwp_img', 'File bukan gambar yang didukung.' );
@@ -212,11 +212,16 @@ class GWP_Images {
 			return new WP_Error( 'gwp_img', 'Google Images error: ' . ( $msg ? $msg : 'HTTP ' . $code ) );
 		}
 		$out = array();
+		$rank = array();
 		foreach ( (array) ( $data['images'] ?? array() ) as $r ) {
 			$full  = $r['imageUrl'] ?? '';
 			$thumb = $r['thumbnailUrl'] ?? '';
 			if ( ! $full && ! $thumb ) {
 				continue;
+			}
+			$score = self::file_score( $full, (int) ( $r['imageWidth'] ?? 0 ) );
+			if ( $score < 0 ) {
+				continue; // bukan file gambar yang bisa diunduh (SVG, ikon, media sosial yang butuh login)
 			}
 			$page   = (string) ( $r['link'] ?? '' );
 			$domain = (string) ( $r['domain'] ?? '' );
@@ -236,8 +241,38 @@ class GWP_Images {
 				'credit'   => 'Sumber: ' . ( $domain ? $domain : ( $name ? $name : 'Google Images' ) ),
 				'safe'     => true,
 			);
+			$rank[] = $score;
 		}
-		return $out;
+		// File gambar langsung (.jpg/.png/.webp) di atas; urutan Google dipertahankan di dalam kelompok.
+		$keys = array_keys( $out );
+		usort( $keys, function ( $a, $b ) use ( $rank ) {
+			return ( $rank[ $b ] <=> $rank[ $a ] ) ?: ( $a <=> $b );
+		} );
+		return array_map( function ( $k ) use ( $out ) {
+			return $out[ $k ];
+		}, $keys );
+	}
+
+	/**
+	 * Seberapa besar kemungkinan URL ini file gambar yang bisa diunduh.
+	 * -1 = buang, 2 = berakhiran .jpg/.png/.webp/.gif, 1 = tidak jelas (mis. CDN tanpa ekstensi).
+	 */
+	public static function file_score( $url, $width = 0 ) {
+		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$path = strtolower( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+		if ( preg_match( '~(^|\.)(lookaside\.(fbsbx|instagram)\.com|instagram\.com|tiktok\.com|tiktokcdn\.com|facebook\.com|x\.com|threads\.net|pinimg\.com/originals/.*\.gif)$~', $host ) ) {
+			return -1;
+		}
+		if ( preg_match( '~\.(svg|ico|bmp|tiff?|heic|pdf)$~', $path ) || ( $width && $width < 300 ) ) {
+			return -1;
+		}
+		if ( preg_match( '~\.(jpe?g|png|webp)$~', $path ) ) {
+			return 2;
+		}
+		if ( preg_match( '~\.gif$~', $path ) ) {
+			return 1;
+		}
+		return preg_match( '~\.(php|html?|aspx?)$~', $path ) ? 0 : 1;
 	}
 
 	public static function search_brave( $q ) {
@@ -335,10 +370,10 @@ class GWP_Images {
 		}
 
 		$type = wp_get_image_mime( $tmp['path'] );
-		$ext  = array( 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif' );
+		$ext  = self::mimes();
 		if ( ! $type || ! isset( $ext[ $type ] ) ) {
 			@unlink( $tmp['path'] ); // phpcs:ignore
-			wp_send_json_error( array( 'message' => 'File yang diunduh bukan gambar JPG/PNG/WEBP/GIF.' ) );
+			wp_send_json_error( array( 'message' => 'File yang diunduh bukan gambar JPG/PNG/WEBP/GIF. Coba gambar lain.' ) );
 		}
 
 		$file = array(
@@ -407,7 +442,26 @@ class GWP_Images {
 			@unlink( $tmp ); // phpcs:ignore
 			return new WP_Error( 'gwp_img', 'HTTP ' . $code );
 		}
+		// Banyak situs mengirim halaman HTML (anti-hotlink/login) alih-alih gambar: tolak agar sumber cadangan dicoba.
+		$type = wp_get_image_mime( $tmp );
+		if ( ! $type || ! isset( self::mimes()[ $type ] ) ) {
+			$ct = (string) wp_remote_retrieve_header( $res, 'content-type' );
+			@unlink( $tmp ); // phpcs:ignore
+			return new WP_Error( 'gwp_img', 'bukan file gambar' . ( $ct ? ' (' . strtok( $ct, ';' ) . ')' : '' ) );
+		}
 		return $tmp;
+	}
+
+	/** Format gambar yang diterima (AVIF hanya bila server bisa memprosesnya). */
+	public static function mimes() {
+		static $m = null;
+		if ( null === $m ) {
+			$m = array( 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif' );
+			if ( function_exists( 'wp_image_editor_supports' ) && wp_image_editor_supports( array( 'mime_type' => 'image/avif' ) ) ) {
+				$m['image/avif'] = 'avif';
+			}
+		}
+		return $m;
 	}
 
 	/** Ambil gambar dari data URL (dari file press release) atau URL publik. */
@@ -454,6 +508,6 @@ class GWP_Images {
 			}
 			$last = $path;
 		}
-		return new WP_Error( 'gwp_img', 'Gagal mengunduh gambar (situs mungkin memblokir): ' . $last->get_error_message() );
+		return new WP_Error( 'gwp_img', 'Gambar tidak bisa diambil (situs memblokir atau tautannya bukan file gambar: ' . $last->get_error_message() . '). Coba gambar lain.' );
 	}
 }

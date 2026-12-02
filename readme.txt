@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.31.1
+Stable tag: 1.31.2
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.31.2 =
+* Pencarian gambar: hasil yang berupa file gambar langsung (.jpg/.png/.webp) ditaruh paling atas; SVG, ikon kecil, dan tautan media sosial yang butuh login (Instagram, Facebook, TikTok, X) tidak ditampilkan.
+* Unduhan yang ternyata halaman HTML (anti-hotlink/login) kini ditolak dan otomatis diganti thumbnail Google, sehingga error "File yang diunduh bukan gambar" jauh berkurang. Gambar diunduh dengan Referer halaman asalnya.
+* AVIF diterima bila server mendukungnya.
 
 = 1.31.1 =
 * Paket RSS "K-pop & budaya pop Korea" ditambah 9 sumber: PR Newswire APAC Music (halaman daftar), PR TIMES kata kunci 韓流 dan 韓国, Korea.net Food/Travel, serta sumber ide Yonhap English, K-VIBE, Korea Times K-pop, Seoulbeats, dan K Crush — lengkap dengan kata kunci. Impor ulang paket hanya menambahkan feed yang belum ada.

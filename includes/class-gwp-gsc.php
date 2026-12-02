@@ -556,6 +556,7 @@ class GWP_Gsc {
 				'rising'   => array_slice( $rising, 0, 60 ),
 			),
 		);
+		self::annotate_anime( $data );
 		update_option( self::OPT_DATA, $data, false );
 		return array(
 			'counts' => array_map( 'count', $data['opps'] ),
@@ -712,6 +713,9 @@ class GWP_Gsc {
 				}
 				unset( $o );
 			}
+		}
+		if ( is_array( $data ) ) {
+			self::annotate_anime( $data );
 		}
 		wp_localize_script( 'gwp-seo', 'GWPS', array(
 			'ajax'     => admin_url( 'admin-ajax.php' ),
@@ -884,6 +888,26 @@ class GWP_Gsc {
 		} );
 	}
 
+	/** Tandai kata kunci/artikel yang menyebut anime di CPT Anime (Autonime). */
+	private static function annotate_anime( &$data ) {
+		if ( ! class_exists( 'GWP_Anime' ) || ! GWP_Anime::available() || empty( $data['opps'] ) ) {
+			return;
+		}
+		foreach ( $data['opps'] as &$rows ) {
+			foreach ( $rows as &$o ) {
+				$txt = isset( $o['q'] ) ? $o['q'] : ( ( $o['title'] ?? '' ) . ' ' . implode( ' ', wp_list_pluck( (array) ( $o['queries'] ?? array() ), 'q' ) ) );
+				$hit = GWP_Anime::find_in( $txt, 3 );
+				if ( $hit ) {
+					$o['anime'] = $hit;
+				} else {
+					unset( $o['anime'] );
+				}
+			}
+			unset( $o );
+		}
+		unset( $rows );
+	}
+
 	/** Kata kunci → ide di halaman Ide Artikel (tanpa biaya AI; judul dirapikan saat outline). */
 	public static function ajax_idea() {
 		self::guard();
@@ -915,6 +939,7 @@ class GWP_Gsc {
 			'similar' => GWP_Writer::similar( $q ),
 			'created' => time(),
 			'source'  => $rise ? 'rising' : 'gsc',
+			'anime'   => class_exists( 'GWP_Anime' ) && GWP_Anime::available() ? GWP_Anime::find_in( $q, 5 ) : array(),
 		) );
 		// Tandai di data agar tombol berubah.
 		$data = get_option( self::OPT_DATA );
@@ -994,6 +1019,14 @@ class GWP_Gsc {
 		$brief  = "Judul artikel: {$title}\nTerbit: {$date} · Diubah: {$mod}\nJudul SEO sekarang: " . self::seo_title( $pid ) . "\nMeta description sekarang: " . self::meta_desc( $pid ) . "\n";
 		$brief .= "\nKATA KUNCI DARI SEARCH CONSOLE (28 hari):\n- " . implode( "\n- ", $queries ) . "\n";
 		$brief .= $notes ? "\nCATATAN RISET WEB:\n{$notes}\n" : '';
+		if ( class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) {
+			$an = GWP_Anime::find_in( $title . ' ' . implode( ' ', $queries ) . ' ' . mb_substr( $text, 0, 4000 ), 6 );
+			if ( $an ) {
+				$brief .= "\nHALAMAN ANIME DI SITUS yang terkait (boleh disarankan untuk ditautkan atau dipasang kartunya dengan shortcode [anime_card id=\"ID\"] di bagian baru):\n" . implode( "\n", array_map( function ( $x ) {
+					return '- ' . $x['title'] . ' | ID ' . $x['id'] . ' | ' . $x['url'];
+				}, $an ) ) . "\n";
+			}
+		}
 		$brief .= "\nISI ARTIKEL SEKARANG:\n{$text}";
 		$schema = array(
 			'type'             => 'OBJECT',

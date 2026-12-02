@@ -164,6 +164,12 @@
 			ev.push($('<span class="gwp-wr-ev is-trend">').text('🔥 Dari Google Trends'));
 		}
 		if (it.source === 'web' && !ev.length) { ev.push($('<span class="gwp-wr-ev">').text('🌐 Dari riset web')); }
+		if (it.anime && it.anime.length) {
+			ev.push($('<span class="gwp-wr-ev is-anime">').attr('title', 'Ada di database anime situs:\n' + it.anime.map(function (x) { return x.title; }).join('\n'))
+				.text('🎬 ' + (it.anime.length === 1 ? it.anime[0].title : it.anime.length + ' anime di database')));
+		} else if (it.source === 'anime') {
+			ev.push($('<span class="gwp-wr-ev is-anime">').text('🎬 Dari database anime'));
+		}
 		if (ev.length) { $c.append($('<p class="gwp-wr-evs">').append(ev)); }
 
 		var meta = [];
@@ -259,8 +265,9 @@
 			var seed = $.trim($('#gwp_wr_seed').val());
 			var gsc = $('#gwp_wr_gsc').is(':checked');
 			var trends = $('#gwp_wr_trends').is(':checked');
-			if (!seed && !gsc && !trends) {
-				status('Isi topik, atau centang Search Console / Google Trends untuk ide tanpa topik.', 'error');
+			var anime = $('#gwp_wr_anime').is(':checked');
+			if (!seed && !gsc && !trends && !anime) {
+				status('Isi topik, atau centang Search Console / Google Trends / database anime untuk ide tanpa topik.', 'error');
 				$('#gwp_wr_seed').trigger('focus');
 				return;
 			}
@@ -270,6 +277,7 @@
 			if (gsc) { src.push('Search Console'); }
 			if (trends) { src.push('Google Trends'); }
 			if (web) { src.push('riset web'); }
+			if (anime) { src.push('database anime'); }
 			var label = 'Mencari ide' + (src.length ? ' (' + src.join(', ') + ')' : '') + '…';
 			status('<span class="spinner is-active"></span> ' + label, 'busy');
 			runJob('gwp_wr_ideas', {
@@ -279,6 +287,7 @@
 				web: web ? 1 : 0,
 				gsc: gsc ? 1 : 0,
 				trends: trends ? 1 : 0,
+				anime: anime ? 1 : 0,
 				geo: $('#gwp_wr_geo').val()
 			}, function (sec) {
 				status('<span class="spinner is-active"></span> ' + label + ' ' + sec + ' detik', 'busy');

@@ -17,6 +17,11 @@ class GWP_Writer {
 	const KEEP  = 150;
 	const STALE = 900; // detik: proses dianggap macet setelah 15 menit.
 
+	/** Aturan AI: manfaatkan anime yang ada di CPT Anime (boleh juga di luar database). */
+	public static function anime_rule() {
+		return 'DATABASE ANIME: situs punya halaman untuk anime di daftar DATABASE ANIME. UTAMAKAN ide yang memanfaatkan anime di database itu — mis. listicle_anime per genre/musim/studio/tema ("10 Anime Isekai Terbaik …"), panduan atau urutan nonton, explainer tentang anime tertentu, perbandingan dua anime, rekomendasi "mirip X" — sebab artikel itu bisa memasang kartu anime dan menautkan halaman anime di situs. Tulis judul anime persis seperti di database. Ide tentang anime atau topik di luar database tetap boleh bila datanya (Search Console/Trends) mendukung atau untuk melengkapi daftar.';
+	}
+
 	public static function formats() {
 		$f = array(
 			'listicle'     => 'Listicle',
@@ -143,6 +148,9 @@ class GWP_Writer {
 						<label><input type="checkbox" id="gwp_wr_trends"> 🔥 Google Trends — topik viral hari ini di
 							<select id="gwp_wr_geo"><?php foreach ( GWP_Trends::geo_options() as $gk => $gv ) : ?><option value="<?php echo esc_attr( $gk ); ?>" <?php selected( implode( ',', GWP_Settings::trends_geos() ), $gk ); ?>><?php echo esc_html( $gv ); ?></option><?php endforeach; ?></select></label>
 						<label><input type="checkbox" id="gwp_wr_web" checked> 🌐 Riset web — tren &amp; pertanyaan populer tentang topik (ada biaya pencarian kecil)</label>
+						<?php if ( class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) : ?>
+							<label><input type="checkbox" id="gwp_wr_anime" checked> 🎬 Database anime (CPT Anime, <?php echo (int) wp_count_posts( GWP_Anime::post_type() )->publish; ?> judul) — utamakan anime yang sudah ada di situs</label>
+						<?php endif; ?>
 					</div>
 					<p class="description">Topik boleh dikosongkan bila Search Console atau Google Trends dicentang: ide diambil dari kata kunci yang belum punya artikel, yang sedang naik, dan topik viral yang relevan.</p>
 					<p>
@@ -229,6 +237,7 @@ class GWP_Writer {
 				'outline'  => $r['outline'] ?? '',
 				'sources'  => array_values( (array) ( $r['sources'] ?? array() ) ),
 				'similar'  => array_values( (array) ( $r['similar'] ?? array() ) ),
+				'anime'    => array_values( (array) ( $r['anime'] ?? array() ) ),
 				'source'   => $r['source'] ?? '',
 				'gsc'      => ! empty( $r['gsc'] ) && is_array( $r['gsc'] ) ? $r['gsc'] : null,
 				'trend'    => $r['trend'] ?? null,
@@ -310,8 +319,9 @@ class GWP_Writer {
 			$gsc    = $flag( 'gsc' ) && GWP_Gsc::connected();
 			$trends = $flag( 'trends' );
 			$geos   = array_values( array_intersect( array_map( 'strtoupper', explode( ',', self::param( 'geo' ) ) ), array_keys( GWP_Trends::geos() ) ) );
-			if ( '' === $seed && ! $gsc && ! $trends ) {
-				wp_send_json_error( array( 'message' => 'Isi topik, atau centang Search Console / Google Trends untuk ide tanpa topik.' ) );
+			$anime = $flag( 'anime' ) && class_exists( 'GWP_Anime' ) && GWP_Anime::available();
+			if ( '' === $seed && ! $gsc && ! $trends && ! $anime ) {
+				wp_send_json_error( array( 'message' => 'Isi topik, atau centang Search Console / Google Trends / database anime untuk ide tanpa topik.' ) );
 			}
 			$args = array(
 				'seed'   => $seed,
@@ -320,6 +330,7 @@ class GWP_Writer {
 				'web'    => $flag( 'web' ),
 				'gsc'    => $gsc,
 				'trends' => $trends,
+				'anime'  => $anime,
 				'geos'   => $geos ? $geos : array( 'ID' ),
 			);
 		} else {
@@ -458,7 +469,8 @@ class GWP_Writer {
 			}
 		}
 
-		if ( '' === $seed && '' === $gsc_txt && '' === $rise_txt && '' === $trend_txt ) {
+		$anime_txt = ! empty( $a['anime'] ) ? GWP_Anime::catalog_text( $seed, 150 ) : '';
+		if ( '' === $seed && '' === $gsc_txt && '' === $rise_txt && '' === $trend_txt && '' === $anime_txt ) {
 			return new WP_Error( 'gwp_wr', 'Tidak ada bahan ide: isi topik, atau pastikan Search Console / Google Trends bisa diambil. ' . implode( ' ', $warn ) );
 		}
 
@@ -475,7 +487,7 @@ class GWP_Writer {
 			'focus_keyword: 2–4 kata yang benar-benar diketik orang di Google. Bila ide menargetkan kata kunci dari Search Console, pakai kata kunci itu (boleh dirapikan) sebagai focus_keyword dan isi target_query dengan kata kunci aslinya persis.',
 			'angle: 1 kalimat sudut pandang/isi yang membuat artikel ini berbeda.',
 			'Hindari ide yang sama dengan judul artikel yang sudah ada di situs.',
-			'source: gsc = dari kata kunci Search Console (28/90 hari); rising = dari kata kunci yang SEDANG NAIK; trend = dari Google Trends; web = dari riset web; ai = ide sendiri.',
+			'source: gsc = dari kata kunci Search Console (28/90 hari); rising = dari kata kunci yang SEDANG NAIK; trend = dari Google Trends; web = dari riset web; anime = dari DATABASE ANIME situs; ai = ide sendiri.',
 		);
 		if ( $gsc_txt || $rise_txt ) {
 			$rules[] = 'PRIORITAS UTAMA: kata kunci Search Console yang impresinya besar tapi posisinya > 10 atau "belum ada artikel yang pas" — situs sudah dipercaya Google untuk topik itu, jadi artikel khusus berpeluang besar ranking. Kata kunci yang sudah ditangani artikel yang pas (posisi ≤ 10) jangan dijadikan ide baru. Gabungkan kata kunci yang maksudnya sama menjadi satu ide.';
@@ -485,6 +497,9 @@ class GWP_Writer {
 		}
 		if ( $trend_txt ) {
 			$rules[] = 'GOOGLE TRENDS: pilih HANYA topik yang benar-benar relevan dengan niche ' . $brand . ' (' . GWP_Settings::niche() . '). Abaikan topik di luar niche itu, terutama politik, kriminal, bencana, dan olahraga/gosip yang tidak berkaitan. Bila tidak ada yang relevan, jangan memaksakan. Ide dari tren boleh timely (explainer/panduan cepat) — tapi tetap sudut pandang yang berguna, bukan menyalin berita.';
+		}
+		if ( $anime_txt ) {
+			$rules[] = self::anime_rule();
 		}
 		if ( ! $rise_txt && ! $trend_txt ) {
 			$rules[] = 'Utamakan topik EVERGREEN (tetap relevan berbulan-bulan); jangan mengusulkan berita sesaat (rumor, rilis minggu ini).';
@@ -499,8 +514,9 @@ class GWP_Writer {
 		$brief .= $existing ? "\nJUDUL ARTIKEL YANG SUDAH ADA DI SITUS (jangan diulang):\n- " . implode( "\n- ", wp_list_pluck( $existing, 'title' ) ) . "\n" : '';
 		$brief .= $done_kw ? "\nKATA KUNCI/JUDUL YANG SUDAH DIBUATKAN DRAFT (jangan diulang):\n- " . implode( "\n- ", $done_kw ) . "\n" : '';
 		$brief .= $notes ? "\nHASIL RISET WEB (tren & pertanyaan populer):\n{$notes}\n" : '';
+		$brief .= $anime_txt ? "\nDATABASE ANIME DI SITUS (judul | info | genre/musim/studio, yang paling relevan dulu):\n{$anime_txt}\n" : '';
 
-		$sources = array( 'gsc', 'rising', 'trend', 'web', 'ai' );
+		$sources = array( 'gsc', 'rising', 'trend', 'web', 'anime', 'ai' );
 		$schema  = array(
 			'type'       => 'OBJECT',
 			'properties' => array(
@@ -552,6 +568,7 @@ class GWP_Writer {
 				'gsc'     => $ev,
 				'trend'   => $trend,
 				'similar' => self::similar( $kw ? $kw : $title ),
+				'anime'   => ! empty( $a['anime'] ) ? GWP_Anime::find_in( $title . ' ' . $kw . ' ' . $target . ' ' . ( $idea['angle'] ?? '' ), 8 ) : array(),
 				'created' => $now - $i, // urutan tetap sesuai usulan AI
 			) );
 			$n++;
@@ -750,6 +767,10 @@ class GWP_Writer {
 			'tags: 3–8 tag singkat. UTAMAKAN tag yang sudah ada di situs dengan ejaan persis sama.',
 			'category_ids: pilih 1–2 ID kategori yang PALING sesuai, HANYA dari daftar kategori situs. Jangan mengarang ID.',
 		);
+		// Artikel non-listicle tentang anime yang ada di database: pasang kartu Autonime untuk anime itu.
+		if ( 'listicle_anime' !== $fmt && ! empty( $r['anime'] ) && class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) {
+			$rules[] = 'KARTU ANIME: anime berikut punya halaman di situs: ' . implode( '; ', wp_list_pluck( $r['anime'], 'title' ) ) . '. Untuk anime yang benar-benar dibahas, sisipkan SATU KALI paragraf penanda <p>[[ANIME: judul persis seperti di daftar | ]]</p> tepat setelah paragraf pertama yang membahasnya (maks. 5 penanda). Sistem menggantinya dengan kartu anime dan gambar — jangan menulis gambar sendiri.';
+		}
 		$system = GWP_Settings::style_prompt() . "\n\nATURAN:\n- " . implode( "\n- ", $rules );
 
 		$catlst = array();

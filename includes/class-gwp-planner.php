@@ -110,6 +110,9 @@ class GWP_Planner {
 						<label><input type="checkbox" id="gwp_pl_trends" checked> 🔥 Google Trends di
 							<select id="gwp_pl_geo"><?php foreach ( GWP_Trends::geo_options() as $gk => $gv ) : ?><option value="<?php echo esc_attr( $gk ); ?>" <?php selected( implode( ',', GWP_Settings::trends_geos() ), $gk ); ?>><?php echo esc_html( $gv ); ?></option><?php endforeach; ?></select></label>
 						<label><input type="checkbox" id="gwp_pl_web"> 🌐 Riset web: rilis, event, dan musim minggu depan di niche ini (ada biaya pencarian kecil)</label>
+						<?php if ( class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) : ?>
+							<label><input type="checkbox" id="gwp_pl_anime" checked> 🎬 Database anime (CPT Anime): utamakan anime yang sudah ada di situs</label>
+						<?php endif; ?>
 					</div>
 					<p>
 						<button type="button" class="button button-primary" id="gwp_pl_go" <?php disabled( ! GWP_AI::has_key() ); ?>>Buat rencana 7 hari</button>
@@ -156,6 +159,7 @@ class GWP_Planner {
 			'gsc'    => ! empty( $_POST['gsc'] ) && GWP_Gsc::connected(), // phpcs:ignore
 			'trends' => ! empty( $_POST['trends'] ), // phpcs:ignore
 			'web'    => ! empty( $_POST['web'] ), // phpcs:ignore
+			'anime'  => ! empty( $_POST['anime'] ) && class_exists( 'GWP_Anime' ) && GWP_Anime::available(), // phpcs:ignore
 			'geos'   => $geos ? $geos : GWP_Settings::trends_geos(),
 		);
 		$job = strtolower( wp_generate_password( 20, false, false ) );
@@ -230,6 +234,7 @@ class GWP_Planner {
 			'source'    => $it['source'],
 			'gsc'       => $it['gsc'] ?? null,
 			'trend'     => $it['trend'] ?? null,
+			'anime'     => $it['anime'] ?? array(),
 			'similar'   => GWP_Writer::similar( $it['kw'] ? $it['kw'] : $it['title'] ),
 			'created'   => time(),
 			'plan_date' => $it['date'],
@@ -348,6 +353,8 @@ class GWP_Planner {
 			}
 		}
 
+		$anime_txt = ! empty( $a['anime'] ) ? GWP_Anime::catalog_text( $a['focus'], 150 ) : '';
+
 		$total = 7 * $a['per'];
 		$rules = array(
 			"Buat TEPAT {$total} rencana artikel: {$a['per']} per hari untuk 7 hari (day_index 0–6).",
@@ -358,12 +365,15 @@ class GWP_Planner {
 			'PENJADWALAN: konten timely ditempatkan di hari yang paling pas (sebelum/tepat saat event atau rilis). Evergreen yang berat (panduan, listicle panjang) cocok di awal pekan; konten ringan di akhir pekan.',
 			'format: pilih dari ' . implode( ', ', array_keys( $fmts ) ) . '. Untuk type update, format = format artikel lama yang paling dekat.',
 			'category_id: HANYA dari daftar KATEGORI SITUS.',
-			'source: gsc (kata kunci tanpa artikel), rising (kata kunci sedang naik), trend (Google Trends), web (riset web), update (artikel lama), ai (ide sendiri). target_query: kata kunci Search Console/Trends yang dibidik persis (kosong bila tidak ada).',
+			'source: gsc (kata kunci tanpa artikel), rising (kata kunci sedang naik), trend (Google Trends), web (riset web), anime (DATABASE ANIME situs), update (artikel lama), ai (ide sendiri). target_query: kata kunci Search Console/Trends yang dibidik persis (kosong bila tidak ada).',
 			'update_post_id: untuk type update isi post_id dari daftar ARTIKEL LAMA dan judul = rencana perubahan singkat (mis. "Perbarui: tambah bagian …"); selain itu 0.',
 			'reason: 1 kalimat kenapa artikel ini dipilih dan dijadwalkan di hari itu (sebut datanya, mis. "390 impresi posisi 14" atau "trending di Jepang").',
 			'Jangan mengulang judul yang sudah ada di situs atau yang sudah ada di daftar Ide Artikel.',
 			'summary: 2–3 kalimat strategi minggu ini.',
 		);
+		if ( $anime_txt ) {
+			$rules[] = GWP_Writer::anime_rule() . ' Dalam satu minggu, sertakan beberapa rencana berbasis DATABASE ANIME (source anime) dengan format yang bervariasi.';
+		}
 		$system = 'Anda editor kepala & ahli SEO untuk media online ' . $brand . ' (niche: ' . GWP_Settings::niche() . ') dengan pembaca Indonesia. Tugas: menyusun content plan mingguan yang seimbang antara traffic SEO jangka panjang, momentum tren, dan variasi.' . "\nATURAN:\n- " . implode( "\n- ", $rules );
 
 		$day_lines = array();
@@ -376,6 +386,7 @@ class GWP_Planner {
 		$brief .= $seo_txt ? "\nDATA SEARCH CONSOLE:\n{$seo_txt}\n" : "\n(Data Search Console tidak tersedia: buat evergreen dari topik yang umum dicari di niche ini.)\n";
 		$brief .= $trend_txt ? "\nGOOGLE TRENDS — SEDANG MELONJAK:\n{$trend_txt}\n" : '';
 		$brief .= $notes ? "\nRISET WEB (rilis, event, musim periode ini):\n{$notes}\n" : '';
+		$brief .= $anime_txt ? "\nDATABASE ANIME DI SITUS (judul | info | genre/musim/studio):\n{$anime_txt}\n" : '';
 		$brief .= $titles ? "\nJUDUL TERBARU DI SITUS (30 hari; jangan diulang, dan lihat variasinya):\n- " . implode( "\n- ", array_slice( $titles, 0, 50 ) ) . "\n" : '';
 		$brief .= $pending ? "\nSUDAH ADA DI IDE ARTIKEL (jangan diulang):\n- " . implode( "\n- ", array_slice( $pending, 0, 40 ) ) . "\n" : '';
 
@@ -394,7 +405,7 @@ class GWP_Planner {
 							'format'         => array( 'type' => 'STRING', 'enum' => array_keys( $fmts ) ),
 							'type'           => array( 'type' => 'STRING', 'enum' => array_keys( self::types() ) ),
 							'category_id'    => array( 'type' => 'INTEGER' ),
-							'source'         => array( 'type' => 'STRING', 'enum' => array( 'gsc', 'rising', 'trend', 'web', 'update', 'ai' ) ),
+							'source'         => array( 'type' => 'STRING', 'enum' => array( 'gsc', 'rising', 'trend', 'web', 'anime', 'update', 'ai' ) ),
 							'target_query'   => array( 'type' => 'STRING' ),
 							'update_post_id' => array( 'type' => 'INTEGER' ),
 							'reason'         => array( 'type' => 'STRING' ),
@@ -428,7 +439,7 @@ class GWP_Planner {
 			}
 			$kw     = sanitize_text_field( $x['focus_keyword'] ?? '' );
 			$target = sanitize_text_field( $x['target_query'] ?? '' );
-			$src    = in_array( $x['source'] ?? '', array( 'gsc', 'rising', 'trend', 'web', 'update', 'ai' ), true ) ? $x['source'] : 'ai';
+			$src    = in_array( $x['source'] ?? '', array( 'gsc', 'rising', 'trend', 'web', 'anime', 'update', 'ai' ), true ) ? $x['source'] : 'ai';
 			$cid    = (int) ( $x['category_id'] ?? 0 );
 			$k      = 'p' . strtolower( wp_generate_password( 8, false, false ) );
 			$items[ $k ] = array(
@@ -448,6 +459,7 @@ class GWP_Planner {
 				'update_pid' => $upd,
 				'gsc'        => GWP_Writer::evidence( $gsc_rows, $kw, $target ),
 				'trend'      => 'trend' === $src ? GWP_Writer::trend_match( $trends, $title . ' ' . $kw . ' ' . $target ) : null,
+				'anime'      => ! empty( $a['anime'] ) ? GWP_Anime::find_in( $title . ' ' . $kw . ' ' . $target . ' ' . ( $x['reason'] ?? '' ), 8 ) : array(),
 				'status'     => 'plan',
 			);
 		}
@@ -462,7 +474,7 @@ class GWP_Planner {
 			'summary' => sanitize_textarea_field( $res['summary'] ?? '' ),
 			'warn'    => implode( ' ', $warn ),
 			'note'    => GWP_AI::$note,
-			'used'    => array( 'gsc' => count( $gsc_rows ), 'trends' => count( $trends ), 'web' => '' !== $notes ),
+			'used'    => array( 'gsc' => count( $gsc_rows ), 'trends' => count( $trends ), 'web' => '' !== $notes, 'anime' => $anime_txt ? count( GWP_Anime::catalog( 150 ) ) : 0 ),
 			'items'   => $items,
 		) );
 		return true;

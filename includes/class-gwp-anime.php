@@ -209,4 +209,154 @@ class GWP_Anime {
 		}, (string) $content );
 		return array( 'content' => $out, 'notes' => $notes, 'thumb' => $first );
 	}
+
+	/* ---------- Katalog CPT anime untuk ide artikel, Content Planner & Peluang SEO ---------- */
+
+	private static function meta_key( $opt, $default ) {
+		$v = get_option( $opt );
+		return $v ? $v : $default;
+	}
+
+	/**
+	 * Anime yang sudah terbit di CPT, ringkas (judul, judul Inggris, mulai tayang, episode, skor, taksonomi).
+	 * Diurutkan: terbaru dulu, lalu ditambah yang skornya tertinggi. Hasil disimpan 1 jam.
+	 */
+	public static function catalog( $max = 150 ) {
+		if ( ! self::available() ) {
+			return array();
+		}
+		$ck  = 'gwp_anime_catalog_' . $max;
+		$hit = get_transient( $ck );
+		if ( is_array( $hit ) ) {
+			return $hit;
+		}
+		$pt    = self::post_type();
+		$k_en  = self::meta_key( 'english', 'english' );
+		$k_st  = self::meta_key( 'start_date', 'start_date' );
+		$k_ep  = self::meta_key( 'episode', 'episode' );
+		$k_rt  = self::meta_key( 'rating', 'rating' );
+		$taxes = array_diff( get_object_taxonomies( $pt ), array( 'post_format' ) );
+		$ids   = get_posts( array( 'post_type' => $pt, 'post_status' => 'publish', 'posts_per_page' => $max, 'orderby' => 'date', 'order' => 'DESC', 'fields' => 'ids', 'no_found_rows' => true, 'suppress_filters' => true ) );
+		$top   = get_posts( array( 'post_type' => $pt, 'post_status' => 'publish', 'posts_per_page' => 40, 'meta_key' => $k_rt, 'orderby' => 'meta_value_num', 'order' => 'DESC', 'fields' => 'ids', 'no_found_rows' => true, 'suppress_filters' => true ) ); // phpcs:ignore
+		$ids   = array_slice( array_values( array_unique( array_merge( $ids, $top ) ) ), 0, $max + 40 );
+		$out   = array();
+		foreach ( $ids as $id ) {
+			$terms = array();
+			foreach ( $taxes as $tx ) {
+				$names = wp_get_post_terms( $id, $tx, array( 'fields' => 'names' ) );
+				if ( ! is_wp_error( $names ) && $names ) {
+					$names = array_values( array_filter( $names, function ( $n ) {
+						return ! preg_match( '~^(n[-/ ]?a|none|unknown|-)$~i', trim( $n ) );
+					} ) );
+					if ( $names ) {
+						$terms[ $tx ] = array_slice( $names, 0, 5 );
+					}
+				}
+			}
+			$out[] = array(
+				'id'      => (int) $id,
+				'title'   => html_entity_decode( get_the_title( $id ), ENT_QUOTES, 'UTF-8' ),
+				'english' => (string) get_post_meta( $id, $k_en, true ),
+				'start'   => (string) get_post_meta( $id, $k_st, true ),
+				'eps'     => (string) get_post_meta( $id, $k_ep, true ),
+				'rating'  => (string) get_post_meta( $id, $k_rt, true ),
+				'terms'   => $terms,
+			);
+		}
+		set_transient( $ck, $out, HOUR_IN_SECONDS );
+		return $out;
+	}
+
+	/** Baris katalog untuk prompt AI. Anime yang cocok dengan $topic ditaruh paling atas. */
+	public static function catalog_text( $topic = '', $max = 150 ) {
+		$cat = self::catalog( $max );
+		if ( ! $cat ) {
+			return '';
+		}
+		if ( '' !== trim( $topic ) ) {
+			$hit = array();
+			foreach ( $cat as $i => $a ) {
+				if ( self::matches( $a, $topic ) ) {
+					$hit[] = $a;
+					unset( $cat[ $i ] );
+				}
+			}
+			$cat = array_merge( $hit, $cat );
+		}
+		$lines = array();
+		foreach ( array_slice( $cat, 0, $max ) as $a ) {
+			$bits = array();
+			if ( $a['english'] && self::norm( $a['english'] ) !== self::norm( $a['title'] ) ) {
+				$bits[] = 'EN: ' . $a['english'];
+			}
+			foreach ( array( 'start' => 'tayang ', 'eps' => 'eps ', 'rating' => 'skor ' ) as $k => $lbl ) {
+				if ( '' !== $a[ $k ] ) {
+					$bits[] = $lbl . $a[ $k ];
+				}
+			}
+			foreach ( $a['terms'] as $tx => $names ) {
+				$bits[] = $tx . ': ' . implode( ', ', $names );
+			}
+			$lines[] = '- ' . $a['title'] . ( $bits ? ' | ' . implode( ' | ', $bits ) : '' );
+		}
+		return implode( "\n", $lines );
+	}
+
+	/** Kata pembeda judul (≥4 huruf, bukan kata umum). */
+	private static function tokens( $s ) {
+		static $stop = null;
+		if ( null === $stop ) {
+			$stop = array_flip( array( 'season', 'part', 'movie', 'the', 'and', 'with', 'from', 'that', 'this', 'final', 'new', 'series', 'anime', 'shin', 'kono', 'sono', 'wa', 'ga', 'wo', 'ni', 'de', 'no', 'to', 'kara', 'made', 'nai', 'desu', 'boku', 'watashi', 'kimi', 'ore', 'sekai', 'isekai', 'tensei', 'monogatari', 'second', 'third', 'cour', 'special', 'episode', 'world', 'story', 'love', 'life', 'game', 'kun', 'chan', 'san', 'sama', 'hero', 'girl', 'girls', 'boys', 'days', 'time', 'your', 'yang' ) );
+		}
+		$t = array();
+		foreach ( explode( ' ', self::norm( $s ) ) as $w ) {
+			if ( mb_strlen( $w ) >= 4 && ! isset( $stop[ $w ] ) && ! ctype_digit( $w ) ) {
+				$t[] = $w;
+			}
+		}
+		return $t;
+	}
+
+	/** Apakah teks (kata kunci/judul) menyebut anime ini? */
+	public static function matches( $a, $text ) {
+		$n = ' ' . self::norm( $text ) . ' ';
+		foreach ( array( $a['title'], $a['english'] ) as $t ) {
+			$tn = self::norm( $t );
+			if ( '' !== $tn && mb_strlen( $tn ) >= 4 && false !== mb_strpos( $n, ' ' . $tn . ' ' ) ) {
+				return true;
+			}
+		}
+		// Kata pembeda judul, mis. "frieren" dari "Sousou no Frieren". Judul pendek: semua kata harus ada.
+		$tok = array_unique( array_merge( self::tokens( $a['title'] ), self::tokens( $a['english'] ) ) );
+		foreach ( $tok as $w ) {
+			if ( mb_strlen( $w ) >= 5 && false !== mb_strpos( $n, ' ' . $w . ' ' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Anime di katalog yang disebut sebuah teks (maks. $max), dengan tautan. */
+	public static function find_in( $text, $max = 5 ) {
+		$out = array();
+		foreach ( self::catalog() as $a ) {
+			if ( self::matches( $a, $text ) ) {
+				$out[] = array( 'id' => $a['id'], 'title' => $a['title'], 'url' => get_permalink( $a['id'] ) );
+				if ( count( $out ) >= $max ) {
+					break;
+				}
+			}
+		}
+		return $out;
+	}
 }
+
+// Katalog anime disimpan 1 jam; segarkan saat ada anime yang disimpan/dihapus.
+add_action( 'save_post', function ( $id, $post ) {
+	if ( $post && class_exists( 'GWP_Anime' ) && GWP_Anime::post_type() === $post->post_type ) {
+		delete_transient( 'gwp_anime_catalog_150' );
+	}
+}, 10, 2 );
+add_action( 'deleted_post', function () {
+	delete_transient( 'gwp_anime_catalog_150' );
+} );

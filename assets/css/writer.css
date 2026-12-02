@@ -92,3 +92,4 @@
 .gwp-wr-metric label { display: inline-flex; align-items: center; gap: 4px; }
 .gwp-wr-metric input[type=number] { width: 70px; }
 .gwp-wr-presets .button-link { text-decoration: none; }
+.gwp-wr-ev.is-anime, .gwp-pl-ev.is-anime { background: #f3eefc; color: #5b2a9a; }

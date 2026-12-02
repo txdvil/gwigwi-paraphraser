@@ -3,7 +3,7 @@
 	'use strict';
 	var P = window.GWPP || {};
 	var $out = $('#gwp_pl_out');
-	var SRC = { gsc: '📈 SEO', rising: '📈 Naik', trend: '🔥 Trends', web: '🌐 Web', update: '♻️ Update', ai: '💡 Ide' };
+	var SRC = { gsc: '📈 SEO', rising: '📈 Naik', trend: '🔥 Trends', web: '🌐 Web', anime: '🎬 Anime', update: '♻️ Update', ai: '💡 Ide' };
 
 	function esc(s) { return $('<div>').text(s == null ? '' : String(s)).html(); }
 	function status(msg, cls) {
@@ -16,6 +16,7 @@
 	function evidence(it) {
 		var h = '';
 		if (it.gsc && it.gsc.imp) { h += '<span class="gwp-pl-ev">📈 ' + esc(it.gsc.imp) + ' impresi · posisi ' + esc(it.gsc.pos) + '</span>'; }
+		if (it.anime && it.anime.length) { h += '<span class="gwp-pl-ev is-anime" title="' + esc(it.anime.map(function (x) { return x.title; }).join('\n')) + '">🎬 ' + esc(it.anime.length === 1 ? it.anime[0].title : it.anime.length + ' anime di database') + '</span>'; }
 		if (it.trend) { h += '<span class="gwp-pl-ev">🔥 ' + esc(it.trend.title) + (it.trend.traffic ? ' · ' + esc(it.trend.traffic) : '') + '</span>'; }
 		return h;
 	}
@@ -65,6 +66,7 @@
 			if (plan.used.gsc) { used.push('📈 ' + plan.used.gsc + ' kata kunci Search Console'); }
 			if (plan.used.trends) { used.push('🔥 ' + plan.used.trends + ' topik Google Trends'); }
 			if (plan.used.web) { used.push('🌐 riset web'); }
+			if (plan.used.anime) { used.push('🎬 ' + plan.used.anime + ' anime di database'); }
 		}
 		if (used.length) { h += '<p class="description">Bahan: ' + used.join(' · ') + '</p>'; }
 		if (plan.warn) { h += '<p class="gwp-wr-status is-warn">⚠ ' + esc(plan.warn) + '</p>'; }
@@ -100,7 +102,7 @@
 		post('gwp_plan_start', {
 			start: $('#gwp_pl_start').val(), per: $('#gwp_pl_per').val(), focus: $('#gwp_pl_focus').val(),
 			gsc: $('#gwp_pl_gsc').is(':checked') ? 1 : 0, trends: $('#gwp_pl_trends').is(':checked') ? 1 : 0,
-			web: $('#gwp_pl_web').is(':checked') ? 1 : 0, geo: $('#gwp_pl_geo').val()
+			web: $('#gwp_pl_web').is(':checked') ? 1 : 0, anime: $('#gwp_pl_anime').is(':checked') ? 1 : 0, geo: $('#gwp_pl_geo').val()
 		}).done(function (r) {
 			if (r && r.success && r.data && r.data.job) { poll(r.data.job); }
 			else { $b.prop('disabled', false); status((r && r.data && r.data.message) || 'Gagal memulai.', 'error'); }

@@ -143,8 +143,20 @@
 		return $tb;
 	}
 
+	function animeChip(r) {
+		if (!r.anime || !r.anime.length) { return null; }
+		var $p = $('<p class="gwp-wr-meta">').append('<span class="gwp-wr-ev is-anime">🎬 Ada di database anime</span> ');
+		r.anime.forEach(function (a, k) {
+			if (k) { $p.append(', '); }
+			$p.append($('<a target="_blank" rel="noopener">').attr('href', a.url).text(a.title));
+		});
+		return $p;
+	}
+
 	function card(r, i) {
 		var $c = $('<div class="gwp-wr-card gwp-seo-card">').attr('data-i', i);
+		var _chip = animeChip(r);
+		if (_chip) { setTimeout(function () { $c.children('h3').first().after(_chip); }, 0); }
 		if (tab === 'gap') {
 			$c.append($('<h3 class="gwp-wr-title">').text(r.q));
 			$c.append('<p class="gwp-wr-meta">' + num(r.imp) + ' impresi · ' + num(r.clk) + ' klik · posisi rata-rata ' + r.pos + '</p>');

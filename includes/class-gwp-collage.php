@@ -267,6 +267,9 @@ class GWP_Collage {
 
 	/** Simpan kanvas GD sebagai JPEG di Media Library. */
 	private static function save( $canvas, $post_id, $title, $alt, $caption, $suffix ) {
+		$title = GWP_Images::clean_label( $title, $post_id );
+		$alt   = GWP_Images::clean_label( $alt, $post_id );
+		$title = '' !== $title ? $title : ( '' !== $alt ? $alt : 'gambar' );
 		$up = wp_upload_dir();
 		if ( ! empty( $up['error'] ) ) {
 			imagedestroy( $canvas );

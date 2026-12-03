@@ -14,29 +14,238 @@ class GWP_Images {
 		// Judul gambar: ikuti judul artikel (bukan "Auto Draft").
 		add_action( 'save_post', array( __CLASS__, 'retitle_attachments' ), 20, 2 );
 		add_action( 'admin_init', array( __CLASS__, 'fix_old_titles' ) );
+		add_action( 'wp_ajax_gwp_fix_media_names', array( __CLASS__, 'ajax_fix_names' ) );
 	}
 
 	/** Judul yang dianggap "belum diberi nama". */
 	public static function is_generic_title( $t ) {
-		$t = strtolower( trim( (string) $t ) );
-		return '' === $t || in_array( $t, array( 'auto draft', 'auto-draft', 'gwigwi-image', 'gwigwi', 'youtube video player' ), true ) || (bool) preg_match( '/^(gwigwi-image|auto-draft|youtube-[a-z0-9_-]{11})(-\d+)?$/', $t );
+		$t = strtolower( trim( str_replace( '_', ' ', (string) $t ) ) );
+		return '' === $t || in_array( $t, array( 'auto draft', 'auto-draft', 'autodraft', 'gwigwi-image', 'gwigwi image', 'gwigwi', 'gambar', 'image', 'youtube video player', 'untitled' ), true ) || (bool) preg_match( '/^(gwigwi[- ]image|auto[- ]?draft|gambar|youtube-[a-z0-9_-]{11})([- ](\d+|featured|kolase|kolase-portrait|portrait|scaled|\d+x\d+))*$/', $t );
+	}
+
+	/** Nama file (tanpa ekstensi & akhiran ukuran) yang generik, mis. Auto_Draft_1.jpg, auto-draft-featured.jpg, gwigwi-image-2.jpg. */
+	public static function is_generic_file( $path ) {
+		$stem = pathinfo( (string) $path, PATHINFO_FILENAME );
+		return '' !== $stem && self::is_generic_title( str_replace( '-', ' ', $stem ) );
+	}
+
+	/** Judul artikel yang memakai gambar ini (induk, atau artikel yang menjadikannya featured image); '' bila belum berjudul. */
+	public static function owner_title( $att_id, &$owner = 0 ) {
+		global $wpdb;
+		$cands = array( (int) wp_get_post_parent_id( $att_id ) );
+		$cands = array_merge( $cands, array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value = %s LIMIT 5", (string) $att_id ) ) ) ); // phpcs:ignore
+		$wide = (int) get_post_meta( $att_id, '_gwp_wide_of', true ); // kanvas featured: pakai pemilik gambar aslinya juga
+		if ( $wide ) {
+			$cands[] = (int) wp_get_post_parent_id( $wide );
+		}
+		foreach ( array_filter( $cands ) as $pid ) {
+			$p = get_post( $pid );
+			if ( $p && 'attachment' !== $p->post_type && 'revision' !== $p->post_type && ! self::is_generic_title( $p->post_title ) ) {
+				$owner = $pid;
+				return html_entity_decode( $p->post_title, ENT_QUOTES, 'UTF-8' );
+			}
+		}
+		return '';
+	}
+
+	/** Label gambar (alt/judul) yang aman: label generik diganti judul artikel induk, atau dikosongkan. */
+	public static function clean_label( $s, $post_id ) {
+		if ( ! self::is_generic_title( $s ) ) {
+			return $s;
+		}
+		$p = $post_id ? get_post( $post_id ) : null;
+		return $p && ! self::is_generic_title( $p->post_title ) ? html_entity_decode( $p->post_title, ENT_QUOTES, 'UTF-8' ) : '';
+	}
+
+	/**
+	 * Perbaiki satu gambar: judul, alt, dan nama file generik ("Auto Draft", "gwigwi-image", "gambar") → judul artikelnya.
+	 * File diganti nama beserta semua ukurannya; URL di isi artikel terkait ikut diperbarui.
+	 * @return bool ada yang diubah.
+	 */
+	public static function fix_attachment( $att_id ) {
+		$att = get_post( $att_id );
+		if ( ! $att || 'attachment' !== $att->post_type || 0 !== strpos( (string) $att->post_mime_type, 'image/' ) ) {
+			return false;
+		}
+		$owner = 0;
+		$t     = self::owner_title( $att_id, $owner );
+		if ( '' === $t ) {
+			return false; // artikel belum berjudul: diperbaiki nanti saat artikel disimpan
+		}
+		$changed = false;
+		if ( self::is_generic_title( $att->post_title ) ) {
+			$GLOBALS['gwp_fixing_media'] = true;
+			wp_update_post( array( 'ID' => $att_id, 'post_title' => $t ) );
+			$GLOBALS['gwp_fixing_media'] = false;
+			$changed = true;
+		}
+		$alt = (string) get_post_meta( $att_id, '_wp_attachment_image_alt', true );
+		if ( self::is_generic_title( $alt ) ) {
+			update_post_meta( $att_id, '_wp_attachment_image_alt', $t );
+			$changed = true;
+		}
+		$file = get_attached_file( $att_id );
+		if ( $file && self::is_generic_file( $file ) && file_exists( $file ) && wp_is_writable( dirname( $file ) ) ) {
+			$changed = self::rename_file( $att_id, $file, $t, $owner ) || $changed;
+		}
+		$changed = self::fix_content_alt( $att_id, $t, $owner ) || $changed;
+		if ( $changed ) {
+			clean_post_cache( $att_id );
+		}
+		return $changed;
+	}
+
+	/** alt="Auto Draft" pada tag <img> gambar ini di isi artikel → judul artikel. */
+	private static function fix_content_alt( $att_id, $title, $owner ) {
+		global $wpdb;
+		$file  = wp_basename( (string) get_attached_file( $att_id ) );
+		$stem  = pathinfo( $file, PATHINFO_FILENAME );
+		$posts = array_unique( array_filter( array( (int) $owner, (int) wp_get_post_parent_id( $att_id ) ) ) );
+		$any   = false;
+		foreach ( $posts as $pid ) {
+			$c = (string) get_post_field( 'post_content', $pid );
+			if ( false === strpos( $c, $stem ) && false === strpos( $c, 'wp-image-' . $att_id ) ) {
+				continue;
+			}
+			$n = preg_replace_callback( '/<img\b[^>]*>/i', function ( $m ) use ( $stem, $att_id, $title ) {
+				$tag = $m[0];
+				if ( false === strpos( $tag, $stem ) && ! preg_match( '/\bwp-image-' . $att_id . '\b/', $tag ) ) {
+					return $tag;
+				}
+				if ( preg_match( '/\salt=(["\'])(.*?)\1/i', $tag, $a ) && ! self::is_generic_title( html_entity_decode( $a[2] ) ) ) {
+					return $tag;
+				}
+				$tag = preg_replace( '/\salt=(["\']).*?\1/i', '', $tag );
+				return preg_replace( '/^<img\b/i', '<img alt="' . esc_attr( $title ) . '"', $tag );
+			}, $c );
+			if ( $n !== $c ) {
+				$wpdb->update( $wpdb->posts, array( 'post_content' => $n ), array( 'ID' => $pid ) ); // phpcs:ignore
+				clean_post_cache( $pid );
+				$any = true;
+			}
+		}
+		return $any;
+	}
+
+	private static function rename_file( $att_id, $file, $title, $owner ) {
+		$dir  = dirname( $file );
+		$ext  = pathinfo( $file, PATHINFO_EXTENSION );
+		$old  = pathinfo( $file, PATHINFO_FILENAME );
+		$stem = substr( sanitize_title( remove_accents( $title ) ), 0, 70 );
+		$stem = trim( $stem, '-' );
+		if ( '' === $stem ) {
+			return false;
+		}
+		if ( preg_match( '/-(featured|kolase-portrait|kolase)$/', $old, $m ) ) { // pertahankan penanda kanvas/kolase
+			$stem .= '-' . $m[1];
+		}
+		$new  = pathinfo( wp_unique_filename( $dir, $stem . '.' . $ext ), PATHINFO_FILENAME );
+		$meta = wp_get_attachment_metadata( $att_id );
+		$map  = array( wp_basename( $file ) => $new . '.' . $ext ); // nama lama → nama baru
+		$list = array();
+		if ( is_array( $meta ) ) {
+			foreach ( (array) ( $meta['sizes'] ?? array() ) as $k => $sz ) {
+				if ( ! empty( $sz['file'] ) && 0 === strpos( $sz['file'], $old ) ) {
+					$map[ $sz['file'] ] = $new . substr( $sz['file'], strlen( $old ) );
+					$list[]             = $k;
+				}
+			}
+			if ( ! empty( $meta['original_image'] ) && 0 === strpos( $meta['original_image'], preg_replace( '/-scaled$/', '', $old ) ) ) {
+				$o2                           = preg_replace( '/-scaled$/', '', $old );
+				$n2                           = preg_replace( '/-scaled$/', '', $new );
+				$map[ $meta['original_image'] ] = $n2 . substr( $meta['original_image'], strlen( $o2 ) );
+			}
+		}
+		foreach ( $map as $a => $b ) { // nama tujuan harus kosong
+			if ( $a !== $b && file_exists( "$dir/$b" ) ) {
+				return false;
+			}
+		}
+		$done = array();
+		foreach ( $map as $a => $b ) {
+			if ( ! file_exists( "$dir/$a" ) ) {
+				continue;
+			}
+			if ( ! @rename( "$dir/$a", "$dir/$b" ) ) { // phpcs:ignore
+				foreach ( $done as $x => $y ) { // gagal: kembalikan semuanya
+					@rename( "$dir/$y", "$dir/$x" ); // phpcs:ignore
+				}
+				return false;
+			}
+			$done[ $a ] = $b;
+		}
+		update_attached_file( $att_id, "$dir/" . $map[ wp_basename( $file ) ] );
+		if ( is_array( $meta ) ) {
+			$meta['file'] = _wp_relative_upload_path( "$dir/" . $map[ wp_basename( $file ) ] );
+			foreach ( $list as $k ) {
+				$meta['sizes'][ $k ]['file'] = $map[ $meta['sizes'][ $k ]['file'] ];
+			}
+			if ( ! empty( $meta['original_image'] ) && isset( $map[ $meta['original_image'] ] ) ) {
+				$meta['original_image'] = $map[ $meta['original_image'] ];
+			}
+			wp_update_attachment_metadata( $att_id, $meta );
+		}
+		// URL lama di isi artikel yang memakai gambar ini.
+		$base = trailingslashit( dirname( wp_get_attachment_url( $att_id ) ) );
+		$from = array();
+		$to   = array();
+		foreach ( $done as $a => $b ) {
+			$from[] = $base . $a;
+			$to[]   = $base . $b;
+		}
+		global $wpdb;
+		$posts = array_unique( array_filter( array_merge( array( (int) $owner, (int) wp_get_post_parent_id( $att_id ) ), array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type NOT IN ('revision','attachment') AND post_content LIKE %s LIMIT 20", '%' . $wpdb->esc_like( wp_basename( $file ) ) . '%' ) ) ) ) ) ); // phpcs:ignore
+		foreach ( $posts as $pid ) {
+			$c = get_post_field( 'post_content', $pid );
+			$n = str_replace( $from, $to, $c );
+			if ( $n !== $c ) {
+				$wpdb->update( $wpdb->posts, array( 'post_content' => $n ), array( 'ID' => $pid ) ); // phpcs:ignore
+				clean_post_cache( $pid );
+			}
+		}
+		return true;
 	}
 
 	public static function retitle_attachments( $post_id, $post ) {
-		if ( wp_is_post_revision( $post_id ) || 'post' !== $post->post_type || self::is_generic_title( $post->post_title ) ) {
+		if ( ! empty( $GLOBALS['gwp_fixing_media'] ) || wp_is_post_revision( $post_id ) || 'attachment' === $post->post_type || self::is_generic_title( $post->post_title ) ) {
 			return;
 		}
-		$kids = get_children( array( 'post_parent' => $post_id, 'post_type' => 'attachment', 'post_mime_type' => 'image' ) );
-		foreach ( $kids as $a ) {
-			if ( self::is_generic_title( $a->post_title ) ) {
-				remove_action( 'save_post', array( __CLASS__, 'retitle_attachments' ), 20 );
-				wp_update_post( array( 'ID' => $a->ID, 'post_title' => $post->post_title ) );
-				add_action( 'save_post', array( __CLASS__, 'retitle_attachments' ), 20, 2 );
-				if ( '' === (string) get_post_meta( $a->ID, '_wp_attachment_image_alt', true ) ) {
-					update_post_meta( $a->ID, '_wp_attachment_image_alt', $post->post_title );
-				}
+		$ids = array_values( (array) get_children( array( 'post_parent' => $post_id, 'post_type' => 'attachment', 'post_mime_type' => 'image', 'fields' => 'ids' ) ) );
+		$th  = (int) get_post_thumbnail_id( $post_id );
+		if ( $th ) {
+			$ids[] = $th;
+		}
+		foreach ( array_unique( array_map( 'intval', $ids ) ) as $a ) {
+			self::fix_attachment( $a );
+		}
+	}
+
+	/** Perbaiki nama/alt gambar lama secara bertahap (tombol di Pengaturan → Gambar). */
+	public static function ajax_fix_names() {
+		self::guard();
+		@set_time_limit( 120 ); // phpcs:ignore
+		global $wpdb;
+		$before = (int) ( $_POST['before'] ?? 0 ); // phpcs:ignore
+		$where  = "a.post_type = 'attachment' AND a.post_mime_type LIKE 'image/%' AND (
+			LOWER(a.post_title) IN ('auto draft','auto-draft','auto_draft','gwigwi-image','gambar','image','untitled')
+			OR LOWER(a.post_title) LIKE 'auto%draft%' OR LOWER(a.post_title) LIKE 'gwigwi-image%'
+			OR LOWER(f.meta_value) LIKE '%auto\\_draft%' OR LOWER(f.meta_value) LIKE '%auto-draft%' OR LOWER(f.meta_value) LIKE '%gwigwi-image%' OR LOWER(f.meta_value) LIKE '%/gambar%'
+			OR LOWER(t.meta_value) IN ('auto draft','auto-draft','auto_draft','gwigwi-image','gambar') )";
+		$join   = "FROM {$wpdb->posts} a LEFT JOIN {$wpdb->postmeta} f ON f.post_id = a.ID AND f.meta_key = '_wp_attached_file' LEFT JOIN {$wpdb->postmeta} t ON t.post_id = a.ID AND t.meta_key = '_wp_attachment_image_alt'";
+		$total  = $before ? 0 : (int) $wpdb->get_var( "SELECT COUNT(DISTINCT a.ID) $join WHERE $where" ); // phpcs:ignore
+		$ids    = $wpdb->get_col( "SELECT DISTINCT a.ID $join WHERE $where" . ( $before ? $wpdb->prepare( ' AND a.ID < %d', $before ) : '' ) . ' ORDER BY a.ID DESC LIMIT 25' ); // phpcs:ignore
+		$fixed  = 0;
+		$skip   = 0;
+		$last   = $before;
+		foreach ( $ids as $id ) {
+			$last = (int) $id;
+			if ( self::fix_attachment( (int) $id ) ) {
+				$fixed++;
+			} else {
+				$skip++;
 			}
 		}
+		wp_send_json_success( array( 'total' => $total, 'scanned' => count( $ids ), 'fixed' => $fixed, 'skipped' => $skip, 'before' => $last, 'done' => count( $ids ) < 25 ) );
 	}
 
 	/** Sekali jalan: gambar lama berjudul "Auto Draft" → judul artikelnya. */
@@ -123,7 +332,12 @@ class GWP_Images {
 			@unlink( $path ); // phpcs:ignore
 			return new WP_Error( 'gwp_img', 'File bukan gambar yang didukung.' );
 		}
-		$id = media_handle_sideload( array( 'name' => ( $name ? $name : 'gambar' ) . '.' . $ext[ $type ], 'tmp_name' => $path ), $post_id, $alt ? $alt : null, array( 'post_excerpt' => $caption ) );
+		$alt   = self::clean_label( $alt, $post_id );
+		$title = self::clean_label( $title, $post_id );
+		if ( ! $name || self::is_generic_title( str_replace( '-', ' ', $name ) ) ) {
+			$name = sanitize_title( $title ? $title : $alt );
+		}
+		$id = media_handle_sideload( array( 'name' => ( $name ? $name : 'gambar' ) . '.' . $ext[ $type ], 'tmp_name' => $path ), $post_id, $alt ? $alt : ( $title ? $title : null ), array( 'post_excerpt' => $caption ) );
 		if ( is_wp_error( $id ) ) {
 			@unlink( $path ); // phpcs:ignore
 			return $id;
@@ -338,7 +552,14 @@ class GWP_Images {
 		$name     = isset( $_POST['name'] ) ? sanitize_title( wp_unslash( $_POST['name'] ) ) : ''; // phpcs:ignore
 		$featured = ! empty( $_POST['featured'] ); // phpcs:ignore
 		$title    = isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : ''; // phpcs:ignore
-		$name     = $name ? $name : 'gwigwi-image';
+		// Jangan pernah memberi nama/alt "Auto Draft" (artikel baru belum berjudul): pakai judul artikel, atau biarkan kosong
+		// lalu diperbaiki otomatis saat artikel disimpan dengan judul (retitle_attachments).
+		$alt   = self::clean_label( $alt, $post_id );
+		$title = self::clean_label( $title, $post_id );
+		if ( ! $name || self::is_generic_title( str_replace( '-', ' ', $name ) ) ) {
+			$name = sanitize_title( $title ? $title : $alt );
+		}
+		$name = $name ? $name : 'gwigwi-image';
 
 		// Gambar yang sudah ada di Media Library: cukup jadikan featured.
 		$attach_id = isset( $_POST['attach_id'] ) ? (int) $_POST['attach_id'] : 0; // phpcs:ignore
@@ -380,7 +601,7 @@ class GWP_Images {
 			'name'     => $name . '.' . $ext[ $type ],
 			'tmp_name' => $tmp['path'],
 		);
-		$id = media_handle_sideload( $file, $post_id, $alt ? $alt : null, array( 'post_excerpt' => $caption ) );
+		$id = media_handle_sideload( $file, $post_id, $alt ? $alt : ( $title ? $title : null ), array( 'post_excerpt' => $caption ) );
 		if ( is_wp_error( $id ) ) {
 			@unlink( $tmp['path'] ); // phpcs:ignore
 			wp_send_json_error( array( 'message' => 'Gagal menyimpan gambar: ' . $id->get_error_message() ) );

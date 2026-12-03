@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.39.0
+Stable tag: 1.40.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.40.0 =
+* Gambar tidak lagi diberi nama, judul, atau alt "Auto Draft". Ini terjadi bila gambar dipasang sebelum artikel berjudul. Label generik diganti judul artikel; bila artikel belum berjudul, label dibiarkan kosong lalu diisi otomatis saat artikel disimpan.
+* Saat artikel disimpan dengan judul, gambar di artikel itu (termasuk featured image) yang judul, alt, atau nama filenya generik ("Auto Draft", "Auto_Draft_…", "gwigwi-image", "gambar") diperbaiki. File diganti nama beserta semua ukurannya, URL dan alt="Auto Draft" di isi artikel ikut diperbarui.
+* Tombol "Perbaiki nama & alt gambar lama" di Pengaturan → Gambar untuk membereskan gambar lama secara bertahap.
 
 = 1.39.0 =
 * Video yang tidak terbaca dari halaman sumber kini dicari otomatis. Ini terjadi misalnya di Crunchyroll News, yang halamannya dimuat dengan JavaScript dan RSS-nya membuang embed YouTube. Bila teks memuat judul bagian seperti "… Trailer", "PV", "Teaser", atau "MV" tapi tidak ada video, plugin mencarinya di YouTube (Serper Google Videos, atau YouTube Data API bila Serper tidak diisi).

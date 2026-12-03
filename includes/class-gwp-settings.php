@@ -452,6 +452,13 @@ class GWP_Settings {
 						<p class="description">Memeriksa semua artikel (terbaru dulu) dan membuatkan kanvas untuk featured image yang kecil. Berjalan bertahap; biarkan halaman ini terbuka sampai selesai. Aman diulang: yang sudah diperbaiki dilewati.</p>
 						<ul id="gwp_fix_featured_log" style="max-height:180px;overflow:auto;margin:6px 0 0 18px;list-style:disc"></ul></td>
 					</tr>
+					<tr>
+						<th scope="row">Nama &amp; alt gambar</th>
+						<td><p>Gambar yang terlanjur bernama "Auto Draft", "gwigwi-image", atau "gambar" (judul, alt, maupun nama file) diganti judul artikelnya. Gambar baru diperbaiki otomatis saat artikel disimpan.</p>
+						<p style="margin-top:8px"><button type="button" class="button" id="gwp_fix_names">Perbaiki nama &amp; alt gambar lama</button>
+							<span id="gwp_fix_names_status" style="margin-left:8px"></span></p>
+						<p class="description">Nama file ikut diganti (beserta semua ukurannya) dan URL gambar di isi artikel terkait diperbarui. Gambar yang dipakai artikel tanpa judul dilewati. Bila memakai CDN/plugin offload media yang tidak menyimpan file di server, hanya judul dan alt yang diperbaiki.</p></td>
+					</tr>
 					<?php if ( class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) : ?>
 					<tr>
 						<th scope="row"><label for="gwp_anime_collage">Featured image listicle anime</label></th>

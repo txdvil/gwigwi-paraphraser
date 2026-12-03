@@ -319,6 +319,25 @@
 				.always(function () { $b.prop('disabled', false); });
 		});
 
+		// Perbaiki nama & alt gambar generik ("Auto Draft") secara bertahap.
+		$('#gwp_fix_names').on('click', function () {
+			var $b = $(this).prop('disabled', true), $st = $('#gwp_fix_names_status'), total = 0, scanned = 0, fixed = 0, skipped = 0;
+			$st.text('Memeriksa…');
+			var step = function (before) {
+				$.post(GWP_SETTINGS.ajax, { action: 'gwp_fix_media_names', nonce: GWP_SETTINGS.nonce, before: before || 0 }).done(function (res) {
+					if (!res.success) { $b.prop('disabled', false); $st.text((res.data && res.data.message) || 'Gagal.'); return; }
+					var d = res.data;
+					if (!before) { total = d.total; }
+					scanned += d.scanned; fixed += d.fixed; skipped += d.skipped;
+					var msg = 'Diperiksa ' + scanned + (total ? ' / ' + total : '') + ' gambar, diperbaiki ' + fixed + (skipped ? ', dilewati ' + skipped : '') + '.';
+					if (d.done) { $b.prop('disabled', false); $st.text('Selesai. ' + msg); return; }
+					$st.text(msg + ' …');
+					step(d.before);
+				}).fail(function () { $b.prop('disabled', false); $st.text('Gagal menghubungi server. Klik lagi untuk melanjutkan.'); });
+			};
+			step(0);
+		});
+
 		// Perbaiki featured image lama (< 1200 px) secara bertahap.
 		var fixStop = false;
 		$('#gwp_fix_featured_stop').on('click', function () { fixStop = true; });

@@ -1580,6 +1580,17 @@
 		}).on('click', '[data-at="tomorrow-08"]', function () {
 			apply(atSite(1, 8), 'besok 08:00');
 			$('#gwp_qs_pick').val('');
+		}).on('click', '.gwp-queue-btn', function () {
+			var $b = $(this), $info = $qs.find('.gwp-queue-info');
+			$b.prop('disabled', true); $info.text('mencari slot…');
+			$.post(GWP.ajax, { action: 'gwp_queue_slot', nonce: GWP.nonce, post_id: $('#post_ID').val() }).done(function (res) {
+				if (!res || !res.success) { $b.prop('disabled', false); $info.text((res && res.data && res.data.message) || 'gagal'); return; }
+				apply(res.data.ts * 1000, res.data.label);
+				$('#gwp_qs_pick').val('');
+				$info.text('Antrian: ' + res.data.label);
+				$b.prop('disabled', false);
+				$('#publish').trigger('click'); // simpan sebagai terjadwal (peringatan CEK/embargo tetap berlaku)
+			}).fail(function () { $b.prop('disabled', false); $info.text('gagal menghubungi server'); });
 		}).on('click', '.gwp-qs-reset', function () {
 			$('#timestampdiv .cancel-timestamp').trigger('click');
 			$qs.removeClass('is-set');

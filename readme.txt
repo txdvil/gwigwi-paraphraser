@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.37.0
+Stable tag: 1.38.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,12 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.38.0 =
+* Tombol "Masukkan Antrian" di kotak Publish: sekali klik, artikel langsung dijadwalkan pada waktu acak beberapa menit sampai beberapa jam ke depan (default 10 menit–4 jam).
+* Jarak minimal antarartikel terjadwal (default 30 menit), sehingga artikel tidak terbit bersamaan. Bila rentang penuh, artikel ditaruh setelah antrian terakhir. Embargo rilis selalu dihormati; jam tenang opsional (mis. 00-06).
+* Bulk action "Masukkan Antrian" di daftar Posts untuk banyak draft sekaligus.
+* Pengaturan di tab Tulisan & Perilaku.
 
 = 1.37.0 =
 * Hook featured image: setiap featured image artikel yang dipasang dengan cara apa pun (kotak Featured image WordPress, plugin lain, REST/app, maupun plugin ini) otomatis dicek; bila lebarnya di bawah 1200 px diganti kanvas 1200×675 berlatar blur. Bisa dimatikan di Pengaturan → Gambar. CPT anime tidak terpengaruh (filter `gwp_wide_post_types`).

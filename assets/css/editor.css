@@ -119,3 +119,6 @@
 .gwp-paste summary { cursor:pointer; color:#2271b1; margin-bottom:4px; }
 .gwp-paste textarea { width:100%; font-size:12px; margin-bottom:4px; }
 #gwp_status.is-warn { color:#996800; }
+
+.gwp-queue-row { margin-top:6px; }
+.gwp-queue-info { display:block; font-size:12px; color:#2271b1; margin-top:2px; }

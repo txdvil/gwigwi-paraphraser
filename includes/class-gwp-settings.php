@@ -32,6 +32,10 @@ class GWP_Settings {
 			'anime_collage'   => 'auto',
 			'collage_banner'  => 1,
 			'featured_wide'   => 1,
+			'queue_min'       => 10,
+			'queue_max'       => 240,
+			'queue_gap'       => 30,
+			'queue_quiet'     => '',
 			'collage_color'   => '#e50012',
 			'brave_api_key'   => '',
 			'serper_api_key'  => '',
@@ -185,6 +189,11 @@ class GWP_Settings {
 		$out['opinion_ai']      = empty( $in['opinion_ai'] ) ? 0 : 1;
 		$out['image_auto']      = empty( $in['image_auto'] ) ? 0 : 1;
 		$out['featured_wide']   = empty( $in['featured_wide'] ) ? 0 : 1;
+		$out['queue_min']       = max( 1, min( 10080, (int) ( $in['queue_min'] ?? $d['queue_min'] ) ) );
+		$out['queue_max']       = max( $out['queue_min'] + 5, min( 20160, (int) ( $in['queue_max'] ?? $d['queue_max'] ) ) );
+		$out['queue_gap']       = max( 0, min( 1440, (int) ( $in['queue_gap'] ?? $d['queue_gap'] ) ) );
+		$qq                     = isset( $in['queue_quiet'] ) ? trim( sanitize_text_field( $in['queue_quiet'] ) ) : '';
+		$out['queue_quiet']     = GWP_Queue::parse_quiet( $qq ) ? $qq : '';
 		$out['image_search']    = in_array( $in['image_search'] ?? '', array( 'none', 'openverse', 'brave', 'google' ), true ) ? $in['image_search'] : $d['image_search'];
 		$out['anime_collage']   = array_key_exists( $in['anime_collage'] ?? '', GWP_Collage::layouts() ) ? $in['anime_collage'] : ( $old['anime_collage'] ?? $d['anime_collage'] );
 		$out['collage_banner']  = isset( $in['anime_collage'] ) ? ( empty( $in['collage_banner'] ) ? 0 : 1 ) : (int) ( $old['collage_banner'] ?? 1 );
@@ -684,6 +693,16 @@ class GWP_Settings {
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[credit_source]" value="1" <?php checked( $o['credit_source'] ); ?>> Tambahkan baris sumber di akhir artikel</label><br>
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[opinion_slots]" value="1" <?php checked( $o['opinion_slots'] ); ?>> Sisipkan penanda <code>[TAMBAHKAN: …]</code> untuk hands-on/foto yang harus diisi penulis</label><br>
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[auto_draft]" value="1" <?php checked( $o['auto_draft'] ); ?>> Otomatis klik "Simpan Draft" setelah hasil masuk ke editor</label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Masukkan Antrian</th>
+						<td>
+							Terbit acak antara <input type="number" min="1" name="<?php echo esc_attr( $n ); ?>[queue_min]" value="<?php echo esc_attr( $o['queue_min'] ); ?>" class="small-text"> menit
+							sampai <input type="number" min="5" name="<?php echo esc_attr( $n ); ?>[queue_max]" value="<?php echo esc_attr( $o['queue_max'] ); ?>" class="small-text"> menit ke depan,
+							jarak minimal <input type="number" min="0" name="<?php echo esc_attr( $n ); ?>[queue_gap]" value="<?php echo esc_attr( $o['queue_gap'] ); ?>" class="small-text"> menit antarartikel terjadwal.
+							<p style="margin-top:6px">Jam tenang (tidak terbit) <input type="text" name="<?php echo esc_attr( $n ); ?>[queue_quiet]" value="<?php echo esc_attr( $o['queue_quiet'] ); ?>" placeholder="mis. 00-06" style="width:7em"> <span class="description">zona waktu situs; kosong = 24 jam.</span></p>
+							<p class="description">Tombol <strong>Masukkan Antrian</strong> ada di kotak Publish editor, dan sebagai bulk action di daftar Posts (untuk banyak draft sekaligus). Bila rentang sudah penuh, artikel ditaruh setelah antrian terakhir. Embargo rilis selalu dihormati. 240 menit = 4 jam.</p>
 						</td>
 					</tr>
 					<tr>

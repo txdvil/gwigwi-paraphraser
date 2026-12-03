@@ -36,6 +36,10 @@ class GWP_Metabox {
 			</span>
 			<select id="gwp_qs_pick" aria-label="Pilih jam terbit"><option value="">Pilih jam…</option></select>
 			<button type="button" class="button-link gwp-qs-reset" hidden>Batal (terbit sekarang)</button>
+			<div class="gwp-queue-row">
+				<button type="button" class="button button-primary gwp-queue-btn" title="Jadwalkan otomatis pada waktu acak <?php echo esc_attr( (int) GWP_Settings::get( 'queue_min' ) . ' menit – ' . round( GWP_Settings::get( 'queue_max' ) / 60, 1 ) . ' jam' ); ?> ke depan">⇢ Masukkan Antrian</button>
+				<span class="gwp-queue-info"></span>
+			</div>
 		</div>
 		<?php
 	}

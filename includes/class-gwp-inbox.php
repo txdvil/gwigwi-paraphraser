@@ -748,7 +748,8 @@ class GWP_Inbox {
 	}
 
 	public static function youtube_ids( $text ) {
-		$ids = array();
+		$ids  = array();
+		$text = str_ireplace( array( '\\/', '\\u002F' ), '/', (string) $text ); // URL di dalam JSON: youtube.com\/embed\/…
 		$re  = '~(?:youtube\.com/(?:watch\?(?:[^\s"\'<>]*&)?v=|shorts/|live/|embed/|v/)|youtu\.be/|youtube-nocookie\.com/embed/)([A-Za-z0-9_-]{11})~i';
 		if ( preg_match_all( $re, (string) $text, $m ) ) {
 			foreach ( $m[1] as $vid ) {
@@ -1469,7 +1470,21 @@ class GWP_Inbox {
 			update_post_meta( $id, '_gwp_videos', array_slice( array_values( array_unique( array_merge( $have, $more ) ) ), 0, 10 ) );
 			update_post_meta( $id, '_gwp_video_scan', 1 );
 		}
-		wp_send_json_success( self::summary( get_post( $id ), true ) );
+		// Item RSS menyebut trailer/PV tapi feed membuang embed videonya (mis. Crunchyroll News): cari di YouTube sekali.
+		if ( 'rss' === get_post_meta( $id, '_gwp_kind', true ) && ! self::meta_list( $id, '_gwp_videos' ) && ! get_post_meta( $id, '_gwp_vsearch', true ) && class_exists( 'GWP_Url' ) ) {
+			$post  = get_post( $id );
+			$found = GWP_Url::video_search( wp_strip_all_tags( str_replace( array( '</p>', '</h2>', '</h3>', '<br>', '<br/>', '<br />' ), "\n", (string) $post->post_content ) ), (string) $post->post_title );
+			update_post_meta( $id, '_gwp_vsearch', $found['notes'] ? $found['notes'] : array( '-' ) );
+			if ( $found['ids'] ) {
+				update_post_meta( $id, '_gwp_videos', $found['ids'] );
+			}
+		}
+		$out = self::summary( get_post( $id ), true );
+		$vs  = get_post_meta( $id, '_gwp_vsearch', true );
+		if ( is_array( $vs ) && $vs !== array( '-' ) ) {
+			$out['video_search'] = $vs;
+		}
+		wp_send_json_success( $out );
 	}
 
 	/** Link dari dokumen PDF/DOCX: ikuti dan cari video YouTube. */

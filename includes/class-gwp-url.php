@@ -57,7 +57,7 @@ class GWP_Url {
 					$base['thin']   = $words < 100;
 					$base['via']    = $ai['provider'];
 					$base['why']    = $blocked ? preg_replace( '/\s*Simpan halaman.*$/s', '', $r->get_error_message() ) : 'halaman hanya terbaca ±' . (int) $r['words'] . ' kata.';
-					wp_send_json_success( $base );
+					wp_send_json_success( self::recover_videos( $base ) );
 				}
 			} elseif ( $blocked ) {
 				$srv = preg_replace( '/\s*Simpan halaman.*$/s', '', $r->get_error_message() );
@@ -67,7 +67,7 @@ class GWP_Url {
 		if ( $blocked ) {
 			wp_send_json_error( array( 'message' => $r->get_error_message() ) );
 		}
-		wp_send_json_success( $r );
+		wp_send_json_success( 'html' === ( $r['type'] ?? '' ) ? self::recover_videos( $r ) : $r );
 	}
 
 	/**
@@ -265,6 +265,133 @@ class GWP_Url {
 	}
 
 	/** Perkiraan jumlah kata (huruf Jepang/Mandarin/Korea: 2 karakter ≈ 1 kata). */
+	/**
+	 * Halaman yang menyebut trailer/PV/teaser tapi videonya tidak terbaca (dimuat JavaScript, mis. Crunchyroll News,
+	 * atau dibuang dari RSS): cari videonya di YouTube berdasarkan judul bagian tersebut.
+	 * Dipakai Serper (Google Videos) bila API key ada, selain itu YouTube Data API.
+	 */
+	public static function recover_videos( $r ) {
+		if ( ! empty( $r['videos'] ) || empty( $r['text'] ) ) {
+			return $r;
+		}
+		$found = self::video_search( (string) $r['text'], (string) ( $r['title'] ?? '' ) );
+		if ( $found['ids'] ) {
+			$r['videos']       = $found['ids'];
+			$r['video_search'] = $found['notes'];
+		}
+		return $r;
+	}
+
+	/** Baris judul video di teks: pendek dan mengandung kata trailer/PV/teaser/MV/dll. */
+	public static function video_lines( $text, $title = '' ) {
+		$re    = '/\b(trailer|teaser|pv|cm|promotional video|promo video|music video|mv|opening|ending|announcement video|reveal video|gameplay video|cuplikan|予告|ティザー|PV)\b/iu';
+		$lines = array();
+		foreach ( preg_split( '/\R/u', $text ) as $l ) {
+			$l = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $l ) ), " \t#*:-–—|" );
+			$w = count( preg_split( '/\s+/u', $l ) );
+			if ( '' === $l || $w < 2 || $w > 14 || mb_strlen( $l ) > 140 || ! preg_match( $re, $l ) || preg_match( '/[.!?]$/u', $l ) ) {
+				continue;
+			}
+			$lines[ mb_strtolower( $l ) ] = $l;
+		}
+		if ( ! $lines && $title && preg_match( $re, $title ) ) {
+			$lines[] = $title;
+		}
+		return array_slice( array_values( $lines ), 0, 3 );
+	}
+
+	private static function vtokens( $s ) {
+		$s   = remove_accents( mb_strtolower( html_entity_decode( (string) $s, ENT_QUOTES, 'UTF-8' ) ) );
+		$out = array();
+		foreach ( preg_split( '/[^\p{L}\p{N}]+/u', $s ) as $w ) {
+			if ( mb_strlen( $w ) >= 2 && ! in_array( $w, array( 'the', 'of', 'and', 'a', 'an', 'official', 'video', 'trailer', 'teaser', 'pv', 'mv', 'new', 'hd', '4k', 'full', 'english', 'sub', 'dub' ), true ) ) {
+				$out[ $w ] = 1;
+			}
+		}
+		return $out;
+	}
+
+	/** @return array ['ids' => [...], 'notes' => ['judul — channel', ...]] */
+	public static function video_search( $text, $title = '' ) {
+		$out = array( 'ids' => array(), 'notes' => array() );
+		foreach ( self::video_lines( $text, $title ) as $q ) {
+			$ck   = 'gwp_vs_' . md5( $q );
+			$hits = get_transient( $ck );
+			if ( ! is_array( $hits ) ) {
+				$hits = self::video_query( $q );
+				if ( is_wp_error( $hits ) ) {
+					break; // key/kuota bermasalah: jangan coba baris lain
+				}
+				set_transient( $ck, $hits, DAY_IN_SECONDS );
+			}
+			$want = self::vtokens( $q );
+			if ( count( $want ) < 2 ) {
+				continue;
+			}
+			$best = null;
+			$bsc  = 0;
+			foreach ( $hits as $h ) {
+				$have = self::vtokens( $h['title'] . ' ' . $h['channel'] );
+				$sc   = count( array_intersect_key( $want, $have ) ) / count( $want );
+				if ( $sc > $bsc ) {
+					$best = $h;
+					$bsc  = $sc;
+				}
+			}
+			// Hanya bila judul video benar-benar cocok dengan judul bagian (≥75% kata penting).
+			if ( $best && $bsc >= 0.75 && ! in_array( $best['id'], $out['ids'], true ) ) {
+				$out['ids'][]   = $best['id'];
+				$out['notes'][] = $best['title'] . ( $best['channel'] ? ' — ' . $best['channel'] : '' );
+			}
+		}
+		return $out;
+	}
+
+	/** @return array|WP_Error daftar [id, title, channel] */
+	private static function video_query( $q ) {
+		$serper = trim( (string) GWP_Settings::get( 'serper_api_key' ) );
+		if ( $serper ) {
+			$res = wp_remote_post( 'https://google.serper.dev/videos', array(
+				'timeout' => 20,
+				'headers' => array( 'X-API-KEY' => $serper, 'Content-Type' => 'application/json' ),
+				'body'    => wp_json_encode( array( 'q' => $q, 'num' => 10 ) ),
+			) );
+			$data = is_wp_error( $res ) ? null : json_decode( wp_remote_retrieve_body( $res ), true );
+			if ( is_array( $data ) && isset( $data['videos'] ) ) {
+				$out = array();
+				foreach ( (array) $data['videos'] as $v ) {
+					$ids = GWP_Inbox::youtube_ids( (string) ( $v['link'] ?? '' ) );
+					if ( $ids ) {
+						$out[] = array( 'id' => $ids[0], 'title' => (string) ( $v['title'] ?? '' ), 'channel' => (string) ( $v['channel'] ?? '' ) );
+					}
+				}
+				return $out;
+			}
+		}
+		$key = class_exists( 'GWP_YouTube' ) ? GWP_YouTube::api_key() : '';
+		if ( ! $key ) {
+			return new WP_Error( 'gwp_vs', 'Tidak ada API key Serper/YouTube.' );
+		}
+		$res = wp_remote_get( add_query_arg( array(
+			'part'       => 'snippet',
+			'type'       => 'video',
+			'maxResults' => 8,
+			'q'          => rawurlencode( $q ),
+			'key'        => $key,
+		), 'https://www.googleapis.com/youtube/v3/search' ), array( 'timeout' => 20 ) );
+		if ( is_wp_error( $res ) || 200 !== wp_remote_retrieve_response_code( $res ) ) {
+			return new WP_Error( 'gwp_vs', 'Pencarian YouTube gagal.' );
+		}
+		$data = json_decode( wp_remote_retrieve_body( $res ), true );
+		$out  = array();
+		foreach ( (array) ( $data['items'] ?? array() ) as $it ) {
+			if ( ! empty( $it['id']['videoId'] ) ) {
+				$out[] = array( 'id' => $it['id']['videoId'], 'title' => html_entity_decode( (string) ( $it['snippet']['title'] ?? '' ), ENT_QUOTES, 'UTF-8' ), 'channel' => (string) ( $it['snippet']['channelTitle'] ?? '' ) );
+			}
+		}
+		return $out;
+	}
+
 	public static function words( $t ) {
 		$t   = (string) $t;
 		$cjk = preg_match_all( '/[\x{3040}-\x{30ff}\x{3400}-\x{9fff}\x{ac00}-\x{d7af}]/u', $t );

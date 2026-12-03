@@ -413,6 +413,10 @@
 
 	function thinNote() {
 		var v = viaNote();
+		if (state.videoFound && state.videoFound.length) {
+			v += '<br>▶ Video di halaman tidak terbaca, dicari di YouTube: ' + state.videoFound.map(esc).join('; ') + '. Periksa videonya sebelum terbit.';
+			state.videoFound = null;
+		}
 		if (!state.thinWarn) { return v; }
 		var n = state.thinWarn;
 		state.thinWarn = 0;
@@ -448,6 +452,7 @@
 			var head = 'Judul halaman: ' + d.title + '\nURL: ' + d.url + (d.date ? '\nTanggal terbit halaman: ' + d.date : '');
 			state.multi = state.multi || append;
 			addSource('HALAMAN WEB: ' + (d.title || d.url).slice(0, 120), { text: head + '\n\n' + d.text, images: [], videos: d.videos || [], name: d.title || d.url });
+			if (d.video_search) { state.videoFound = d.video_search; }
 			if (d.thin) { state.thinWarn = d.words; }
 			if (d.via) { state.viaAI = { provider: d.via, why: d.why || '' }; }
 			addSrcUrl(d.url || url);
@@ -704,6 +709,7 @@
 					}
 					if (d.via) { state.viaAI = { provider: d.via, why: d.why || '' }; }
 					addSource('HALAMAN RILIS (' + it.from + '): ' + (d.title || it.subject).slice(0, 120), { text: 'Judul: ' + (d.title || it.subject) + '\nURL: ' + d.url + (d.date ? '\nTanggal terbit: ' + d.date : '') + '\n\n' + d.text, images: [], videos: d.videos || [], name: d.title });
+					if (d.video_search) { state.videoFound = d.video_search; }
 					// Halaman hanya terbaca sedikit: tambahkan isi dari feed bila lebih lengkap.
 					if (d.thin) {
 						var fb = $.trim(it.body || '');
@@ -723,6 +729,7 @@
 					return remoteImages(it.img_urls).then(function (l) { state.remoteImgs = state.remoteImgs.concat(l); });
 				}).then(function () {
 					it.videos.forEach(function (v) { if (state.videos.indexOf(v) < 0) { state.videos.push(v); } });
+					if (it.video_search && !state.videoFound) { state.videoFound = it.video_search; }
 					renderInboxDetail(it);
 					var ok = state.sources.length || state.b64;
 					var warn = state.thinWarn || state.viaAI || state.pageFail;

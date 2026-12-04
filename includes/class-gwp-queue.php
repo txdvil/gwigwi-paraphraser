@@ -83,46 +83,65 @@ class GWP_Queue {
 		return true;
 	}
 
+	/** Akhir hari (23:59, zona waktu situs) dari sebuah waktu. */
+	private static function day_end( $ts ) {
+		$d = new DateTime( '@' . $ts );
+		$d->setTimezone( wp_timezone() );
+		$d->setTime( 23, 59, 0 );
+		return $d->getTimestamp();
+	}
+
 	/**
-	 * Slot acak berikutnya untuk sebuah artikel.
-	 * @return int timestamp UTC (dibulatkan ke menit).
+	 * Slot acak untuk sebuah artikel, selalu DI HARI YANG SAMA (zona waktu situs): antara sekarang + min
+	 * dan sekarang + maks, dipotong di pukul 23:59 hari ini. Artikel ber-embargo: di hari embargo berakhir.
+	 * @return int|WP_Error timestamp UTC (dibulatkan ke menit), atau error bila hari ini sudah tidak ada waktu tersisa.
 	 */
 	public static function next_slot( $post_id = 0, $extra_taken = array() ) {
-		$c     = self::cfg();
-		$now   = time();
-		$lo    = $now + $c['min'] * 60;
-		$hi    = $now + $c['max'] * 60;
-		$emb   = $post_id ? (int) get_post_meta( $post_id, '_gwp_embargo_ts', true ) : 0;
-		if ( $emb > $lo ) { // embargo: antrian dimulai setelah embargo berakhir
-			$hi = $emb + ( $hi - $lo );
-			$lo = $emb + 60;
+		$c   = self::cfg();
+		$now = time();
+		$lo  = $now + $c['min'] * 60;
+		$hi  = $now + $c['max'] * 60;
+		$end = self::day_end( $now );
+		$emb = $post_id ? (int) get_post_meta( $post_id, '_gwp_embargo_ts', true ) : 0;
+		if ( $emb > $lo ) { // embargo: antrian dimulai setelah embargo berakhir, di hari itu
+			$hi  = $emb + ( $hi - $lo );
+			$lo  = $emb + 60;
+			$end = self::day_end( $emb );
+		}
+		$hi = min( $hi, $end );
+		if ( $lo > $hi ) {
+			return new WP_Error( 'gwp_queue', 'Hari ini sudah tidak ada waktu tersisa untuk antrian (rentang antrian baru mulai ' . wp_date( 'j M H:i', $lo ) . ', lewat batas 23:59 hari ini). Jadwalkan manual untuk besok.' );
 		}
 		$taken = array_merge( self::taken( $post_id ), (array) $extra_taken );
 		sort( $taken );
-		// 1) Coba waktu acak di rentang yang diatur.
-		for ( $i = 0; $i < 60; $i++ ) {
-			$ts = wp_rand( $lo, $hi );
+		// 1) Waktu acak di rentang hari ini yang tidak di jam tenang dan cukup jauh dari antrian lain.
+		for ( $i = 0; $i < 80; $i++ ) {
+			$ts  = wp_rand( $lo, $hi );
 			$ts -= $ts % 60;
-			if ( ! self::in_quiet( $ts, $c['quiet'] ) && self::free( $ts, $taken, $c['gap'] ) ) {
+			if ( $ts >= $lo && ! self::in_quiet( $ts, $c['quiet'] ) && self::free( $ts, $taken, $c['gap'] ) ) {
 				return $ts;
 			}
 		}
-		// 2) Rentang penuh: taruh setelah antrian terakhir + jarak + sedikit acak.
-		$ts = $lo;
-		foreach ( $taken as $t ) {
-			if ( $t + $c['gap'] * 60 > $ts ) {
-				$ts = $t + $c['gap'] * 60;
+		// 2) Hari ini sudah padat: pilih menit yang paling jauh dari artikel terjadwal lain (tetap hari ini).
+		$best = 0;
+		$bd   = -1;
+		for ( $ts = $lo - $lo % 60 + 60; $ts <= $hi; $ts += 60 ) {
+			if ( self::in_quiet( $ts, $c['quiet'] ) ) {
+				continue;
+			}
+			$d = PHP_INT_MAX;
+			foreach ( $taken as $t ) {
+				$d = min( $d, abs( $t - $ts ) );
+			}
+			if ( $d > $bd ) {
+				$bd   = $d;
+				$best = $ts;
 			}
 		}
-		$ts += wp_rand( 0, max( 1, $c['gap'] ) ) * 60;
-		for ( $i = 0; $i < 20; $i++ ) {
-			$ts = self::after_quiet( $ts, $c['quiet'] );
-			if ( self::free( $ts, $taken, $c['gap'] ) ) {
-				break;
-			}
-			$ts += max( 1, $c['gap'] ) * 60;
+		if ( ! $best ) {
+			return new WP_Error( 'gwp_queue', 'Sisa waktu hari ini masuk jam tenang. Jadwalkan manual untuk besok.' );
 		}
-		return $ts - $ts % 60;
+		return $best;
 	}
 
 	public static function label( $ts ) {
@@ -140,6 +159,9 @@ class GWP_Queue {
 			wp_send_json_error( array( 'message' => 'Tidak diizinkan.' ), 403 );
 		}
 		$ts = self::next_slot( $pid );
+		if ( is_wp_error( $ts ) ) {
+			wp_send_json_error( array( 'message' => $ts->get_error_message() ) );
+		}
 		wp_send_json_success( array( 'ts' => $ts, 'label' => self::label( $ts ) ) );
 	}
 
@@ -158,6 +180,7 @@ class GWP_Queue {
 		}
 		$done  = 0;
 		$skip  = 0;
+		$full  = 0;
 		$taken = array();
 		foreach ( array_map( 'intval', (array) $ids ) as $pid ) {
 			$p = get_post( $pid );
@@ -166,6 +189,10 @@ class GWP_Queue {
 				continue;
 			}
 			$ts = self::next_slot( $pid, $taken );
+			if ( is_wp_error( $ts ) ) {
+				$full++;
+				continue;
+			}
 			$r  = wp_update_post( array(
 				'ID'            => $pid,
 				'post_status'   => 'future',
@@ -180,7 +207,7 @@ class GWP_Queue {
 			$taken[] = $ts;
 			$done++;
 		}
-		return add_query_arg( array( 'gwp_queued' => $done, 'gwp_qskip' => $skip ), remove_query_arg( array( 'gwp_queued', 'gwp_qskip' ), $redirect ) );
+		return add_query_arg( array( 'gwp_queued' => $done, 'gwp_qskip' => $skip, 'gwp_qfull' => $full ), remove_query_arg( array( 'gwp_queued', 'gwp_qskip', 'gwp_qfull' ), $redirect ) );
 	}
 
 	public static function bulk_notice() {
@@ -189,9 +216,13 @@ class GWP_Queue {
 		}
 		$n = (int) $_GET['gwp_queued']; // phpcs:ignore
 		$s = (int) ( $_GET['gwp_qskip'] ?? 0 ); // phpcs:ignore
-		$msg = $n . ' artikel masuk antrian (dijadwalkan pada waktu acak).';
+		$msg = $n . ' artikel masuk antrian (waktu acak hari ini).';
 		if ( $s ) {
 			$msg .= ' ' . $s . ' dilewati (bukan draft/pending atau tidak diizinkan).';
+		}
+		$f = (int) ( $_GET['gwp_qfull'] ?? 0 ); // phpcs:ignore
+		if ( $f ) {
+			$msg .= ' ' . $f . ' tidak dijadwalkan karena waktu hari ini sudah habis.';
 		}
 		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $msg ) . ' <a href="' . esc_url( admin_url( 'edit.php?post_status=future' ) ) . '">Lihat jadwal</a></p></div>';
 	}

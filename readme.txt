@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.40.0
+Stable tag: 1.41.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.41.0 =
+* Masukkan Antrian: waktu acak kini selalu di hari yang sama (paling lambat 23:59, zona waktu situs), tidak lagi meluber ke besok. Bila hari ini padat, dipilih menit yang paling jauh dari artikel terjadwal lain. Bila sisa waktu hari ini habis, artikel tidak dijadwalkan dan muncul pemberitahuan. Artikel ber-embargo dijadwalkan di hari embargo berakhir.
 
 = 1.40.0 =
 * Gambar tidak lagi diberi nama, judul, atau alt "Auto Draft". Ini terjadi bila gambar dipasang sebelum artikel berjudul. Label generik diganti judul artikel; bila artikel belum berjudul, label dibiarkan kosong lalu diisi otomatis saat artikel disimpan.

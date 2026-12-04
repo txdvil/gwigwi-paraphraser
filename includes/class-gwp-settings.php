@@ -709,7 +709,7 @@ class GWP_Settings {
 							sampai <input type="number" min="5" name="<?php echo esc_attr( $n ); ?>[queue_max]" value="<?php echo esc_attr( $o['queue_max'] ); ?>" class="small-text"> menit ke depan,
 							jarak minimal <input type="number" min="0" name="<?php echo esc_attr( $n ); ?>[queue_gap]" value="<?php echo esc_attr( $o['queue_gap'] ); ?>" class="small-text"> menit antarartikel terjadwal.
 							<p style="margin-top:6px">Jam tenang (tidak terbit) <input type="text" name="<?php echo esc_attr( $n ); ?>[queue_quiet]" value="<?php echo esc_attr( $o['queue_quiet'] ); ?>" placeholder="mis. 00-06" style="width:7em"> <span class="description">zona waktu situs; kosong = 24 jam.</span></p>
-							<p class="description">Tombol <strong>Masukkan Antrian</strong> ada di kotak Publish editor, dan sebagai bulk action di daftar Posts (untuk banyak draft sekaligus). Bila rentang sudah penuh, artikel ditaruh setelah antrian terakhir. Embargo rilis selalu dihormati. 240 menit = 4 jam.</p>
+							<p class="description">Tombol <strong>Masukkan Antrian</strong> ada di kotak Publish editor, dan sebagai bulk action di daftar Posts (untuk banyak draft sekaligus). Waktu acak selalu <strong>di hari yang sama</strong> (paling lambat 23:59, zona waktu situs); bila hari ini padat, dipilih menit yang paling jauh dari artikel terjadwal lain. Bila sisa waktu hari ini sudah habis, artikel tidak dijadwalkan dan Anda diberi tahu. Embargo rilis selalu dihormati. 240 menit = 4 jam.</p>
 						</td>
 					</tr>
 					<tr>

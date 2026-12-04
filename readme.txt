@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.41.0
+Stable tag: 1.42.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.42.0 =
+* Mengambil halaman sumber (item RSS dan tab URL) kini berjalan sebagai job latar belakang. Sebelumnya, unduh halaman ditambah membaca lewat AI bisa lebih dari 60 detik dan terputus oleh batas waktu server, sehingga muncul "Permintaan gagal (500)" (mis. RSS Anime!Anime!).
+* Gangguan sementara dari situs sumber (timeout, HTTP 5xx/429) dicoba ulang otomatis sampai 3 kali dengan jeda dan user-agent berbeda. Bila job tetap gagal karena gangguan, browser mencoba sekali lagi.
+* Tombol "↻ Coba lagi" pada peringatan "Halaman rilis tidak bisa dibuka": ambil ulang halaman, dan bila berhasil ringkasan feed diganti isi artikel lengkap.
 
 = 1.41.0 =
 * Masukkan Antrian: waktu acak kini selalu di hari yang sama (paling lambat 23:59, zona waktu situs), tidak lagi meluber ke besok. Bila hari ini padat, dipilih menit yang paling jauh dari artikel terjadwal lain. Bila sisa waktu hari ini habis, artikel tidak dijadwalkan dan muncul pemberitahuan. Artikel ber-embargo dijadwalkan di hari embargo berakhir.

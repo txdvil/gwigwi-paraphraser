@@ -97,10 +97,16 @@ class GWP_Ajax {
 	public static function start() {
 		self::guard();
 		$task = isset( $_POST['task'] ) ? sanitize_key( $_POST['task'] ) : ''; // phpcs:ignore
-		if ( ! in_array( $task, array( 'notes', 'generate' ), true ) ) {
+		if ( ! in_array( $task, array( 'notes', 'generate', 'fetch_url' ), true ) ) {
 			wp_send_json_error( array( 'message' => 'Task tidak dikenal.' ) );
 		}
-		if ( ! GWP_AI::has_key() ) {
+		$fetch_url = '';
+		if ( 'fetch_url' === $task ) {
+			$fetch_url = GWP_Url::clean_url( wp_unslash( $_POST['url'] ?? '' ) ); // phpcs:ignore
+			if ( ! $fetch_url ) {
+				wp_send_json_error( array( 'message' => 'URL tidak valid.' ) );
+			}
+		} elseif ( ! GWP_AI::has_key() ) {
 			wp_send_json_error( array( 'message' => 'API key untuk penyedia AI yang dipilih belum diisi. Buka Pengaturan → ' . GWP_Settings::menu_title() . '.' ) );
 		}
 
@@ -111,7 +117,12 @@ class GWP_Ajax {
 
 		// --- Mulai sini browser sudah menerima jawaban; proses lanjut di server. ---
 		try {
-			$result = 'notes' === $task ? self::do_notes() : self::do_generate();
+			if ( 'fetch_url' === $task ) {
+				@set_time_limit( 300 ); // phpcs:ignore
+				$result = GWP_Url::fetch_full( $fetch_url, ! empty( $_POST['no_ai'] ) ); // phpcs:ignore
+			} else {
+				$result = 'notes' === $task ? self::do_notes() : self::do_generate();
+			}
 		} catch ( Throwable $e ) {
 			$result = new WP_Error( 'gwp_fatal', 'Kesalahan server: ' . $e->getMessage() );
 		}

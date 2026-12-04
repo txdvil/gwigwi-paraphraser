@@ -66,6 +66,67 @@
 		return d.promise();
 	}
 
+	// Isi halaman RSS yang berhasil diambil → sumber teks, gambar, video.
+	function applyRssPage(d, it) {
+
+		if (d.type === 'file') {
+			return extractFile(b64ToFile(d.b64, d.name, d.mime)).then(function (r) { addSource('FILE DARI ' + it.from + ': ' + d.name, r); });
+		}
+		if (d.via) { state.viaAI = { provider: d.via, why: d.why || '' }; }
+		addSource('HALAMAN RILIS (' + it.from + '): ' + (d.title || it.subject).slice(0, 120), { text: 'Judul: ' + (d.title || it.subject) + '\nURL: ' + d.url + (d.date ? '\nTanggal terbit: ' + d.date : '') + '\n\n' + d.text, images: [], videos: d.videos || [], name: d.title });
+		if (d.video_search) { state.videoFound = d.video_search; }
+		// Halaman hanya terbaca sedikit: tambahkan isi dari feed bila lebih lengkap.
+		if (d.thin) {
+			var fb = $.trim(it.body || '');
+			if (fb && fb.split(/\s+/).length > (d.words || 0) + 20) {
+				state.sources.push({ label: 'ISI DARI FEED RSS (' + it.from + ')', text: 'Judul: ' + it.subject + '\nURL: ' + it.url + '\n\n' + fb });
+			} else {
+				state.thinWarn = d.words;
+			}
+		}
+		return remoteImages(d.images, d.url || it.url).then(function (l) { state.remoteImgs = state.remoteImgs.concat(l); });
+	}
+
+	// Tombol "Coba lagi" pada peringatan halaman gagal: ambil ulang halaman dan ganti ringkasan feed.
+	$(document).on('click', '.gwp-retry-page', function () {
+		var it = state.retryItem;
+		if (!it || !it.url) { return; }
+		$go.prop('disabled', true);
+		fetchPage(it.url, 'Mengambil ulang halaman dari ' + esc(it.from) + '…').then(function (d) {
+			state.sources = state.sources.filter(function (x) { return !/^(RINGKASAN FEED|ISI DARI FEED RSS) \(/.test(x.label || ''); });
+			return applyRssPage(d, it);
+		}).then(function () {
+			var warn = state.thinWarn || state.viaAI;
+			status('Halaman berhasil diambil. Rilis siap: ' + sourceSummary() + thinNote(), warn ? 'warn' : 'ok');
+			$go.prop('disabled', !state.sources.length);
+		}, function (e) {
+			state.pageFail = (e.message || 'gagal').replace(/\s*Simpan halaman sebagai PDF[^]*$/, '').slice(0, 400);
+			status('Rilis siap: ' + sourceSummary() + thinNote(), 'warn');
+			$go.prop('disabled', !state.sources.length);
+		});
+	});
+
+	/*
+	 * Ambil halaman sumber sebagai job latar belakang: unduh + baca lewat AI bisa >60 detik dan dulu
+	 * terputus oleh batas waktu server (HTTP 500/504). Gangguan sementara dicoba ulang otomatis sekali.
+	 */
+	function fetchPage(url, label) {
+		var attempt = function () {
+			return runJob('fetch_url', { url: url }, label).then(null, function (e) {
+				// Server lama/atau job gagal dimulai: pakai permintaan langsung.
+				if (/Task tidak dikenal/.test(e.message || '')) { return post('gwp_fetch_url', { url: url }); }
+				return $.Deferred().reject(e).promise();
+			});
+		};
+		return attempt().then(null, function (e) {
+			if (/Permintaan gagal|HTTP 5\d\d|HTTP 429|tidak ditemukan|kedaluwarsa|Waktu habis|timed? ?out|cURL error 28|Kesalahan server/i.test(e.message || '')) {
+				status('Gagal mengambil halaman (' + esc(e.message) + '). Mencoba lagi…', 'busy');
+				return $.Deferred(function (d) { setTimeout(function () { attempt().then(d.resolve, d.reject); }, 4000); }).promise();
+			}
+			return $.Deferred().reject(e).promise();
+		});
+	}
+
 	/* ---------- Ekstraksi ---------- */
 
 	function readBuffer(file) {
@@ -404,7 +465,9 @@
 			out += '<br>ℹ Halaman dibaca lewat AI (' + esc(state.viaAI.provider) + ') karena ' + esc(state.viaAI.why.replace(/\.$/, '')) + '. Cek kembali angka & nama di draft.';
 		}
 		if (state.pageFail) {
-			out += '<br>⚠ Halaman rilis tidak bisa dibuka (' + esc(state.pageFail) + ') — hanya memakai <strong>ringkasan dari feed RSS</strong>. Buka linknya, salin isi artikel ke <strong>Tempel teks</strong>, atau simpan sebagai PDF lalu upload.';
+			out += '<br>⚠ Halaman rilis tidak bisa dibuka (' + esc(state.pageFail) + ') — hanya memakai <strong>ringkasan dari feed RSS</strong>.'
+				+ (state.retryItem ? ' <button type="button" class="button button-small gwp-retry-page">↻ Coba lagi</button>' : '')
+				+ '<br>Bila tetap gagal: buka linknya, salin isi artikel ke <strong>Tempel teks</strong>, atau simpan sebagai PDF lalu upload.';
 		}
 		state.viaAI = null;
 		state.pageFail = '';
@@ -438,7 +501,7 @@
 		var $btn = $('#gwp_url_go').prop('disabled', true);
 		status('Mengambil halaman ' + esc(url) + '…', 'busy');
 		$go.prop('disabled', true);
-		post('gwp_fetch_url', { url: url }).then(function (d) {
+		fetchPage(url, 'Mengambil halaman ' + esc(url) + '…').then(function (d) {
 			if (d.type === 'file') {
 				var file = b64ToFile(d.b64, d.name, d.mime);
 				return extractFile(file).then(function (r) {
@@ -703,23 +766,9 @@
 				addSrcUrl(it.url);
 				// Item RSS: ambil halaman aslinya utuh; ringkasan feed hanya cadangan.
 				status('Mengambil halaman rilis dari ' + esc(it.from) + '… (bila situs memblokir, AI akan membacanya — bisa ±30 detik)', 'busy');
-				var pageJob = post('gwp_fetch_url', { url: it.url }).then(function (d) {
-					if (d.type === 'file') {
-						return extractFile(b64ToFile(d.b64, d.name, d.mime)).then(function (r) { addSource('FILE DARI ' + it.from + ': ' + d.name, r); });
-					}
-					if (d.via) { state.viaAI = { provider: d.via, why: d.why || '' }; }
-					addSource('HALAMAN RILIS (' + it.from + '): ' + (d.title || it.subject).slice(0, 120), { text: 'Judul: ' + (d.title || it.subject) + '\nURL: ' + d.url + (d.date ? '\nTanggal terbit: ' + d.date : '') + '\n\n' + d.text, images: [], videos: d.videos || [], name: d.title });
-					if (d.video_search) { state.videoFound = d.video_search; }
-					// Halaman hanya terbaca sedikit: tambahkan isi dari feed bila lebih lengkap.
-					if (d.thin) {
-						var fb = $.trim(it.body || '');
-						if (fb && fb.split(/\s+/).length > (d.words || 0) + 20) {
-							state.sources.push({ label: 'ISI DARI FEED RSS (' + it.from + ')', text: 'Judul: ' + it.subject + '\nURL: ' + it.url + '\n\n' + fb });
-						} else {
-							state.thinWarn = d.words;
-						}
-					}
-					return remoteImages(d.images, d.url || it.url).then(function (l) { state.remoteImgs = state.remoteImgs.concat(l); });
+				state.retryItem = it;
+				var pageJob = fetchPage(it.url, 'Mengambil halaman rilis dari ' + esc(it.from) + '…').then(function (d) {
+					return applyRssPage(d, it);
 				}, function (e) {
 					state.pageFail = (e.message || 'gagal').replace(/\s*Simpan halaman sebagai PDF[^]*$/, '').slice(0, 400);
 					it.skipped.push({ name: 'Halaman ' + it.url, reason: e.message + ' — memakai ringkasan dari feed.' });

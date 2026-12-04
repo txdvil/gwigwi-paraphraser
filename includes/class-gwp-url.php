@@ -29,12 +29,35 @@ class GWP_Url {
 		if ( ! $url || ! filter_var( $url, FILTER_VALIDATE_URL ) ) {
 			wp_send_json_error( array( 'message' => 'URL tidak valid.' ) );
 		}
+		$r = self::fetch_full( $url, ! empty( $_POST['no_ai'] ) ); // phpcs:ignore
+		if ( is_wp_error( $r ) ) {
+			wp_send_json_error( array( 'message' => $r->get_error_message() ) );
+		}
+		wp_send_json_success( $r );
+	}
+
+	/** Normalisasi URL dari input; '' bila tidak valid. */
+	public static function clean_url( $url ) {
+		$url = trim( (string) $url );
+		if ( $url && ! preg_match( '#^https?://#i', $url ) ) {
+			$url = 'https://' . $url;
+		}
+		$url = esc_url_raw( $url );
+		return $url && filter_var( $url, FILTER_VALIDATE_URL ) ? $url : '';
+	}
+
+	/**
+	 * Ambil halaman lengkap: unduh langsung (dengan percobaan ulang), bila diblokir/tipis dibaca lewat AI,
+	 * lalu cari video yang hilang. Dipakai AJAX langsung dan job latar belakang (fetch_url).
+	 * @return array|WP_Error
+	 */
+	public static function fetch_full( $url, $no_ai = false ) {
 		$r = self::fetch( $url );
 		// Diblokir situs (anti-bot) atau hanya terbaca sedikit: minta AI membuka halamannya
 		// (Claude web fetch / Gemini URL context mengambil halaman dari server mereka sendiri).
 		$blocked = is_wp_error( $r );
 		$thin    = ! $blocked && 'html' === ( $r['type'] ?? '' ) && ! empty( $r['thin'] );
-		if ( ( $blocked || $thin ) && GWP_AI::has_key() && empty( $_POST['no_ai'] ) ) { // phpcs:ignore
+		if ( ( $blocked || $thin ) && GWP_AI::has_key() && ! $no_ai ) {
 			$ai = GWP_AI::read_url( $url );
 			if ( ! is_wp_error( $ai ) ) {
 				$words = self::words( $ai['text'] );
@@ -57,34 +80,55 @@ class GWP_Url {
 					$base['thin']   = $words < 100;
 					$base['via']    = $ai['provider'];
 					$base['why']    = $blocked ? preg_replace( '/\s*Simpan halaman.*$/s', '', $r->get_error_message() ) : 'halaman hanya terbaca ±' . (int) $r['words'] . ' kata.';
-					wp_send_json_success( self::recover_videos( $base ) );
+					return self::recover_videos( $base );
 				}
 			} elseif ( $blocked ) {
 				$srv = preg_replace( '/\s*Simpan halaman.*$/s', '', $r->get_error_message() );
-				wp_send_json_error( array( 'message' => $srv . ' AI juga sudah mencoba membuka halaman, tapi gagal (' . $ai->get_error_message() . '). Simpan halaman sebagai PDF dari browser (Ctrl+P → Simpan sebagai PDF) lalu upload, atau salin teksnya ke Tempel teks.' ) );
+				return new WP_Error( 'gwp_url', $srv . ' AI juga sudah mencoba membuka halaman, tapi gagal (' . $ai->get_error_message() . '). Simpan halaman sebagai PDF dari browser (Ctrl+P → Simpan sebagai PDF) lalu upload, atau salin teksnya ke Tempel teks.' );
 			}
 		}
 		if ( $blocked ) {
-			wp_send_json_error( array( 'message' => $r->get_error_message() ) );
+			return $r;
 		}
-		wp_send_json_success( 'html' === ( $r['type'] ?? '' ) ? self::recover_videos( $r ) : $r );
+		return 'html' === ( $r['type'] ?? '' ) ? self::recover_videos( $r ) : $r;
 	}
 
 	/**
 	 * @return array|WP_Error
 	 */
+	/** Unduh halaman; gangguan sementara (timeout, HTTP 5xx/429) dicoba ulang sampai 3 kali dengan jeda. */
+	private static function get( $url, $max_mb ) {
+		$agents = array(
+			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36',
+			'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+		);
+		$res = null;
+		foreach ( $agents as $i => $ua ) {
+			if ( $i ) {
+				sleep( 2 * $i ); // jeda 2 lalu 4 detik
+			}
+			$res  = wp_safe_remote_get( $url, array(
+				'timeout'             => 25,
+				'redirection'         => 5,
+				'limit_response_size' => max( 6, $max_mb ) * 1048576,
+				'user-agent'          => $ua,
+				'headers'             => array(
+					'Accept'          => 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8',
+					'Accept-Language' => 'id,en;q=0.8,ja;q=0.6,ko;q=0.5',
+				),
+			) );
+			$code = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
+			if ( $code && $code < 500 && 429 !== $code ) {
+				break; // berhasil, atau ditolak permanen (403/404): tidak perlu diulang
+			}
+		}
+		return $res;
+	}
+
 	public static function fetch( $url ) {
 		$max_mb = max( 1, (int) GWP_Settings::get( 'max_file_mb' ) );
-		$res    = wp_safe_remote_get( $url, array(
-			'timeout'             => 30,
-			'redirection'         => 5,
-			'limit_response_size' => max( 6, $max_mb ) * 1048576,
-			'user-agent'          => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36',
-			'headers'             => array(
-				'Accept'          => 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8',
-				'Accept-Language' => 'id,en;q=0.8',
-			),
-		) );
+		$res    = self::get( $url, $max_mb );
 		if ( is_wp_error( $res ) ) {
 			return new WP_Error( 'gwp_url', 'Gagal membuka URL: ' . $res->get_error_message() );
 		}
@@ -102,7 +146,7 @@ class GWP_Url {
 			return new WP_Error( 'gwp_url', 'Situs menolak diakses server (HTTP ' . $code . ', mungkin proteksi anti-bot). Simpan halaman sebagai PDF dari browser (Ctrl+P → Simpan sebagai PDF) lalu upload.' );
 		}
 		if ( $code < 200 || $code >= 300 ) {
-			return new WP_Error( 'gwp_url', 'Halaman menjawab HTTP ' . $code . '.' );
+			return new WP_Error( 'gwp_url', 'Halaman menjawab HTTP ' . $code . ( $code >= 500 ? ' setelah 3 kali percobaan (server situs sedang bermasalah)' : '' ) . '.' );
 		}
 
 		// File langsung (PDF / DOCX).

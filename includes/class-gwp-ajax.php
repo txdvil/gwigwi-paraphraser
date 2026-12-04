@@ -435,7 +435,7 @@ class GWP_Ajax {
 		if ( $miss ) {
 			$warn[] = 'Focus keyword "' . $kw . '" belum ada di ' . implode( ', ', $miss ) . '.';
 		}
-		$n = count( preg_split( '/\s+/u', trim( wp_strip_all_tags( $content ) ) ) );
+		$n = count( (array) preg_split( '/\s+/u', trim( wp_strip_all_tags( $content ) ) ) );
 		if ( $n < 600 ) {
 			$warn[] = 'Panjang ±' . $n . ' kata; Rank Math menyarankan minimal 600' . ( 'pendek' === $length ? ' (pilih panjang "Sedang")' : '' ) . '.';
 		}

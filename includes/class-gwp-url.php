@@ -52,6 +52,22 @@ class GWP_Url {
 	 * @return array|WP_Error
 	 */
 	public static function fetch_full( $url, $no_ai = false ) {
+		try {
+			$r = self::fetch_full_raw( $url, $no_ai );
+		} catch ( \Throwable $e ) {
+			return new WP_Error( 'gwp_url', 'Kesalahan server saat membaca halaman: ' . $e->getMessage() . ' (' . basename( $e->getFile() ) . ':' . $e->getLine() . ')' );
+		}
+		if ( is_array( $r ) ) {
+			foreach ( array( 'text', 'title', 'site', 'date' ) as $k ) {
+				if ( isset( $r[ $k ] ) && is_string( $r[ $k ] ) ) {
+					$r[ $k ] = self::utf8( $r[ $k ] );
+				}
+			}
+		}
+		return $r;
+	}
+
+	private static function fetch_full_raw( $url, $no_ai ) {
 		$r = self::fetch( $url );
 		// Diblokir situs (anti-bot) atau hanya terbaca sedikit: minta AI membuka halamannya
 		// (Claude web fetch / Gemini URL context mengambil halaman dari server mereka sendiri).
@@ -190,6 +206,7 @@ class GWP_Url {
 				$html = $conv;
 			}
 		}
+		$html = self::utf8( $html );
 		$prev = libxml_use_internal_errors( true );
 		$dom  = new DOMDocument();
 		$dom->loadHTML( '<?xml encoding="UTF-8">' . $html, LIBXML_NOWARNING | LIBXML_NOERROR | LIBXML_NONET );
@@ -328,11 +345,13 @@ class GWP_Url {
 
 	/** Baris judul video di teks: pendek dan mengandung kata trailer/PV/teaser/MV/dll. */
 	public static function video_lines( $text, $title = '' ) {
+		$text  = self::utf8( $text );
+		$title = self::utf8( $title );
 		$re    = '/\b(trailer|teaser|pv|cm|promotional video|promo video|music video|mv|opening|ending|announcement video|reveal video|gameplay video|cuplikan|予告|ティザー|PV)\b/iu';
 		$lines = array();
 		foreach ( preg_split( '/\R/u', $text ) as $l ) {
 			$l = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $l ) ), " \t#*:-–—|" );
-			$w = count( preg_split( '/\s+/u', $l ) );
+			$w = count( (array) preg_split( '/\s+/u', $l ) );
 			if ( '' === $l || $w < 2 || $w > 14 || mb_strlen( $l ) > 140 || ! preg_match( $re, $l ) || preg_match( '/[.!?]$/u', $l ) ) {
 				continue;
 			}
@@ -436,10 +455,19 @@ class GWP_Url {
 		return $out;
 	}
 
+	/** Perbaiki byte UTF-8 rusak (fungsi preg …/u gagal total pada teks seperti ini). */
+	public static function utf8( $s ) {
+		$s = (string) $s;
+		if ( '' === $s || mb_check_encoding( $s, 'UTF-8' ) ) {
+			return $s;
+		}
+		return function_exists( 'mb_scrub' ) ? mb_scrub( $s, 'UTF-8' ) : (string) mb_convert_encoding( $s, 'UTF-8', 'UTF-8' );
+	}
+
 	public static function words( $t ) {
-		$t   = (string) $t;
+		$t   = self::utf8( $t );
 		$cjk = preg_match_all( '/[\x{3040}-\x{30ff}\x{3400}-\x{9fff}\x{ac00}-\x{d7af}]/u', $t );
-		$lat = count( preg_split( '/\s+/u', trim( preg_replace( '/[\x{3040}-\x{30ff}\x{3400}-\x{9fff}\x{ac00}-\x{d7af}]/u', ' ', $t ) ), -1, PREG_SPLIT_NO_EMPTY ) );
+		$lat = count( (array) preg_split( '/\s+/u', trim( preg_replace( '/[\x{3040}-\x{30ff}\x{3400}-\x{9fff}\x{ac00}-\x{d7af}]/u', ' ', $t ) ), -1, PREG_SPLIT_NO_EMPTY ) );
 		return $lat + (int) ceil( $cjk / 2 );
 	}
 

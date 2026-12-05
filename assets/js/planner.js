@@ -42,8 +42,18 @@
 			h += '<button type="button" class="button button-small button-primary gwp-pl-send">→ Ide Artikel</button>';
 		} else if (it.status === 'sent') {
 			h += '<span class="gwp-pl-ok">✓ Di Ide Artikel</span> <a class="button-link" href="' + esc(P.ideasUrl) + '">buka</a>';
+		} else if (it.status === 'published') {
+			h += '<span class="gwp-pl-ok is-pub">✓ Sudah terbit' + (it.post_date ? ' · ' + esc(it.post_date) : '') + '</span> ';
+			if (it.post_url) { h += '<a class="button-link" href="' + esc(it.post_url) + '" target="_blank">lihat</a> · '; }
+			if (it.edit_url) { h += '<a class="button-link" href="' + esc(it.edit_url) + '" target="_blank">edit</a>'; }
+		} else if (it.status === 'scheduled') {
+			h += '<span class="gwp-pl-ok is-sched">🕒 Terjadwal' + (it.post_date ? ' · ' + esc(it.post_date) : '') + '</span> ';
+			if (it.edit_url) { h += '<a class="button-link" href="' + esc(it.edit_url) + '" target="_blank">edit</a>'; }
+		} else if (it.status === 'trashed') {
+			h += '<span class="gwp-pl-gone">✕ Draft dihapus</span>';
 		} else {
 			h += '<span class="gwp-pl-ok">✓ Sudah jadi draft</span>';
+			if (it.edit_url) { h += ' <a class="button-link" href="' + esc(it.edit_url) + '" target="_blank">buka draft</a>'; }
 		}
 		h += '</div></div>';
 		return h;
@@ -55,11 +65,18 @@
 			return;
 		}
 		var items = Object.keys(plan.items).map(function (k) { return plan.items[k]; });
-		var counts = { evergreen: 0, timely: 0, update: 0 }, pending = 0;
-		items.forEach(function (it) { counts[it.type] = (counts[it.type] || 0) + 1; if (it.status === 'plan' && it.type !== 'update') { pending++; } });
+		var counts = { evergreen: 0, timely: 0, update: 0 }, pending = 0, st = { published: 0, scheduled: 0, drafted: 0 };
+		items.forEach(function (it) {
+			counts[it.type] = (counts[it.type] || 0) + 1;
+			if (it.status === 'plan' && it.type !== 'update') { pending++; }
+			if (st[it.status] !== undefined) { st[it.status]++; }
+		});
 		var h = '<div class="gwp-pl-head postbox"><div class="inside">';
 		h += '<p><strong>Rencana ' + esc(plan.days[0].label) + ' – ' + esc(plan.days[6].label) + '</strong> · ' + items.length + ' artikel · ';
 		h += Object.keys(P.types).map(function (t) { return '<span class="gwp-pl-type is-' + t + '">' + esc(P.types[t]) + ': ' + (counts[t] || 0) + '</span>'; }).join(' ') + '</p>';
+		if (st.published || st.scheduled || st.drafted) {
+			h += '<p class="gwp-pl-progress">Progres: <strong>' + st.published + '</strong> terbit · <strong>' + st.scheduled + '</strong> terjadwal · <strong>' + st.drafted + '</strong> masih draft</p>';
+		}
 		if (plan.summary) { h += '<p class="gwp-pl-summary">' + esc(plan.summary) + '</p>'; }
 		var used = [];
 		if (plan.used) {

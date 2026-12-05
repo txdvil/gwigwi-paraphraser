@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.44.0
+Stable tag: 1.45.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.45.0 =
+* Content Planner: status rencana kini mengikuti artikelnya — "✓ Sudah terbit" (dengan tanggal, link lihat & edit), "🕒 Terjadwal" (termasuk dari Masukkan Antrian), "✓ Sudah jadi draft" (link buka draft), atau "✕ Draft dihapus" bila draft dibuang ke Trash.
+* Ringkasan progres di atas rencana: jumlah artikel terbit, terjadwal, dan masih draft.
 
 = 1.44.0 =
 * Paket RSS baru "Berita Papua & sekitarnya + berita umum nasional" (11 feed). Isinya:

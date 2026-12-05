@@ -66,10 +66,33 @@ class GWP_Planner {
 			return $p ? $p : null;
 		}
 		$ideas = GWP_Writer::all();
-		$done  = array_flip( array_map( 'intval', array_values( GWP_Writer::done() ) ) );
+		// Artikel yang dibuat dari ide rencana (meta _gwp_idea_id) → status draft / terjadwal / terbit.
+		$iids  = array_values( array_filter( wp_list_pluck( $p['items'], 'idea_id' ) ) );
+		$posts = array();
+		if ( $iids ) {
+			$found = get_posts( array(
+				'post_type'        => 'post',
+				'post_status'      => array( 'publish', 'future', 'draft', 'pending', 'private', 'trash' ),
+				'numberposts'      => 200,
+				'suppress_filters' => true,
+				'meta_query'       => array( array( 'key' => '_gwp_idea_id', 'value' => $iids, 'compare' => 'IN' ) ), // phpcs:ignore
+			) );
+			foreach ( $found as $fp ) {
+				$posts[ (string) get_post_meta( $fp->ID, '_gwp_idea_id', true ) ] = $fp;
+			}
+		}
 		foreach ( $p['items'] as $k => &$it ) {
 			if ( ! empty( $it['idea_id'] ) && ! isset( $ideas[ $it['idea_id'] ] ) && 'sent' === $it['status'] ) {
 				$it['status'] = 'drafted'; // ide sudah jadi draft (dihapus dari Ide Artikel)
+				$fp           = $posts[ $it['idea_id'] ] ?? null;
+				if ( $fp ) {
+					$map = array( 'publish' => 'published', 'private' => 'published', 'future' => 'scheduled', 'trash' => 'trashed' );
+					$it['status']    = $map[ $fp->post_status ] ?? 'drafted';
+					$it['post_id']   = (int) $fp->ID;
+					$it['edit_url']  = 'trash' === $fp->post_status ? '' : get_edit_post_link( $fp->ID, 'raw' );
+					$it['post_url']  = 'publish' === $fp->post_status ? get_permalink( $fp->ID ) : '';
+					$it['post_date'] = 'publish' === $fp->post_status || 'future' === $fp->post_status ? wp_date( 'j M H:i', get_post_timestamp( $fp ) ) : '';
+				}
 			}
 			if ( ! empty( $it['update_pid'] ) ) {
 				$it['edit_url'] = get_edit_post_link( (int) $it['update_pid'], 'raw' );

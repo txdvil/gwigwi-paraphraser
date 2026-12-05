@@ -29,6 +29,40 @@ class GWP_Planner {
 		update_option( self::OPT, $p, false );
 	}
 
+	const ARCHIVE = 'gwp_plan_archive';
+
+	/** Simpan rencana lama (sebelum diganti/dihapus) agar Laporan SEO tetap bisa menghitung hasilnya. */
+	public static function archive( $p ) {
+		if ( empty( $p['items'] ) || ! is_array( $p['items'] ) ) {
+			return;
+		}
+		$ar = self::archived();
+		foreach ( $p['items'] as $k => $it ) {
+			$ar[ $k ] = array(
+				'id'         => $k,
+				'date'       => $it['date'] ?? '',
+				'title'      => $it['title'] ?? '',
+				'kw'         => $it['kw'] ?? '',
+				'format'     => $it['format'] ?? '',
+				'type'       => $it['type'] ?? '',
+				'source'     => $it['source'] ?? '',
+				'status'     => $it['status'] ?? 'plan',
+				'idea_id'    => $it['idea_id'] ?? '',
+				'update_pid' => (int) ( $it['update_pid'] ?? 0 ),
+				'created'    => (int) ( $p['created'] ?? 0 ),
+			);
+		}
+		uasort( $ar, function ( $a, $b ) {
+			return strcmp( $b['date'], $a['date'] );
+		} );
+		update_option( self::ARCHIVE, array_slice( $ar, 0, 500, true ), false );
+	}
+
+	public static function archived() {
+		$a = get_option( self::ARCHIVE, array() );
+		return is_array( $a ) ? $a : array();
+	}
+
 	public static function types() {
 		return array(
 			'evergreen' => 'Evergreen / SEO',
@@ -233,6 +267,7 @@ class GWP_Planner {
 
 	public static function ajax_clear() {
 		self::guard();
+		self::archive( self::get() );
 		delete_option( self::OPT );
 		wp_send_json_success( null );
 	}
@@ -489,6 +524,7 @@ class GWP_Planner {
 		if ( ! $items ) {
 			return new WP_Error( 'gwp_plan', 'AI tidak menghasilkan rencana. Coba lagi.' . ( $warn ? ' ' . implode( ' ', $warn ) : '' ) );
 		}
+		self::archive( self::get() );
 		self::save( array(
 			'created' => time(),
 			'start'   => $a['start'],

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.45.0
+Stable tag: 1.46.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,17 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.46.0 =
+* Menu baru **Laporan SEO** (tab Mingguan & Bulanan) yang menunjukkan hasil kerja plugin dari Google Search Console:
+  * Ringkasan situs: klik, impresi, CTR, posisi, dan artikel terbit dibanding periode sebelumnya, plus grafik klik per hari.
+  * Hasil Peluang SEO: tiap artikel yang judul SEO, meta description, atau isinya diubah (90 hari terakhir), dengan rata-rata per hari 28 hari sebelum vs sesudah perubahan dan label Naik / Stabil / Turun / Belum cukup data.
+  * Hasil Content Planner: rencana di periode itu sudah terbit, terjadwal, masih draft, belum dikirim, atau dihapus, beserta kliknya.
+  * Hasil Ide Artikel: artikel original per format dan per sumber ide (Search Console, Trends, riset web, dll.), rata-rata klik per artikel, dan klik sejak terbit.
+  * Terbaik & perlu perhatian: artikel plugin dengan klik terbanyak, perubahan SEO yang malah turun, dan artikel yang hampir tidak muncul di Google setelah 3 minggu.
+  * Ringkasan AI opsional (tombol, berbayar kecil).
+* Email laporan bulanan otomatis (±tanggal 3–4 tiap bulan, setelah data Search Console lengkap) berisi ringkasan dan link ke laporan lengkap. Penerima, ringkasan AI, dan on/off diatur di halaman Laporan SEO; ada tombol kirim sekarang.
+* Pelacakan baru untuk laporan: isi artikel yang diubah setelah membuat saran AI Peluang SEO, artikel "Perbarui artikel lama" dari Content Planner, sumber & tanggal rencana pada draft dari Ide Artikel, dan arsip rencana planner lama (sebelumnya hilang saat rencana diganti). Data perubahan sebelum versi ini yang tercatat hanya judul/meta yang diterapkan lewat tombol Peluang SEO.
 
 = 1.45.0 =
 * Content Planner: status rencana kini mengikuti artikelnya — "✓ Sudah terbit" (dengan tanggal, link lihat & edit), "🕒 Terjadwal" (termasuk dari Masukkan Antrian), "✓ Sudah jadi draft" (link buka draft), atau "✕ Draft dihapus" bila draft dibuang ke Trash.

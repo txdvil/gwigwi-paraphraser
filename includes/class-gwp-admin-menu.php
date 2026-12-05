@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *     ├ Tulis dari Rilis   → post-new.php
  *     ├ Ide Artikel        → listicle, tips, panduan evergreen (riset web)
  *     ├ Peluang SEO        → data Google Search Console
+ *     ├ Laporan SEO        → hasil mingguan/bulanan + email bulanan
  *     ├ YouTube            → pengaturan, tab YouTube
  *     ├ RSS                → pengaturan, tab RSS
  *     ├ Kontak Email
@@ -53,6 +54,7 @@ class GWP_Admin_Menu {
 		self::$hooks['ideas'] = add_submenu_page( self::TOP, 'Ide Artikel', 'Ide Artikel', self::CAP, 'gwp-ideas', array( 'GWP_Writer', 'render' ) );
 		self::$hooks['planner'] = add_submenu_page( self::TOP, 'Content Planner', 'Content Planner', self::CAP, 'gwp-planner', array( 'GWP_Planner', 'render' ) );
 		self::$hooks['seo']   = add_submenu_page( self::TOP, 'Peluang SEO', 'Peluang SEO', self::CAP, 'gwp-seo', array( 'GWP_Gsc', 'render' ) );
+		self::$hooks['report'] = add_submenu_page( self::TOP, 'Laporan SEO', 'Laporan SEO', self::CAP, 'gwp-report', array( 'GWP_Report', 'render' ) );
 		self::$hooks['youtube']  = add_submenu_page( self::TOP, 'YouTube', 'YouTube', self::CAP, 'gwp-youtube', function () {
 			GWP_Settings::render( 'youtube' );
 		} );

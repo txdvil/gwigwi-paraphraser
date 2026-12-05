@@ -868,6 +868,12 @@ class GWP_Writer {
 		}
 		update_post_meta( $pid, '_gwp_idea_id', $a['id'] );
 		update_post_meta( $pid, '_gwp_idea_format', $fmt );
+		// Asal ide untuk Laporan SEO: sumber (gsc/trend/web/…), kata kunci, dan tanggal rencana bila dari Content Planner.
+		update_post_meta( $pid, '_gwp_idea_source', sanitize_key( $r['source'] ?? '' ) );
+		update_post_meta( $pid, '_gwp_idea_kw', sanitize_text_field( $r['kw'] ?? '' ) );
+		if ( ! empty( $r['plan_date'] ) ) {
+			update_post_meta( $pid, '_gwp_plan_date', sanitize_text_field( $r['plan_date'] ) );
+		}
 		// Listicle anime: penanda [[ANIME: …]] → kartu Autonime + gambar (cover CPT / Google Images).
 		$anime_notes = array();
 		if ( false !== stripos( $content, '[[ANIME:' ) && class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) {

@@ -170,7 +170,7 @@ class GWP_Gsc {
 
 	/* ---------- Pengambilan & analisis data ---------- */
 
-	private static function query( $site, $start, $end, $dims, $limit = 25000, $pages = 1, $extra = array() ) {
+	public static function query( $site, $start, $end, $dims, $limit = 25000, $pages = 1, $extra = array() ) {
 		$rows = array();
 		for ( $p = 0; $p < $pages; $p++ ) {
 			$d = self::api( 'POST', 'sites/' . rawurlencode( $site ) . '/searchAnalytics/query', array_merge( array(
@@ -1086,6 +1086,7 @@ class GWP_Gsc {
 			'sources'  => array(),
 			'note'     => GWP_AI::$note,
 			'time'     => wp_date( 'j M Y H:i' ),
+			'ts'       => time(), // untuk Laporan SEO: perubahan isi setelah saran ini.
 		);
 		foreach ( (array) ( $res['missing_sections'] ?? array() ) as $s ) {
 			$out['sections'][] = array(

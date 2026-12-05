@@ -71,12 +71,28 @@ class GWP_Rss {
 	}
 
 	/** Paket feed siap pakai untuk impor massal (Pengaturan → RSS → Impor / ekspor massal). */
+	/** Tanggal feed berbahasa Indonesia ("05 Des 2026 00:47:38 +0000", mis. Mongabay) yang tidak terbaca SimplePie. */
+	private static function id_date( $it ) {
+		$raw = $it->get_item_tags( '', 'pubDate' );
+		$raw = $raw ? (string) ( $raw[0]['data'] ?? '' ) : '';
+		if ( '' === $raw ) {
+			return 0;
+		}
+		$map = array( 'Mei' => 'May', 'Agu' => 'Aug', 'Agt' => 'Aug', 'Okt' => 'Oct', 'Des' => 'Dec', 'Sen' => 'Mon', 'Sel' => 'Tue', 'Rab' => 'Wed', 'Kam' => 'Thu', 'Jum' => 'Fri', 'Sab' => 'Sat', 'Min' => 'Sun' );
+		$ts  = strtotime( preg_replace_callback( '/\b(' . implode( '|', array_keys( $map ) ) . ')\b/', function ( $m ) use ( $map ) {
+			return $map[ $m[1] ];
+		}, $raw ) );
+		return $ts ? (int) $ts : 0;
+	}
+
 	public static function packs() {
 		$kr_inc = '아이돌, 걸그룹, 보이그룹, 케이팝, K팝, K-POP, 컴백, 데뷔, 앨범, 음원, 콘서트, 월드투어, 팬미팅, 드라마, OST, 넷플릭스, 한류';
 		$kr_exc = '채용, 모집, 입찰';
 		$jp_exc = '求人, 採用';
 		// Ketat untuk feed umum (PR Newswire, Yonhap): hanya yang jelas K-pop/Korea, tanpa kata umum seperti "album".
 		$en_inc = 'K-pop, KPOP, Korean idol, girl group, boy group, fan meeting, fanmeeting, Weverse, HYBE, SM Entertainment, JYP, YG Entertainment, Starship, Kakao Entertainment, CJ ENM, BTS, BLACKPINK, Stray Kids, SEVENTEEN, TWICE, NewJeans, aespa, IVE, ENHYPEN, TXT, ATEEZ, LE SSERAFIM, K-drama, Hallyu, KCON, MAMA Awards';
+		// Nama wilayah Tanah Papua: saringan untuk feed yang tidak khusus Papua.
+		$papua = 'Papua, Jayapura, Sentani, Keerom, Sarmi, Mamberamo, Biak, Supiori, Yapen, Serui, Waropen, Merauke, Mappi, Asmat, Boven Digoel, Wamena, Jayawijaya, Lanny Jaya, Tolikara, Yahukimo, Pegunungan Bintang, Nduga, Yalimo, Timika, Mimika, Nabire, Paniai, Dogiyai, Deiyai, Intan Jaya, Puncak Jaya, Freeport, Sorong, Raja Ampat, Manokwari, Fakfak, Kaimana, Teluk Bintuni, Teluk Wondama, Tambrauw, Maybrat, Pegunungan Arfak, Otsus, MRP, OPM, KKB, Cenderawasih, Persipura';
 		$jp_kpop = 'K-POP, KPOP, 韓流, アイドル, ボーイズグループ, ガールズグループ, ファンミーティング, ライブ, ツアー, デビュー, アルバム, 韓国ドラマ, 韓ドラ, HYBE, SM, JYP, Weverse';
 		return array(
 			'kpop'   => array(
@@ -111,6 +127,25 @@ class GWP_Rss {
 					array( 'name' => 'PR TIMES Entertainment', 'label' => 'PR TIMES', 'url' => 'https://prtimes.jp/entertainment/', 'include' => 'アニメ, 漫画, マンガ, コミック, 劇場版, 声優, 原作, ライトノベル', 'exclude' => $jp_exc ),
 					array( 'name' => 'ANN Press Release', 'label' => 'ANN PR', 'url' => 'https://www.animenewsnetwork.com/press-release/rss.xml?ann-edition=us', 'include' => '', 'exclude' => '' ),
 					array( 'name' => 'Anime News Network', 'label' => 'ANN', 'url' => 'https://www.animenewsnetwork.com/all/rss.xml?ann-edition=us', 'include' => 'anime, manga, film', 'exclude' => '' ),
+				),
+			),
+			'papua'  => array(
+				'title' => 'Berita Papua & sekitarnya + berita umum nasional',
+				'feeds' => array(
+					// Berita Papua (diperiksa Des 2026: feed aktif).
+					array( 'name' => 'ANTARA Papua – Terkini', 'label' => 'ANTARA Papua', 'url' => 'https://papua.antaranews.com/rss/terkini.xml', 'include' => '', 'exclude' => '' ),
+					array( 'name' => 'ANTARA Papua Tengah – Terkini', 'label' => 'ANTARA Papua Tengah', 'url' => 'https://papuatengah.antaranews.com/rss/terkini.xml', 'include' => $papua, 'exclude' => '' ),
+					array( 'name' => 'ANTARA Maluku – Terkini (Papua & Maluku)', 'label' => 'ANTARA Maluku', 'url' => 'https://ambon.antaranews.com/rss/terkini.xml', 'include' => $papua . ', Maluku, Ambon, Tual, Saumlaki, Seram, Buru, Ternate, Tidore, Halmahera, Sofifi', 'exclude' => '' ),
+					array( 'name' => 'Mongabay Indonesia – lingkungan & adat Papua', 'label' => 'Mongabay', 'url' => 'https://www.mongabay.co.id/feed/', 'include' => $papua, 'exclude' => '' ),
+					array( 'name' => 'Asia Pacific Report – West Papua (Inggris, sumber ide)', 'label' => 'APR · ide', 'url' => 'https://asiapacificreport.nz/category/pacific-report/west-papua/feed/', 'include' => '', 'exclude' => '' ),
+					// Media lokal Papua (WordPress /feed; belum bisa diverifikasi dari luar, lihat status feed setelah dicek).
+					array( 'name' => 'Jubi', 'label' => 'Jubi', 'url' => 'https://jubi.id/feed/', 'include' => '', 'exclude' => '' ),
+					array( 'name' => 'Suara Papua', 'label' => 'Suara Papua', 'url' => 'https://suarapapua.com/feed/', 'include' => '', 'exclude' => '' ),
+					array( 'name' => 'Seputar Papua', 'label' => 'Seputar Papua', 'url' => 'https://seputarpapua.com/feed/', 'include' => '', 'exclude' => '' ),
+					array( 'name' => 'Cenderawasih Pos', 'label' => 'Cepos', 'url' => 'https://cenderawasihpos.jawapos.com/feed', 'include' => '', 'exclude' => '' ),
+					// Berita umum nasional (tanpa saringan, untuk porsi berita umum seperti portal nasional).
+					array( 'name' => 'ANTARA – Berita Terkini (nasional)', 'label' => 'ANTARA', 'url' => 'https://www.antaranews.com/rss/terkini.xml', 'include' => '', 'exclude' => '' ),
+					array( 'name' => 'detikNews – Berita (nasional)', 'label' => 'detik', 'url' => 'https://news.detik.com/berita/rss', 'include' => '', 'exclude' => '' ),
 				),
 			),
 			'travel' => array(
@@ -227,7 +262,7 @@ class GWP_Rss {
 					'id'    => (string) $it->get_id(),
 					'link'  => (string) $it->get_permalink(),
 					'title' => (string) $it->get_title(),
-					'ts'    => (int) $it->get_date( 'U' ),
+					'ts'    => (int) $it->get_date( 'U' ) ? (int) $it->get_date( 'U' ) : self::id_date( $it ),
 					'html'  => (string) ( $it->get_content() ? $it->get_content() : $it->get_description() ),
 					'cats'  => $cats,
 					'imgs'  => $imgs,

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.43.0
+Stable tag: 1.44.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,17 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.44.0 =
+* Paket RSS baru "Berita Papua & sekitarnya + berita umum nasional" (11 feed). Isinya:
+  * ANTARA Papua, ANTARA Papua Tengah, ANTARA Maluku.
+  * Mongabay Indonesia (disaring kata kunci Papua).
+  * Asia Pacific Report – West Papua.
+  * Media lokal: Jubi, Suara Papua, Seputar Papua, Cenderawasih Pos.
+  * Berita umum: ANTARA Terkini dan detikNews.
+  
+  Feed yang tidak khusus Papua disaring dengan daftar nama wilayah Tanah Papua (kabupaten/kota di enam provinsi).
+* Tanggal feed berbahasa Indonesia (mis. "05 Des 2026") kini terbaca.
 
 = 1.43.0 =
 * Parafrase otomatis: rilis yang dibuka dari Kotak Masuk (tombol ✎ / Proses rilis) langsung diparafrase begitu sumbernya (halaman RSS/web, email, lampiran) selesai dibaca, tanpa klik "Parafrase & isi editor". Bila halaman sumber gagal dibuka, parafrase ditunda; setelah ↻ Coba lagi berhasil, parafrase berjalan otomatis. Bisa dimatikan di Pengaturan → Tulisan & Perilaku.

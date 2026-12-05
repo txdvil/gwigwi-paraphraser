@@ -32,6 +32,7 @@ class GWP_Settings {
 			'anime_collage'   => 'auto',
 			'collage_banner'  => 1,
 			'featured_wide'   => 1,
+			'inbox_auto_paraphrase' => 1,
 			'queue_min'       => 10,
 			'queue_max'       => 240,
 			'queue_gap'       => 30,
@@ -189,6 +190,7 @@ class GWP_Settings {
 		$out['opinion_ai']      = empty( $in['opinion_ai'] ) ? 0 : 1;
 		$out['image_auto']      = empty( $in['image_auto'] ) ? 0 : 1;
 		$out['featured_wide']   = empty( $in['featured_wide'] ) ? 0 : 1;
+		$out['inbox_auto_paraphrase'] = empty( $in['inbox_auto_paraphrase'] ) ? 0 : 1;
 		$out['queue_min']       = max( 1, min( 10080, (int) ( $in['queue_min'] ?? $d['queue_min'] ) ) );
 		$out['queue_max']       = max( $out['queue_min'] + 5, min( 20160, (int) ( $in['queue_max'] ?? $d['queue_max'] ) ) );
 		$out['queue_gap']       = max( 0, min( 1440, (int) ( $in['queue_gap'] ?? $d['queue_gap'] ) ) );
@@ -701,6 +703,11 @@ class GWP_Settings {
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[opinion_slots]" value="1" <?php checked( $o['opinion_slots'] ); ?>> Sisipkan penanda <code>[TAMBAHKAN: …]</code> untuk hands-on/foto yang harus diisi penulis</label><br>
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[auto_draft]" value="1" <?php checked( $o['auto_draft'] ); ?>> Otomatis klik "Simpan Draft" setelah hasil masuk ke editor</label>
 						</td>
+					</tr>
+					<tr>
+						<th scope="row">Parafrase otomatis</th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[inbox_auto_paraphrase]" value="1" <?php checked( ! empty( $o['inbox_auto_paraphrase'] ) ); ?>> Saat rilis dibuka dari Kotak Masuk (tombol ✎ / Proses rilis), langsung parafrase begitu sumber selesai dibaca</label>
+						<p class="description">Tidak perlu klik "Parafrase &amp; isi editor". Bila halaman sumber gagal dibuka (hanya ringkasan feed), parafrase ditunda agar Anda bisa klik Coba lagi dulu.</p></td>
 					</tr>
 					<tr>
 						<th scope="row">Masukkan Antrian</th>

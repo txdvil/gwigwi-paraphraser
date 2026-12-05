@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.42.1
+Stable tag: 1.43.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.43.0 =
+* Parafrase otomatis: rilis yang dibuka dari Kotak Masuk (tombol ✎ / Proses rilis) langsung diparafrase begitu sumbernya (halaman RSS/web, email, lampiran) selesai dibaca, tanpa klik "Parafrase & isi editor". Bila halaman sumber gagal dibuka, parafrase ditunda; setelah ↻ Coba lagi berhasil, parafrase berjalan otomatis. Bisa dimatikan di Pengaturan → Tulisan & Perilaku.
 
 = 1.42.1 =
 * Perbaikan error "count(): Argument #1 ($value) must be of type Countable|array, false given" saat membaca halaman (mis. Anime!Anime!). Halaman dengan byte UTF-8 rusak membuat fungsi regex PHP gagal dan menghentikan proses. Teks kini dibersihkan dulu, dan kesalahan tak terduga ditampilkan beserta lokasinya, bukan HTTP 500.

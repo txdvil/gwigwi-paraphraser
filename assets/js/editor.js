@@ -96,9 +96,11 @@
 			state.sources = state.sources.filter(function (x) { return !/^(RINGKASAN FEED|ISI DARI FEED RSS) \(/.test(x.label || ''); });
 			return applyRssPage(d, it);
 		}).then(function () {
+			state.pageFail = '';
 			var warn = state.thinWarn || state.viaAI;
 			status('Halaman berhasil diambil. Rilis siap: ' + sourceSummary() + thinNote(), warn ? 'warn' : 'ok');
 			$go.prop('disabled', !state.sources.length);
+			autoParaphrase();
 		}, function (e) {
 			state.pageFail = (e.message || 'gagal').replace(/\s*Simpan halaman sebagai PDF[^]*$/, '').slice(0, 400);
 			status('Rilis siap: ' + sourceSummary() + thinNote(), 'warn');
@@ -744,7 +746,7 @@
 		status('Menyiapkan rilis' + (base.links && base.links.length ? ' (mencoba mengunduh link cloud)…' : '…'), 'busy');
 		$('.gwp-inbox-process').prop('disabled', true);
 
-		post('gwp_inbox_fetch', { id: id }).then(function (it) {
+		return post('gwp_inbox_fetch', { id: id }).then(function (it) {
 			state.inboxId = it.id;
 			state.multi = true;
 			$('#gwp_inbox_id').val(it.id);
@@ -819,11 +821,25 @@
 				status(ok ? 'Rilis siap: ' + sourceSummary() : 'Belum ada teks yang bisa diproses. Unduh file dari link di atas lalu seret ke kolom upload.', ok ? 'ok' : 'error');
 				$go.prop('disabled', !ok);
 			});
-		}).catch(function (e) {
-			status(esc(e.message || 'Gagal memuat rilis.'), 'error');
 		}).then(function () {
 			$('.gwp-inbox-process').prop('disabled', false);
+			autoParaphrase();
+		}, function (e) {
+			status(esc(e.message || 'Gagal memuat rilis.'), 'error');
+			$('.gwp-inbox-process').prop('disabled', false);
 		});
+	}
+
+	// Proses rilis dari Kotak Masuk → langsung parafrase begitu sumber siap (bisa dimatikan di pengaturan).
+	function autoParaphrase() {
+		if (!GWP.autoParaphrase || !state.inboxId || state.busy || $go.prop('disabled')) { return; }
+		var $st = $status;
+		if (state.pageFail) {
+			$st.append('<br><strong>Parafrase otomatis ditunda</strong> karena halaman sumber gagal dibuka. Klik ↻ Coba lagi (parafrase berjalan otomatis bila berhasil) atau <strong>Parafrase &amp; isi editor</strong> untuk memakai ringkasan feed.');
+			return;
+		}
+		$st.append('<br>▶ Memulai parafrase otomatis…');
+		setTimeout(function () { if (!state.busy && !$go.prop('disabled')) { $go.trigger('click'); } }, 800);
 	}
 
 	/* ---------- Chunking ---------- */

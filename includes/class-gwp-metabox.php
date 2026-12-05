@@ -119,6 +119,7 @@ class GWP_Metabox {
 			'settings'  => GWP_Admin_Menu::settings_url(),
 			'inboxDays'     => GWP_Inbox::days(),
 			'autoInbox'     => isset( $_GET['gwp_inbox'] ) ? (int) $_GET['gwp_inbox'] : 0, // phpcs:ignore
+			'autoParaphrase' => (int) GWP_Settings::get( 'inbox_auto_paraphrase' ),
 			'inboxSettings' => GWP_Admin_Menu::settings_url( 'gmail' ),
 			'imageAuto'   => (bool) GWP_Settings::get( 'image_auto' ),
 			'imageSearch' => GWP_Settings::get( 'image_search' ),

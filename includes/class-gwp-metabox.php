@@ -121,6 +121,7 @@ class GWP_Metabox {
 			'autoInbox'     => isset( $_GET['gwp_inbox'] ) ? (int) $_GET['gwp_inbox'] : 0, // phpcs:ignore
 			'autoParaphrase' => (int) GWP_Settings::get( 'inbox_auto_paraphrase' ),
 			'inboxSettings' => GWP_Admin_Menu::settings_url( 'gmail' ),
+			'inboxPage'     => admin_url( 'admin.php?page=' . GWP_Admin_Menu::TOP ),
 			'imageAuto'   => (bool) GWP_Settings::get( 'image_auto' ),
 			'imageSearch' => GWP_Settings::get( 'image_search' ),
 			'defaultCat' => (int) get_option( 'default_category' ),
@@ -147,14 +148,13 @@ class GWP_Metabox {
 				<p class="gwp-warn">API key <?php echo 'claude' === $o['provider'] ? 'Claude' : 'Gemini'; ?> belum diisi. <a href="<?php echo esc_url( GWP_Admin_Menu::settings_url() ); ?>">Atur di sini</a>.</p>
 			<?php endif; ?>
 
-			<div class="gwp-inbox" id="gwp_inbox">
-				<p class="gwp-inbox-head">
-					<strong>Kotak Masuk</strong> <span id="gwp_inbox_count" class="gwp-badge" hidden></span>
-					<button type="button" class="button-link gwp-inbox-refresh" id="gwp_inbox_refresh" title="Muat ulang">↻</button>
-				</p>
-				<ul id="gwp_inbox_list" class="gwp-inbox-list"><li class="gwp-hint">Memuat…</li></ul>
+			<?php // Daftar Kotak Masuk hanya di halaman plugin; di editor tampil rilis yang sedang diproses saja. ?>
+			<div class="gwp-inbox" id="gwp_inbox" hidden>
+				<p class="gwp-inbox-head"><strong>Rilis dari Kotak Masuk</strong></p>
+				<ul id="gwp_inbox_list" class="gwp-inbox-list"></ul>
 			</div>
-			<p class="gwp-or"><span>atau upload file</span></p>
+			<p class="gwp-or" id="gwp_inbox_or" hidden><span>atau upload file</span></p>
+			<p class="gwp-hint gwp-inbox-link" id="gwp_inbox_link">Rilis dari Gmail, RSS &amp; YouTube ada di <a href="<?php echo esc_url( admin_url( 'admin.php?page=' . GWP_Admin_Menu::TOP ) ); ?>">Kotak Masuk</a>.</p>
 
 			<label class="gwp-drop" for="gwp_file">
 				<input type="file" id="gwp_file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">

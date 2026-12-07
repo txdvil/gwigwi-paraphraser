@@ -1501,22 +1501,24 @@
 		});
 		$('#gwp_url').on('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); fetchUrl(); } })
 			.on('paste', function () { var el = this; setTimeout(function () { if (/^https?:\/\/\S+$/i.test($.trim(el.value))) { fetchUrl(); } }, 50); });
+		// Daftar Kotak Masuk hanya di halaman plugin. Editor memuat rilis yang dipilih dari sana (?gwp_inbox=ID).
 		var autoId = parseInt(GWP.autoInbox, 10) || 0;
-		loadInbox(autoId).then(function () {
-			// Dibuka dari Kotak Masuk / widget Dashboard: langsung proses rilis yang dipilih.
+		if (autoId) loadInbox(autoId).then(function () {
 			var auto = autoId;
-			if (!auto) { return; }
+			inboxItems = inboxItems.filter(function (x) { return x.id === auto; });
 			document.getElementById('gwp_box').scrollIntoView({ behavior: 'smooth', block: 'start' });
-			if (inboxItems.some(function (x) { return x.id === auto; })) {
+			if (inboxItems.length) {
+				renderInbox();
+				$('#gwp_inbox, #gwp_inbox_or').prop('hidden', false);
+				$('#gwp_inbox_link').prop('hidden', true);
 				processInbox(auto);
 			} else {
-				status('Rilis ini sudah diproses atau diabaikan sebelumnya, jadi tidak dimuat. Pilih rilis lain dari Kotak Masuk di bawah.', 'warn');
+				status('Rilis ini sudah diproses atau diabaikan sebelumnya. <a href="' + esc(GWP.inboxPage) + '">Pilih rilis lain di Kotak Masuk</a>.', 'warn');
 			}
 			if (window.history && history.replaceState) {
 				history.replaceState(null, '', window.location.href.replace(/([?&])gwp_inbox=\d+&?/, '$1').replace(/[?&]$/, ''));
 			}
 		});
-		$('#gwp_inbox_refresh').on('click', loadInbox);
 		$('#gwp_inbox').on('click', '.gwp-chip', function () {
 			inboxFilter = $(this).attr('data-label') || '';
 			$(this).addClass('is-on').siblings().removeClass('is-on');
@@ -1541,6 +1543,7 @@
 				inboxItems = inboxItems.filter(function (x) { return x.id !== id; });
 				var wasActive = state.inboxId === id;
 				renderInbox();
+				if (!inboxItems.length) { $('#gwp_inbox, #gwp_inbox_or').prop('hidden', true); $('#gwp_inbox_link').prop('hidden', false); }
 				if (wasActive) { reset(); status('Rilis diabaikan.', ''); }
 			}, function (e) { status(esc(e.message), 'error'); });
 		});

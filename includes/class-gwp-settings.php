@@ -22,6 +22,7 @@ class GWP_Settings {
 			'provider_fallback' => 1,
 			'brand_name'      => '',
 			'opinion_heading' => '',
+			'opinion_heading_mode' => 'auto', // auto = subjudul dibuat AI dari isi paragrafnya; fixed = judul tetap.
 			'site_niche'      => '',
 			'trends_geo'      => 'ID',
 			'style_prompt'    => "Kamu adalah penulis untuk {media}, media online Indonesia tentang {niche}.\n- Gaya bahasa santai tapi informatif, seperti ngobrol dengan pembaca yang paham topik ini.\n- Pakai istilah yang umum dipakai komunitasnya tanpa berlebihan.\n- Paragraf pendek (2-4 kalimat), gunakan subjudul H2/H3 bila artikel cukup panjang.\n- Jangan clickbait dan jangan melebih-lebihkan.",
@@ -109,7 +110,17 @@ class GWP_Settings {
 		return $g ? array_values( $g ) : array( 'ID' );
 	}
 
-	/** Judul bagian opini di akhir artikel. */
+	/** True bila subjudul bagian opini dibuat AI dari isinya (bukan judul tetap). */
+	public static function opinion_auto() {
+		return 'fixed' !== self::get( 'opinion_heading_mode' );
+	}
+
+	/** Label bagian opini untuk UI: judul tetap, atau keterangan bila dibuat AI. */
+	public static function opinion_label() {
+		return self::opinion_auto() ? 'analisis penutup' : self::opinion_heading();
+	}
+
+	/** Judul bagian opini di akhir artikel (mode judul tetap). */
 	public static function opinion_heading() {
 		$h = trim( (string) self::get( 'opinion_heading' ) );
 		return '' !== $h ? str_replace( '{media}', self::brand(), $h ) : 'Pendapat ' . self::brand();
@@ -182,6 +193,8 @@ class GWP_Settings {
 		$out['provider_fallback'] = isset( $in['provider_key_form'] ) ? ( empty( $in['provider_fallback'] ) ? 0 : 1 ) : (int) ( $old['provider_fallback'] ?? 1 );
 		$out['brand_name']      = isset( $in['brand_name'] ) ? sanitize_text_field( $in['brand_name'] ) : ( $legacy ? 'GwiGwi' : (string) ( $old['brand_name'] ?? '' ) );
 		$out['opinion_heading'] = isset( $in['opinion_heading'] ) ? sanitize_text_field( $in['opinion_heading'] ) : (string) ( $old['opinion_heading'] ?? '' );
+		$hm                     = isset( $in['opinion_heading_mode'] ) ? sanitize_key( $in['opinion_heading_mode'] ) : (string) ( $old['opinion_heading_mode'] ?? 'auto' );
+		$out['opinion_heading_mode'] = 'fixed' === $hm ? 'fixed' : 'auto';
 		$out['site_niche']      = isset( $in['site_niche'] ) ? sanitize_text_field( $in['site_niche'] ) : (string) ( $old['site_niche'] ?? '' );
 		$tg                     = isset( $in['trends_geo'] ) ? strtoupper( sanitize_text_field( $in['trends_geo'] ) ) : (string) ( $old['trends_geo'] ?? 'ID' );
 		$out['trends_geo']      = preg_match( '/^[A-Z]{2}(,[A-Z]{2})*$/', $tg ) ? $tg : 'ID';
@@ -416,9 +429,12 @@ class GWP_Settings {
 							<p class="description">Negara topik viral yang dipakai di Ide Artikel (bisa diganti saat mencari ide).</p></td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="gwp_opinion_heading">Judul bagian opini</label></th>
-						<td><input type="text" id="gwp_opinion_heading" name="<?php echo esc_attr( $n ); ?>[opinion_heading]" value="<?php echo esc_attr( $o['opinion_heading'] ); ?>" class="regular-text" placeholder="<?php echo esc_attr( 'Pendapat ' . self::brand() ); ?>">
-							<p class="description">Subjudul penutup yang ditulis AI. Kosong = "Pendapat <?php echo esc_html( self::brand() ); ?>". Contoh lain: "Pendapat Redaksi", "Kata {media}".</p></td>
+						<th scope="row">Judul bagian opini</th>
+						<td>
+							<label><input type="radio" name="<?php echo esc_attr( $n ); ?>[opinion_heading_mode]" value="auto" <?php checked( 'fixed' !== $o['opinion_heading_mode'] ); ?>> Dibuat AI dari isi paragrafnya <span class="description">(disarankan, mis. "Harga Resmi Jadi Penentu")</span></label><br>
+							<label><input type="radio" name="<?php echo esc_attr( $n ); ?>[opinion_heading_mode]" value="fixed" <?php checked( 'fixed', $o['opinion_heading_mode'] ); ?>> Judul tetap:</label>
+							<input type="text" id="gwp_opinion_heading" name="<?php echo esc_attr( $n ); ?>[opinion_heading]" value="<?php echo esc_attr( $o['opinion_heading'] ); ?>" class="regular-text" placeholder="<?php echo esc_attr( 'Pendapat ' . self::brand() ); ?>">
+							<p class="description">Subjudul bagian analisis penutup yang ditulis AI. Judul tetap kosong = "Pendapat <?php echo esc_html( self::brand() ); ?>"; boleh memakai {media}.</p></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="gwp_style">Prompt gaya tulisan</label></th>
@@ -698,7 +714,7 @@ class GWP_Settings {
 					<tr>
 						<th scope="row">Opsi</th>
 						<td>
-							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[opinion_ai]" value="1" <?php checked( $o['opinion_ai'] ); ?>> AI menulis bagian <strong>"<?php echo esc_html( self::opinion_heading() ); ?>"</strong> (analisis redaksi, tanpa klaim pernah mencoba) bila kolom opini dikosongkan</label><br>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[opinion_ai]" value="1" <?php checked( $o['opinion_ai'] ); ?>> AI menulis bagian <strong><?php echo esc_html( self::opinion_auto() ? 'analisis penutup' : '"' . self::opinion_heading() . '"' ); ?></strong> (analisis redaksi, tanpa klaim pernah mencoba) bila kolom opini dikosongkan</label><br>
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[credit_source]" value="1" <?php checked( $o['credit_source'] ); ?>> Tambahkan baris sumber di akhir artikel</label><br>
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[opinion_slots]" value="1" <?php checked( $o['opinion_slots'] ); ?>> Sisipkan penanda <code>[TAMBAHKAN: …]</code> untuk hands-on/foto yang harus diisi penulis</label><br>
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[auto_draft]" value="1" <?php checked( $o['auto_draft'] ); ?>> Otomatis klik "Simpan Draft" setelah hasil masuk ke editor</label>

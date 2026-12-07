@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.46.0
+Stable tag: 1.47.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.47.0 =
+* Bagian opini penutup yang ditulis AI tidak lagi memakai judul paksa "Pendapat <media>". Subjudulnya kini dibuat AI dari inti isi paragraf itu sendiri (mis. "Harga Resmi Jadi Penentu di Indonesia"), dan bagiannya ditulis menyambung dari isi artikel. Judul tetap masih bisa dipilih di Pengaturan → Tulisan & Perilaku → Judul bagian opini.
+* Ide Artikel: bagian FAQ jadi opsional. Ada checkbox **Sertakan FAQ** saat menulis draft (default tidak dicentang). Outline hanya mencantumkan kandidat "FAQ (opsional)". Bila FAQ tidak dipilih, bagian FAQ yang terlanjur ditulis AI dihapus otomatis.
 
 = 1.46.0 =
 * Menu baru **Laporan SEO** (tab Mingguan & Bulanan) yang menunjukkan hasil kerja plugin dari Google Search Console:

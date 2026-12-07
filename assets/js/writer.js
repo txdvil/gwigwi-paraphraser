@@ -212,6 +212,7 @@
 		if (it.status === 'outlined' && !busy) {
 			$act.append('<label>Panjang <select class="gwp-wr-length"><option value="pendek">Pendek (600–800)</option><option value="sedang">Sedang (1000–1400)</option><option value="panjang">Panjang (1600–2200)</option></select></label>');
 			$act.find('.gwp-wr-length').val(it.length || 'sedang');
+			$act.append($('<label class="gwp-wr-faq-l" title="Tanya-jawab di akhir artikel. Bisa membantu SEO, tapi sering terasa dibuat-buat.">').append($('<input type="checkbox" class="gwp-wr-faq">').prop('checked', !!it.faq)).append(' Sertakan FAQ'));
 			$act.append('<input type="text" class="gwp-wr-extra" placeholder="Instruksi tambahan (opsional)">');
 			$act.append('<button type="button" class="button button-primary gwp-wr-draft">Tulis draft</button>');
 			$act.append('<button type="button" class="button gwp-wr-outline">Riset ulang</button>');
@@ -232,6 +233,7 @@
 		if (op === 'draft') {
 			data.outline = $c.find('.gwp-wr-outline-text').val();
 			data.length = $c.find('.gwp-wr-length').val();
+			data.faq = $c.find('.gwp-wr-faq').is(':checked') ? 1 : 0;
 		}
 		var title = $.trim($c.find('.gwp-wr-title-in').val() || '');
 		var pre = (title && it && title !== it.title) ? post('gwp_wr_save', { id: id, title: title }) : $.Deferred().resolve().promise();

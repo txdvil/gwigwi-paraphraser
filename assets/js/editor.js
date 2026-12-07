@@ -1056,7 +1056,7 @@
 
 	// Ganti penanda [VIDEO:ID] dengan URL YouTube di baris sendiri (WordPress otomatis menyematkannya).
 	// Video yang tidak ditempatkan AI disisipkan sebelum bagian opini / baris sumber / di akhir.
-	function embedVideos(html, ids) {
+	function embedVideos(html, ids, heading) {
 		var used = {};
 		var line = function (id) { return '<p>https://www.youtube.com/watch?v=' + id + '</p>'; };
 		html = html.replace(/<p>\s*\[VIDEO:([A-Za-z0-9_-]{11})\]\s*<\/p>/g, function (m, id) {
@@ -1070,7 +1070,8 @@
 		}).replace(/<p>\s*<\/p>/g, '');
 		var rest = (ids || []).filter(function (id) { return !used[id]; }).map(line).join('\n');
 		if (!rest) { return html; }
-		var at = html.indexOf('<h2>' + (GWP.opinionHeading || 'Pendapat'));
+		var head = heading || GWP.opinionHeading || '';
+		var at = head ? html.indexOf('<h2>' + head) : -1;
 		if (at < 0) { at = html.lastIndexOf('<p><em>Sumber'); }
 		if (at < 0) { at = html.lastIndexOf('<p><strong>[TAMBAHKAN: sumber]'); }
 		return at < 0 ? html + '\n' + rest : html.slice(0, at) + rest + '\n' + html.slice(at);
@@ -1118,7 +1119,7 @@
 			$(document).trigger('gwp:company', [d.source_company]);
 		}
 		if (d.slug) { setSlug(d.slug); }
-		d.content = embedVideos(d.content, d.video_ids && d.video_ids.length ? d.video_ids : state.videos);
+		d.content = embedVideos(d.content, d.video_ids && d.video_ids.length ? d.video_ids : state.videos, d.ai_opinion ? d.opinion_heading : '');
 		d.content = markCek(d.content);
 		setTitle(d.title);
 		setContent(d.content, mode);
@@ -1139,7 +1140,7 @@
 
 		var notes = [];
 		if (d.provider_note) { notes.push('ℹ ' + d.provider_note); }
-		if (d.ai_opinion) { notes.push('Bagian "' + (d.opinion_heading || GWP.opinionHeading || 'Pendapat') + '" ditulis AI. Silakan edit sesuai pendapat Anda.'); }
+		if (d.ai_opinion) { notes.push((d.opinion_heading ? 'Bagian "' + d.opinion_heading + '"' : 'Bagian analisis penutup') + ' ditulis AI. Silakan edit sesuai pendapat Anda.'); }
 		var cek = (d.content.match(/\[CEK:/g) || []).length;
 		if (cek) { notes.push(cek + ' klaim bertanda [CEK: …] perlu diverifikasi.'); }
 		if (todo) { notes.unshift('Ada ' + todo + ' penanda [TAMBAHKAN: …] untuk diisi.'); }

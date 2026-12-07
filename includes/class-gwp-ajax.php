@@ -60,6 +60,17 @@ class GWP_Ajax {
 		return md5( preg_replace( '/\s+/u', ' ', mb_strtolower( trim( $text ) ) ) );
 	}
 
+	/** Subjudul bagian opini AI: judul tetap, atau (mode otomatis) teks <h2> terakhir di artikel. */
+	private static function closing_heading( $content, $ai_opinion ) {
+		if ( ! GWP_Settings::opinion_auto() ) {
+			return GWP_Settings::opinion_heading();
+		}
+		if ( $ai_opinion && preg_match_all( '#<h2[^>]*>(.*?)</h2>#is', (string) $content, $m ) ) {
+			return trim( wp_strip_all_tags( end( $m[1] ) ) );
+		}
+		return '';
+	}
+
 	/* ---------- Pengaturan: daftar model ---------- */
 	public static function list_models() {
 		self::guard( 'manage_options' );
@@ -483,11 +494,14 @@ class GWP_Ajax {
 				? 'Sisipkan maksimal 1 paragraf penanda, hanya bila relevan, persis dengan format <p><strong>[TAMBAHKAN: deskripsi singkat, misalnya foto/kesan hands-on atau pengalaman langsung penulis]</strong></p>.'
 				: 'Sisipkan 1–3 paragraf penanda di tempat yang relevan, persis dengan format <p><strong>[TAMBAHKAN: deskripsi singkat apa yang perlu ditulis penulis, misalnya kesan pribadi, perbandingan dengan produk/seri sebelumnya, atau foto hands-on]</strong></p>. Penanda ini akan diisi manusia sebelum terbit.';
 		}
+		$op_auto = GWP_Settings::opinion_auto();
 		if ( $ai_opinion ) {
-			$rules[] = 'Tutup artikel dengan subjudul <h2>' . GWP_Settings::opinion_heading() . '</h2> berisi 2–3 paragraf analisis redaksi: apa artinya bagi pembaca/pembeli di Indonesia, hal yang menarik, potensi kekurangan atau hal yang perlu ditunggu (misalnya harga, ketersediaan, garansi resmi), dan cocok untuk siapa. Boleh tegas dan punya sikap, tapi dasarkan pada fakta di sumber. JANGAN mengaku sudah mencoba, memegang, menonton, atau memainkan sesuatu. Jika menyebut fakta dari luar sumber (misalnya perbandingan dengan produk/seri sebelumnya atau harga pesaing), tandai klaim itu dengan format [CEK: klaim] agar diverifikasi penulis.';
+			$rules[] = ( $op_auto
+				? 'Tutup artikel dengan satu bagian analisis di bawah subjudul <h2> penutup. Subjudul ini WAJIB dirangkum dari inti isi paragraf di bawahnya (sikap atau kesimpulan utamanya), ditulis seperti subjudul artikel biasa, misalnya "Harga Resmi Jadi Penentu di Indonesia" atau "Menarik untuk Fans Lama, Kurang untuk Pendatang Baru". JANGAN memakai label generik seperti "Pendapat", "Opini", "Analisis", "Kesimpulan", "Penutup", "Kata Redaksi", atau nama media. Bagian ini harus menyambung alami dari isi sebelumnya dan jangan dibuka dengan frasa seperti "Menurut kami" atau "Menurut redaksi". Isinya 2–3 paragraf: apa'
+				: 'Tutup artikel dengan subjudul <h2>' . GWP_Settings::opinion_heading() . '</h2> berisi 2–3 paragraf analisis redaksi: apa' ) . ' artinya bagi pembaca/pembeli di Indonesia, hal yang menarik, potensi kekurangan atau hal yang perlu ditunggu (misalnya harga, ketersediaan, garansi resmi), dan cocok untuk siapa. Boleh tegas dan punya sikap, tapi dasarkan pada fakta di sumber. JANGAN mengaku sudah mencoba, memegang, menonton, atau memainkan sesuatu. Jika menyebut fakta dari luar sumber (misalnya perbandingan dengan produk/seri sebelumnya atau harga pesaing), tandai klaim itu dengan format [CEK: klaim] agar diverifikasi penulis.';
 		}
 		if ( $opinion ) {
-			$rules[] = 'Penulis memberikan CATATAN/OPINI PRIBADI. Masukkan ke artikel sebagai sudut pandang penulis (misalnya di bagian "' . GWP_Settings::opinion_heading() . '" atau dirangkai di paragraf yang relevan). Rapikan bahasanya, tapi jangan mengubah sikap, penilaian, atau klaimnya, dan jangan menambah opini baru.';
+			$rules[] = 'Penulis memberikan CATATAN/OPINI PRIBADI. Masukkan ke artikel sebagai sudut pandang penulis (' . ( $op_auto ? 'misalnya di bagian penutup dengan subjudul <h2> yang merangkum isi opininya, bukan label generik seperti "Pendapat"' : 'misalnya di bagian "' . GWP_Settings::opinion_heading() . '"' ) . ', atau dirangkai di paragraf yang relevan). Rapikan bahasanya, tapi jangan mengubah sikap, penilaian, atau klaimnya, dan jangan menambah opini baru.';
 		}
 
 		// Sumber gabungan dari Kotak Masuk (isi email + lampiran + file tambahan).
@@ -668,7 +682,7 @@ class GWP_Ajax {
 			'category_ids'     => $category_ids,
 			'category_names'   => $category_names,
 			'video_ids'        => $video_ids,
-			'opinion_heading'  => GWP_Settings::opinion_heading(),
+			'opinion_heading'  => self::closing_heading( $content, $ai_opinion ),
 			'provider_note'    => GWP_AI::$note,
 			'ai_opinion'       => $ai_opinion,
 			'auto_draft'       => (bool) $o['auto_draft'],

@@ -124,7 +124,7 @@ class GWP_Metabox {
 			'imageAuto'   => (bool) GWP_Settings::get( 'image_auto' ),
 			'imageSearch' => GWP_Settings::get( 'image_search' ),
 			'defaultCat' => (int) get_option( 'default_category' ),
-			'opinionHeading' => GWP_Settings::opinion_heading(),
+			'opinionHeading' => GWP_Settings::opinion_auto() ? '' : GWP_Settings::opinion_heading(),
 			'brand'          => GWP_Settings::brand(),
 			'icon'       => get_site_icon_url( 192 ),
 			'tzOffset'   => (int) wp_timezone()->getOffset( new DateTime( 'now' ) ),
@@ -196,7 +196,7 @@ class GWP_Metabox {
 			<p><label for="gwp_opinion">Opini / kesan saya <span class="gwp-hint">(opsional)</span></label>
 				<textarea id="gwp_opinion" class="widefat" rows="3" placeholder="mis. Menurut saya ini layak dicoba karena…, tapi kurangnya…"></textarea>
 				<?php if ( $o['opinion_ai'] ) : ?>
-					<label class="gwp-check"><input type="checkbox" id="gwp_ai_opinion" checked> Jika kosong, AI menulis "<?php echo esc_html( GWP_Settings::opinion_heading() ); ?>"</label>
+					<label class="gwp-check"><input type="checkbox" id="gwp_ai_opinion" checked> Jika kosong, AI menulis <?php echo esc_html( GWP_Settings::opinion_auto() ? 'bagian analisis penutup' : '"' . GWP_Settings::opinion_heading() . '"' ); ?></label>
 				<?php endif; ?>
 			</p>
 

@@ -149,7 +149,7 @@
 		var list = items.filter(function (x) { return (!batch || x.batch === batch) && (filter === 'all' || x.status === filter) && metricOk(x); });
 		list = sortList(list);
 		var nMetric = items.filter(function (x) { return filter === 'all' || x.status === filter; }).length;
-		$('#gwp_wr_count').text(metricActive() ? list.length + ' dari ' + nMetric + ' ide cocok' : '');
+		$('#gwp_wr_match').text(metricActive() ? list.length + ' dari ' + nMetric + ' ide cocok' : '');
 		if (!list.length) {
 			$l.append('<p class="description">' + (items.length ? 'Tidak ada ide di filter ini.' : 'Belum ada ide. Isi topik di atas lalu klik <strong>Cari ide</strong>.') + '</p>');
 			return;

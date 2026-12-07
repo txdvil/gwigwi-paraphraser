@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.49.0
+Stable tag: 1.49.1
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.49.1 =
+* Perbaikan: dropdown "Jumlah ide" di Ide Artikel kosong dan tidak bisa dipilih (ID-nya bentrok dengan penghitung filter, sehingga pilihannya terhapus saat daftar dimuat dan ide hanya dibuat 3). Bila jumlah kosong, kini dipakai 10.
 
 = 1.49.0 =
 * Content Planner: link "Saran di Peluang SEO" pada rencana "Perbarui artikel lama" kini membuka Peluang SEO dengan tab **📌 Dari Content Planner** berisi artikel itu (alasan, kata kunci, data klik bila ada). Saran AI bisa langsung dibuat di sana (cek fakta web aktif). Sebelumnya link hanya membuka halaman tanpa artikelnya.

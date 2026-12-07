@@ -182,7 +182,7 @@ class GWP_Writer {
 					<button type="button" class="button-link" data-p="big">Impresi ≥ 100</button> ·
 					<button type="button" class="button-link" data-p="reset">Reset</button>
 				</span>
-				<span id="gwp_wr_count" class="gwp-hint"></span>
+				<span id="gwp_wr_match" class="gwp-hint"></span>
 			</div>
 			<div id="gwp_wr_list" class="gwp-wr-list"><p class="description">Memuat…</p></div>
 		</div>
@@ -329,7 +329,7 @@ class GWP_Writer {
 			$args = array(
 				'seed'   => $seed,
 				'format' => array_key_exists( self::param( 'format' ), self::formats() ) ? self::param( 'format' ) : 'campur',
-				'count'  => max( 3, min( 15, (int) self::param( 'count' ) ) ),
+				'count'  => max( 3, min( 15, (int) self::param( 'count' ) ? (int) self::param( 'count' ) : 10 ) ),
 				'web'    => $flag( 'web' ),
 				'gsc'    => $gsc,
 				'trends' => $trends,

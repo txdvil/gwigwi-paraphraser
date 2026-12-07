@@ -243,6 +243,8 @@ class GWP_Writer {
 				'trend'    => $r['trend'] ?? null,
 				'length'   => $r['length'] ?? 'sedang',
 				'faq'      => ! empty( $r['faq'] ),
+				'batch'    => (string) ( $r['batch'] ?? '' ),
+				'from'     => ! empty( $r['from_pid'] ) ? array( 'title' => html_entity_decode( get_the_title( (int) $r['from_pid'] ), ENT_QUOTES, 'UTF-8' ), 'url' => get_permalink( (int) $r['from_pid'] ) ) : null,
 				'busy'     => $busy ? (string) $r['busy'] : '',
 				'error'    => $r['error'] ?? '',
 				'note'     => $r['note'] ?? '',
@@ -388,6 +390,20 @@ class GWP_Writer {
 
 	/* ---------- Langkah 1: ide judul ---------- */
 
+	/**
+	 * Kata kunci yang tidak boleh dijadikan bahan ide: konten seksual eksplisit, dan apa pun yang
+	 * menggabungkan unsur seksual dengan anak/remaja/sekolah.
+	 */
+	public static function unsafe_query( $q ) {
+		$q = ' ' . mb_strtolower( (string) $q ) . ' ';
+		if ( preg_match( '/hentai|porn|bokep|\bjav\b|\bsex|\bseks|\bngentot|telanjang|\bbugil|\bnude|\bnsfw|\br-?18\b|18\+|\blewd|\berotic|\berotis|\boppai\b|\bloli|\bshota|\blolicon|\bshotacon|\bdoujin/u', $q ) ) {
+			return true;
+		}
+		$sexual = preg_match( '/ecchi|fanservice|\bmesum|\bhot\b|\bseksi|\bsexy|romantis dewasa|\bdewasa\b|\bpanas\b|\bbikini|\bbra\b|\bcelana dalam/u', $q );
+		$minor  = preg_match( '/\banak|\bbocah|\bsekolah|\bsmp\b|\bsma\b|\bsd\b|\bschool|\bstudent|\bsiswa|\bmurid|\bremaja|\bteen|\bunder ?age|\bdi bawah umur|\bkid/u', $q );
+		return $sexual && $minor;
+	}
+
 	public static function do_ideas( $a ) {
 		$fmts  = self::formats();
 		$lang  = self::lang();
@@ -407,6 +423,10 @@ class GWP_Writer {
 				} elseif ( $rel ) {
 					$gsc_rows = $rel;
 					$lines    = array();
+					$rel      = array_values( array_filter( $rel, function ( $r ) {
+						return ! self::unsafe_query( $r['q'] );
+					} ) );
+					$gsc_rows = $rel;
 					foreach ( array_slice( $rel, 0, 50 ) as $r ) {
 						$lines[] = '- ' . $r['q'] . ' | ' . $r['imp'] . ' impresi | posisi ' . $r['pos'] . ' | muncul: ' . mb_strimwidth( $r['page'], 0, 70, '…' );
 					}
@@ -425,7 +445,7 @@ class GWP_Writer {
 				};
 				$lines = array();
 				foreach ( (array) ( $opps['rising'] ?? array() ) as $r ) {
-					if ( $match( $r['q'] ) && count( $lines ) < 25 ) {
+					if ( $match( $r['q'] ) && count( $lines ) < 25 && ! self::unsafe_query( $r['q'] ) ) {
 						$lines[]    = '- ' . $r['q'] . ' | ' . $r['now'] . ' impresi 7 hari (' . ( null === $r['growth'] ? 'baru muncul' : '+' . $r['growth'] . '%' ) . ') | posisi ' . $r['pos'] . ' | ' . ( $r['covered'] ? 'sudah ada artikel: ' . mb_strimwidth( $r['page'], 0, 60, '…' ) : 'belum ada artikel yang pas' );
 						$gsc_rows[] = array( 'q' => $r['q'], 'imp' => $r['now'], 'pos' => $r['pos'], 'rising' => true );
 					}
@@ -434,7 +454,7 @@ class GWP_Writer {
 				if ( '' === $seed ) {
 					$lines = array();
 					foreach ( (array) ( $opps['gap'] ?? array() ) as $r ) {
-						if ( count( $lines ) < 40 ) {
+						if ( count( $lines ) < 40 && ! self::unsafe_query( $r['q'] ) ) {
 							$lines[]    = '- ' . $r['q'] . ' | ' . $r['imp'] . ' impresi/28 hari | posisi ' . $r['pos'] . ' | muncul: ' . mb_strimwidth( $r['page'], 0, 70, '…' );
 							$gsc_rows[] = array( 'q' => $r['q'], 'imp' => $r['imp'], 'pos' => $r['pos'] );
 						}
@@ -473,6 +493,14 @@ class GWP_Writer {
 			}
 		}
 
+		// Ide dari kartu Peluang SEO: artikel lama + kata kuncinya sebagai bahan utama.
+		$ctx = (string) ( $a['context'] ?? '' );
+		foreach ( (array) ( $a['rows'] ?? array() ) as $r ) {
+			if ( ! self::unsafe_query( $r['q'] ?? '' ) ) {
+				$gsc_rows[] = $r;
+			}
+		}
+
 		$anime_txt = ! empty( $a['anime'] ) ? GWP_Anime::catalog_text( $seed, 150 ) : '';
 		if ( '' === $seed && '' === $gsc_txt && '' === $rise_txt && '' === $trend_txt && '' === $anime_txt ) {
 			return new WP_Error( 'gwp_wr', 'Tidak ada bahan ide: isi topik, atau pastikan Search Console / Google Trends bisa diambil. ' . implode( ' ', $warn ) );
@@ -492,7 +520,11 @@ class GWP_Writer {
 			'angle: 1 kalimat sudut pandang/isi yang membuat artikel ini berbeda.',
 			'Hindari ide yang sama dengan judul artikel yang sudah ada di situs.',
 			'source: gsc = dari kata kunci Search Console (28/90 hari); rising = dari kata kunci yang SEDANG NAIK; trend = dari Google Trends; web = dari riset web; anime = dari DATABASE ANIME situs; ai = ide sendiri.',
+			'Jangan pernah mengusulkan ide yang bersifat seksual eksplisit, dan jangan pernah mengusulkan ide yang menyeksualisasi anak, remaja, murid sekolah, atau karakter di bawah umur. Abaikan kata kunci seperti itu sepenuhnya.',
 		);
+		if ( '' !== $ctx ) {
+			$rules[] = 'IDE DARI PELUANG SEO: usulkan artikel BARU yang melengkapi artikel lama di bagian "ARTIKEL LAMA" (bukan menulis ulang atau menyaingi artikel itu). Ambil kata kunci yang tidak terjawab tuntas oleh artikel lama (posisi jauh, maksud pencarian berbeda, sub-topik, versi tahun terbaru, pertanyaan turunan) dan jadikan artikel khusus. Artikel baru nantinya saling menautkan dengan artikel lama.';
+		}
 		if ( $gsc_txt || $rise_txt ) {
 			$rules[] = 'PRIORITAS UTAMA: kata kunci Search Console yang impresinya besar tapi posisinya > 10 atau "belum ada artikel yang pas" — situs sudah dipercaya Google untuk topik itu, jadi artikel khusus berpeluang besar ranking. Kata kunci yang sudah ditangani artikel yang pas (posisi ≤ 10) jangan dijadikan ide baru. Gabungkan kata kunci yang maksudnya sama menjadi satu ide.';
 		}
@@ -512,6 +544,7 @@ class GWP_Writer {
 			. "Tugas: mengusulkan ide artikel yang berpeluang ranking dan banyak dicari di Google.\nATURAN:\n- " . implode( "\n- ", $rules );
 
 		$brief  = ( '' !== $seed ? "Topik/kata kunci awal: {$seed}\n" : "Topik bebas: pilih dari data di bawah.\n" ) . "Jumlah ide: {$a['count']}\n{$fmt_line}\nTanggal sekarang: " . wp_date( 'j F Y' ) . "\n";
+		$brief .= '' !== $ctx ? "\nARTIKEL LAMA (dari Peluang SEO):\n{$ctx}\n" : '';
 		$brief .= $gsc_txt ? "\nKATA KUNCI DARI SEARCH CONSOLE " . ( '' !== $seed ? '(mengandung topik, 90 hari)' : '(punya impresi tapi belum ada artikel yang pas, 28 hari)' ) . " — kata kunci | impresi | posisi rata-rata | halaman situs yang muncul:\n{$gsc_txt}\n" : '';
 		$brief .= $rise_txt ? "\nKATA KUNCI YANG SEDANG NAIK DI SEARCH CONSOLE (7 hari terakhir vs 7 hari sebelumnya):\n{$rise_txt}\n" : '';
 		$brief .= $trend_txt ? "\nGOOGLE TRENDS — SEDANG MELONJAK HARI INI:\n{$trend_txt}\n" : '';
@@ -548,6 +581,7 @@ class GWP_Writer {
 			return $res;
 		}
 		$n   = 0;
+		$ids = array();
 		$now = time();
 		foreach ( array_slice( (array) ( $res['ideas'] ?? array() ), 0, $a['count'] ) as $i => $idea ) {
 			$title = sanitize_text_field( $idea['title'] ?? '' );
@@ -573,15 +607,19 @@ class GWP_Writer {
 				'trend'   => $trend,
 				'similar' => self::similar( $kw ? $kw : $title ),
 				'anime'   => ! empty( $a['anime'] ) ? GWP_Anime::find_in( $title . ' ' . $kw . ' ' . $target . ' ' . ( $idea['angle'] ?? '' ), 8 ) : array(),
+				'batch'   => (string) ( $a['batch'] ?? '' ),
+				'from_pid' => (int) ( $a['from_pid'] ?? 0 ),
 				'created' => $now - $i, // urutan tetap sesuai usulan AI
 			) );
 			$n++;
+			$ids[] = $id;
 		}
 		if ( ! $n ) {
 			return new WP_Error( 'gwp_wr', 'AI tidak mengusulkan ide. Coba kata kunci lain.' . ( $warn ? ' ' . implode( ' ', $warn ) : '' ) );
 		}
 		return array(
 			'count'  => $n,
+			'ids'    => $ids,
 			'web'    => '' !== $notes,
 			'gsc'    => count( $gsc_rows ),
 			'trends' => count( $trends ),
@@ -757,9 +795,17 @@ class GWP_Writer {
 		$cats   = GWP_YouTube::categories();
 		$catdef = (int) get_option( 'default_category' );
 		$links  = self::internal_links( (string) $r['kw'], (string) ( $r['seed'] ?? '' ), (string) $r['title'], wp_list_pluck( (array) ( $r['anime'] ?? array() ), 'title' ) );
+		$from   = (int) ( $r['from_pid'] ?? 0 );
+		if ( $from && 'publish' === get_post_status( $from ) ) { // ide dari Peluang SEO: artikel lama wajib ditautkan.
+			$fl    = array( 'title' => html_entity_decode( get_the_title( $from ), ENT_QUOTES, 'UTF-8' ), 'url' => get_permalink( $from ) );
+			$links = array_merge( array( $fl ), array_values( array_filter( $links, function ( $l ) use ( $fl ) {
+				return $l['url'] !== $fl['url'];
+			} ) ) );
+		}
 
 		$faq   = ! empty( $r['faq'] );
 		$rules = array(
+			$from && 'publish' === get_post_status( $from ) ? 'Artikel ini melengkapi artikel lama "' . get_the_title( $from ) . '" (artikel pertama di daftar ARTIKEL TERKAIT): tautkan artikel itu sekali secara natural di bagian yang relevan, dengan teks jangkar yang memuat kata dari judulnya.' : '',
 			self::format_guide( $fmt, $faq ),
 			$faq
 				? 'FAQ: tulis bagian FAQ di akhir sebelum penutup (H2 "FAQ", tiap pertanyaan H3, jawaban 2–3 kalimat). Pakai 3–5 pertanyaan dari outline yang benar-benar wajar ditanyakan pembaca; jangan mengulang isi artikel kata per kata.'
@@ -784,7 +830,7 @@ class GWP_Writer {
 				. ( in_array( $fmt, array( 'listicle', 'listicle_anime' ), true ) ? 'SATU untuk SETIAP item listicle, heading = teks subjudul item persis seperti di content_html.' : '2–3 gambar untuk subjudul yang paling visual, heading = teks subjudul persis seperti di content_html.' )
 				. ' query = kata kunci spesifik untuk mesin pencari gambar (nama resmi produk/judul/tempat/tokoh, boleh bahasa Inggris atau bahasa aslinya; tambahkan kata seperti "official", "key visual", "poster", atau "photo" bila membantu), bukan kalimat panjang.';
 		}
-		$system = GWP_Settings::style_prompt() . "\n\nATURAN:\n- " . implode( "\n- ", $rules );
+		$system = GWP_Settings::style_prompt() . "\n\nATURAN:\n- " . implode( "\n- ", array_filter( $rules ) );
 
 		$catlst = array();
 		foreach ( $cats as $cid => $name ) {

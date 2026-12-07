@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.48.0
+Stable tag: 1.49.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,13 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.49.0 =
+* Content Planner: link "Saran di Peluang SEO" pada rencana "Perbarui artikel lama" kini membuka Peluang SEO dengan tab **📌 Dari Content Planner** berisi artikel itu (alasan, kata kunci, data klik bila ada). Saran AI bisa langsung dibuat di sana (cek fakta web aktif). Sebelumnya link hanya membuka halaman tanpa artikelnya.
+* Peluang SEO: tiap kartu punya tombol **✓ Selesai** (sembunyikan 30 hari dan catat di Laporan SEO sebagai "Ditandai selesai") dan **✕** untuk menghapus saran (sembunyikan 90 hari). Yang disembunyikan bisa dikembalikan dari daftar "Selesai / dihapus" di bawah tiap tab, dan muncul lagi setelah masa sembunyi habis bila masih menjadi peluang.
+* Peluang SEO: tombol baru **💡 Ide artikel baru** di kartu artikel. AI mengusulkan ±5 artikel BARU yang melengkapi artikel itu (dari kata kunci yang belum terjawab tuntas, sub-topik, versi terbaru), lalu menyimpannya ke Ide Artikel dan langsung membuka halaman Ide Artikel yang hanya menampilkan ide-ide tersebut ("Tampilkan semua ide" untuk kembali). Kartu menampilkan link "Lihat N ide dari artikel ini". Saat draft ditulis, artikel lama otomatis ditautkan.
+* Kata kunci Search Console yang bersifat seksual eksplisit, atau yang menggabungkan unsur seksual dengan anak/remaja/sekolah, tidak lagi dikirim ke AI sebagai bahan ide atau saran.
+* Nama kategori dengan "&" tidak lagi tampil sebagai "&amp;" (Content Planner, prompt AI).
 
 = 1.48.0 =
 * Daftar Kotak Masuk dihapus dari kotak plugin di editor, jadi hanya ada di halaman Kotak Masuk. Editor tidak lagi memuat daftar rilis sehingga lebih ringan. Diganti satu baris link ke halaman Kotak Masuk.

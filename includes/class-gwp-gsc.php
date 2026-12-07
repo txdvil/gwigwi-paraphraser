@@ -17,12 +17,14 @@ class GWP_Gsc {
 	const OPT_KEY  = 'gwp_gsc_key';
 	const OPT_SITE = 'gwp_gsc_site';
 	const OPT_DATA = 'gwp_gsc_data';
+	const OPT_HIDE = 'gwp_gsc_hidden'; // peluang yang ditandai selesai / dihapus.
+	const HIDE_DAYS = array( 'done' => 30, 'dismiss' => 90 );
 	const SCOPE    = 'https://www.googleapis.com/auth/webmasters.readonly';
 	const API      = 'https://www.googleapis.com/webmasters/v3/';
 	const MIN_IMPR = 30; // impresi minimum per 28 hari agar dianggap peluang.
 
 	public static function init() {
-		$a = array( 'save_key', 'forget_key', 'sites', 'set_site', 'refresh', 'poll', 'idea', 'suggest', 'apply' );
+		$a = array( 'save_key', 'forget_key', 'sites', 'set_site', 'refresh', 'poll', 'idea', 'suggest', 'apply', 'hide', 'unhide', 'ideas' );
 		foreach ( $a as $x ) {
 			add_action( 'wp_ajax_gwp_gsc_' . $x, array( __CLASS__, 'ajax_' . $x ) );
 		}
@@ -710,6 +712,7 @@ class GWP_Gsc {
 					if ( $sg ) {
 						$o['sugg'] = $sg;
 					}
+					$o['ideas'] = self::ideas_info( $o['pid'] );
 				}
 				unset( $o );
 			}
@@ -725,7 +728,124 @@ class GWP_Gsc {
 			'ideasUrl' => admin_url( 'admin.php?page=gwp-ideas' ),
 			'formats'  => GWP_Writer::formats(),
 			'rankMath' => self::rank_math(),
+			'focus'    => self::focus_row( is_array( $data ) ? $data : null ),
+			'hidden'   => (object) self::hidden(),
 		) );
+	}
+
+	/**
+	 * Artikel yang dibuka dari Content Planner ("Saran di Peluang SEO", ?pid=…): tampil di tab sendiri
+	 * walau tidak masuk daftar peluang, lengkap dengan kata kuncinya bila ada di data Search Console.
+	 */
+	private static function focus_row( $data ) {
+		$pid = isset( $_GET['pid'] ) ? (int) $_GET['pid'] : 0; // phpcs:ignore
+		if ( ! $pid || 'post' !== get_post_type( $pid ) ) {
+			return null;
+		}
+		$row = array(
+			'pid'     => $pid,
+			'title'   => html_entity_decode( get_the_title( $pid ), ENT_QUOTES, 'UTF-8' ),
+			'url'     => get_permalink( $pid ),
+			'page'    => get_permalink( $pid ),
+			'edit'    => get_edit_post_link( $pid, 'raw' ),
+			'date'    => get_the_modified_date( 'j M Y', $pid ),
+			'queries' => array(),
+			'reason'  => '',
+			'kw'      => '',
+			'from'    => '',
+		);
+		// Kata kunci & angka dari daftar peluang yang memuat artikel ini.
+		foreach ( array( 'decline', 'striking', 'lowctr' ) as $t ) {
+			foreach ( (array) ( $data['opps'][ $t ] ?? array() ) as $o ) {
+				if ( (int) ( $o['pid'] ?? 0 ) === $pid ) {
+					$row         = array_merge( $o, array_intersect_key( $row, array_flip( array( 'reason', 'kw', 'from' ) ) ) );
+					$row['from'] = $t;
+					break 2;
+				}
+			}
+		}
+		$plan = isset( $_GET['plan'] ) ? sanitize_key( wp_unslash( $_GET['plan'] ) ) : ''; // phpcs:ignore
+		$p    = class_exists( 'GWP_Planner' ) ? GWP_Planner::get() : array();
+		foreach ( (array) ( $p['items'] ?? array() ) as $k => $it ) {
+			if ( ( $plan && $k === $plan ) || ( ! $plan && (int) ( $it['update_pid'] ?? 0 ) === $pid ) ) {
+				$row['reason'] = (string) ( $it['reason'] ?? '' );
+				$row['kw']     = (string) ( $it['kw'] ?? '' );
+				break;
+			}
+		}
+		$sg = get_post_meta( $pid, '_gwp_gsc_suggest', true );
+		if ( $sg ) {
+			$row['sugg'] = $sg;
+		}
+		$row['ideas'] = self::ideas_info( $pid );
+		return $row;
+	}
+
+	/** Ide Artikel yang pernah dibuat dari kartu ini (masih ada di daftar). */
+	private static function ideas_info( $pid ) {
+		$m = get_post_meta( $pid, '_gwp_gsc_ideas', true );
+		if ( ! is_array( $m ) || empty( $m['batch'] ) ) {
+			return null;
+		}
+		$left = count( array_filter( GWP_Writer::all(), function ( $r ) use ( $m ) {
+			return ( $r['batch'] ?? '' ) === $m['batch'];
+		} ) );
+		return array( 'count' => $left, 'url' => admin_url( 'admin.php?page=gwp-ideas&batch=' . rawurlencode( $m['batch'] ) ) );
+	}
+
+	/* ---------- Selesai / hapus peluang ---------- */
+
+	/** Peluang yang disembunyikan dan belum kedaluwarsa (selesai: 30 hari, dihapus: 90 hari). */
+	public static function hidden() {
+		$h   = get_option( self::OPT_HIDE, array() );
+		$h   = is_array( $h ) ? $h : array();
+		$out = array();
+		foreach ( $h as $k => $v ) {
+			$days = self::HIDE_DAYS[ $v['act'] ?? 'dismiss' ] ?? 90;
+			if ( time() - (int) ( $v['time'] ?? 0 ) < $days * DAY_IN_SECONDS ) {
+				$out[ $k ] = $v;
+			}
+		}
+		if ( count( $out ) !== count( $h ) ) {
+			update_option( self::OPT_HIDE, $out, false );
+		}
+		return $out;
+	}
+
+	public static function ajax_hide() {
+		self::guard();
+		$key = sanitize_text_field( wp_unslash( $_POST['key'] ?? '' ) ); // phpcs:ignore
+		$act = 'done' === ( $_POST['act'] ?? '' ) ? 'done' : 'dismiss'; // phpcs:ignore
+		$pid = (int) ( $_POST['pid'] ?? 0 ); // phpcs:ignore
+		if ( '' === $key || strlen( $key ) > 300 ) {
+			wp_send_json_error( array( 'message' => 'Data tidak valid.' ) );
+		}
+		$h         = self::hidden();
+		$h[ $key ] = array(
+			'act'   => $act,
+			'time'  => time(),
+			'title' => mb_substr( sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ), 0, 200 ), // phpcs:ignore
+			'tab'   => sanitize_key( $_POST['tab'] ?? '' ), // phpcs:ignore
+		);
+		update_option( self::OPT_HIDE, $h, false );
+		// Artikel yang ditandai selesai ikut tercatat di Laporan SEO (sebelum vs sesudah).
+		if ( 'done' === $act && $pid && 'post' === get_post_type( $pid ) ) {
+			update_post_meta( $pid, '_gwp_gsc_done', array( 'value' => 'Ditandai selesai di Peluang SEO', 'time' => time() ) );
+		}
+		wp_send_json_success( array( 'hidden' => (object) $h ) );
+	}
+
+	public static function ajax_unhide() {
+		self::guard();
+		$key = sanitize_text_field( wp_unslash( $_POST['key'] ?? '' ) ); // phpcs:ignore
+		$h   = self::hidden();
+		$pid = (int) ( $_POST['pid'] ?? 0 ); // phpcs:ignore
+		if ( isset( $h[ $key ] ) && 'done' === $h[ $key ]['act'] && $pid ) {
+			delete_post_meta( $pid, '_gwp_gsc_done' );
+		}
+		unset( $h[ $key ] );
+		update_option( self::OPT_HIDE, $h, false );
+		wp_send_json_success( array( 'hidden' => (object) $h ) );
 	}
 
 	public static function render() {
@@ -971,11 +1091,88 @@ class GWP_Gsc {
 		$queries = array();
 		foreach ( (array) ( $_POST['queries'] ?? array() ) as $q ) { // phpcs:ignore
 			$q = is_array( $q ) ? $q : array();
+			if ( GWP_Writer::unsafe_query( $q['q'] ?? '' ) ) {
+				continue;
+			}
 			$queries[] = sanitize_text_field( wp_unslash( $q['q'] ?? '' ) ) . ' — posisi ' . (float) ( $q['pos'] ?? 0 ) . ', ' . (int) ( $q['imp'] ?? 0 ) . ' impresi, CTR ' . (float) ( $q['ctr'] ?? 0 ) . '%';
 		}
 		self::background( function () use ( $pid, $mode, $web, $queries ) {
 			return GWP_Gsc::suggest( $pid, $mode, $web, $queries );
 		} );
+	}
+
+	/**
+	 * Tombol "💡 Ide artikel" di kartu Peluang SEO: AI mengusulkan artikel BARU yang melengkapi artikel ini
+	 * dari kata kuncinya, lalu disimpan ke Ide Artikel (ditandai batch agar halaman Ide Artikel bisa memfilternya).
+	 */
+	public static function ajax_ideas() {
+		self::guard();
+		$pid = (int) ( $_POST['pid'] ?? 0 ); // phpcs:ignore
+		if ( ! $pid || 'post' !== get_post_type( $pid ) ) {
+			wp_send_json_error( array( 'message' => 'Artikel tidak ditemukan.' ) );
+		}
+		if ( ! GWP_AI::has_key() ) {
+			wp_send_json_error( array( 'message' => 'API key AI belum diisi.' ) );
+		}
+		$rows = array();
+		foreach ( (array) ( $_POST['queries'] ?? array() ) as $q ) { // phpcs:ignore
+			$q  = is_array( $q ) ? $q : array();
+			$qq = sanitize_text_field( wp_unslash( $q['q'] ?? '' ) );
+			if ( '' !== $qq && ! GWP_Writer::unsafe_query( $qq ) ) {
+				$rows[] = array( 'q' => $qq, 'imp' => (int) ( $q['imp'] ?? 0 ), 'pos' => (float) ( $q['pos'] ?? 0 ) );
+			}
+		}
+		$why = sanitize_text_field( wp_unslash( $_POST['why'] ?? '' ) ); // phpcs:ignore
+		$web = ! empty( $_POST['web'] ) && '0' !== $_POST['web']; // phpcs:ignore
+		self::background( function () use ( $pid, $rows, $why, $web ) {
+			return GWP_Gsc::ideas_for( $pid, $rows, $why, $web );
+		} );
+	}
+
+	public static function ideas_for( $pid, $rows, $why, $web ) {
+		usort( $rows, function ( $a, $b ) {
+			return $b['imp'] <=> $a['imp'];
+		} );
+		$title = html_entity_decode( get_the_title( $pid ), ENT_QUOTES, 'UTF-8' );
+		// Topik awal: kata kunci dengan impresi terbanyak, atau judul artikel.
+		$seed = $rows ? $rows[0]['q'] : $title;
+		$ctx  = 'Judul: ' . $title . "\nURL: " . get_permalink( $pid ) . "\nTerakhir diubah: " . get_the_modified_date( 'j F Y', $pid );
+		$ctx .= $why ? "\nKondisi: " . $why : '';
+		$h2   = array();
+		if ( preg_match_all( '#<h[23][^>]*>(.*?)</h[23]>#is', (string) get_post_field( 'post_content', $pid ), $m ) ) {
+			$h2 = array_slice( array_map( 'wp_strip_all_tags', $m[1] ), 0, 20 );
+		}
+		$ctx .= $h2 ? "\nSubjudul yang sudah dibahas: " . implode( ' | ', $h2 ) : '';
+		if ( $rows ) {
+			$ctx .= "\nKata kunci yang membawa pembaca ke artikel ini (kata kunci | impresi | posisi):\n- " . implode( "\n- ", array_map( function ( $r ) {
+				return $r['q'] . ' | ' . $r['imp'] . ' | ' . $r['pos'];
+			}, array_slice( $rows, 0, 25 ) ) );
+		}
+		$batch = 'seo' . $pid . '-' . strtolower( wp_generate_password( 6, false, false ) );
+		$res   = GWP_Writer::do_ideas( array(
+			'seed'     => $seed,
+			'format'   => 'campur',
+			'count'    => 5,
+			'web'      => $web,
+			'gsc'      => self::connected(),
+			'trends'   => false,
+			'anime'    => class_exists( 'GWP_Anime' ) && GWP_Anime::available() && GWP_Anime::find_in( $title . ' ' . $seed, 1 ),
+			'geos'     => array( 'ID' ),
+			'context'  => $ctx,
+			'rows'     => $rows,
+			'batch'    => $batch,
+			'from_pid' => $pid,
+		) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		update_post_meta( $pid, '_gwp_gsc_ideas', array( 'batch' => $batch, 'count' => (int) $res['count'], 'time' => time() ) );
+		return array(
+			'batch' => $batch,
+			'count' => (int) $res['count'],
+			'url'   => admin_url( 'admin.php?page=gwp-ideas&batch=' . rawurlencode( $batch ) ),
+			'warn'  => $res['warn'] ?? '',
+		);
 	}
 
 	public static function suggest( $pid, $mode, $web, $queries ) {

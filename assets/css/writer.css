@@ -125,3 +125,15 @@
 .gwp-rep-att { margin: 0; }
 .gwp-rep-att li { margin-bottom: 10px; }
 .gwp-rep-ai ul { list-style: disc; padding-left: 20px; }
+
+/* Peluang SEO: tandai selesai / hapus */
+.gwp-seo-card { position: relative; }
+.gwp-seo-mark { position: absolute; top: 10px; right: 12px; display: flex; align-items: center; gap: 8px; z-index: 1; }
+.gwp-seo-card > h3.gwp-wr-title { padding-right: 130px; }
+.gwp-seo-dismiss { color: #b32d2e !important; font-size: 16px; text-decoration: none; }
+.gwp-seo-hidden { margin-top: 16px; }
+.gwp-seo-hidden summary { cursor: pointer; color: #646970; }
+.gwp-seo-hidden li { margin: 4px 0; }
+.gwp-wr-batch { margin: 10px 0 !important; }
+.gwp-wr-from { font-size: 12px; color: #646970; margin: 2px 0 6px; }
+.gwp-seo-ideas-link { margin-left: 4px; align-self: center; }

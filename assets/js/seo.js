@@ -4,6 +4,25 @@
 
 	var data = GWPS.data;
 	var tab = 'striking';
+	var focus = GWPS.focus; // artikel yang dibuka dari Content Planner (?pid=…)
+	var hidden = GWPS.hidden || {}; // kunci → {act: done|dismiss, time, title}
+
+	/** Kunci peluang: per artikel (sama di semua tab artikel) atau per kata kunci + tab. */
+	function hkey(r, t) {
+		t = t || tab;
+		return (t === 'gap' || t === 'rising' || t === 'cannibal') ? 'q:' + t + ':' + r.q : 'p:' + r.pid;
+	}
+	function isHidden(r, t) { return t !== 'focus' && !!hidden[hkey(r, t)]; }
+	function markBar(r) {
+		var $m = $('<div class="gwp-seo-mark">');
+		var h = hidden[hkey(r)];
+		if (tab === 'focus' && h) {
+			return $m.append($('<span class="gwp-pl-ok">').text(h.act === 'done' ? '✓ Ditandai selesai' : '✕ Disembunyikan'));
+		}
+		$m.append($('<button type="button" class="button button-small gwp-seo-done" title="Sudah dikerjakan: sembunyikan 30 hari dan catat di Laporan SEO">✓ Selesai</button>'));
+		$m.append($('<button type="button" class="button-link gwp-seo-dismiss" title="Hapus saran ini (sembunyikan 90 hari)" aria-label="Hapus">✕</button>'));
+		return $m;
+	}
 	var sugg = {}; // pid → saran AI
 
 	var TABS = {
@@ -14,6 +33,13 @@
 		rising: { label: '🔥 Sedang naik', help: 'Kata kunci yang impresinya melonjak dalam 7 hari terakhir dibanding 7 hari sebelumnya (data terbaru, termasuk yang belum final). Tulis cepat selagi ramai, atau perbarui artikel yang sudah ada.' },
 		cannibal: { label: 'Kanibalisasi', help: 'Satu kata kunci diperebutkan beberapa artikel sendiri. Pilih satu artikel utama, perkuat isinya, dan tautkan artikel lain ke sana (atau gabungkan).' }
 	};
+	if (focus) {
+		// Tab khusus di depan: artikel dari rencana "Perbarui artikel lama" di Content Planner.
+		TABS = $.extend({ focus: { label: '📌 Dari Content Planner', help: 'Artikel yang direncanakan untuk diperbarui di Content Planner. Klik "Saran perbaikan artikel": AI menganalisis isinya (dan mengecek fakta terbaru di web bila dicentang), lalu memberi saran judul SEO, meta description, bagian baru, dan fakta yang mungkin usang.' } }, TABS);
+		data = data || { opps: {} };
+		data.opps = $.extend({}, data.opps, { focus: [focus] });
+		tab = 'focus';
+	}
 
 	function post(action, d) {
 		return $.ajax({ url: GWPS.ajax, method: 'POST', timeout: 120000, data: $.extend({ action: action, nonce: GWPS.nonce }, d || {}) })
@@ -118,22 +144,58 @@
 	function render() {
 		var $t = $('#gwp_seo_tabs').empty();
 		var $l = $('#gwp_seo_list').empty();
-		if (!data) {
+		if (!data || !data.opps) {
 			$('#gwp_gsc_range').text('');
 			$l.append('<p class="description">Belum ada data. Klik <strong>Ambil data terbaru</strong>.</p>');
 			return;
 		}
 		var tot = data.totals || {};
-		$('#gwp_gsc_range').text('Data ' + data.range.a[0] + ' s/d ' + data.range.a[1] + ' (dibanding ' + data.range.b[0] + ' s/d ' + data.range.b[1] + ')' + (data.range.r ? ' · sedang naik: ' + data.range.r[0] + ' s/d ' + data.range.r[1] : '') + ' · ' + num(tot.clk) + ' klik · ' + num(tot.imp) + ' impresi · ' + num(tot.queries) + ' kata kunci · diambil ' + (GWPS.fetched || ''));
+		if (data.range) $('#gwp_gsc_range').text('Data ' + data.range.a[0] + ' s/d ' + data.range.a[1] + ' (dibanding ' + data.range.b[0] + ' s/d ' + data.range.b[1] + ')' + (data.range.r ? ' · sedang naik: ' + data.range.r[0] + ' s/d ' + data.range.r[1] : '') + ' · ' + num(tot.clk) + ' klik · ' + num(tot.imp) + ' impresi · ' + num(tot.queries) + ' kata kunci · diambil ' + (GWPS.fetched || ''));
 		Object.keys(TABS).forEach(function (k) {
-			var n = (data.opps[k] || []).length;
+			var n = (data.opps[k] || []).filter(function (r) { return !isHidden(r, k); }).length;
 			$t.append($('<button type="button" class="button">').toggleClass('button-primary', k === tab).attr('data-tab', k).text(TABS[k].label + ' (' + n + ')'));
 		});
 		$l.append($('<p class="description gwp-seo-help">').text(TABS[tab].help));
 		var rows = data.opps[tab] || [];
-		if (!rows.length) { $l.append('<p class="description">Tidak ada peluang di kategori ini. 👍</p>'); return; }
-		rows.forEach(function (r, i) { $l.append(card(r, i)); });
+		var shown = 0;
+		rows.forEach(function (r, i) {
+			if (isHidden(r, tab)) { return; }
+			shown++;
+			$l.append(card(r, i).prepend(markBar(r)));
+		});
+		if (!shown) { $l.append('<p class="description">Tidak ada peluang di kategori ini. 👍</p>'); }
+		// Yang disembunyikan di tab ini: bisa dikembalikan.
+		var hid = rows.filter(function (r) { return isHidden(r, tab); });
+		if (hid.length) {
+			var $d = $('<details class="gwp-seo-hidden">').append($('<summary>').text('Selesai / dihapus (' + hid.length + ')'));
+			var $u = $('<ul>');
+			hid.forEach(function (r) {
+				var h = hidden[hkey(r)];
+				var dt = new Date(h.time * 1000).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+				$u.append($('<li>').append($('<span>').text((h.act === 'done' ? '✓ ' : '✕ ') + (r.title || r.q) + ' · ' + dt + ' '))
+					.append($('<button type="button" class="button-link gwp-seo-unhide">Kembalikan</button>').attr('data-key', hkey(r)).attr('data-pid', r.pid || 0)));
+			});
+			$l.append($d.append($u).append('<p class="description">Selesai disembunyikan 30 hari, dihapus 90 hari. Setelah itu muncul lagi bila masih jadi peluang.</p>'));
+		}
 	}
+
+	$(document).on('click', '.gwp-seo-done, .gwp-seo-dismiss', function () {
+		var done = $(this).hasClass('gwp-seo-done');
+		var $c = $(this).closest('.gwp-seo-card');
+		var r = data.opps[tab][$c.data('i')];
+		var $b = $(this).prop('disabled', true);
+		post('gwp_gsc_hide', { key: hkey(r), act: done ? 'done' : 'dismiss', pid: r.pid || 0, title: r.title || r.q, tab: tab }).then(function (d) {
+			hidden = d.hidden || {};
+			$c.fadeOut(200, render);
+		}, function (e) { $b.prop('disabled', false); window.alert(e.message); });
+	});
+
+	$(document).on('click', '.gwp-seo-unhide', function () {
+		post('gwp_gsc_unhide', { key: $(this).attr('data-key'), pid: $(this).attr('data-pid') }).then(function (d) {
+			hidden = d.hidden || {};
+			render();
+		}, function (e) { window.alert(e.message); });
+	});
 
 	function qTable(qs, showCtr) {
 		var $tb = $('<table class="widefat striped gwp-seo-q"><thead><tr><th>Kata kunci</th><th>Posisi</th><th>Impresi</th><th>Klik</th>' + (showCtr ? '<th>CTR</th>' : '') + '</tr></thead><tbody></tbody></table>');
@@ -209,7 +271,12 @@
 		// striking / lowctr / decline: per artikel
 		$c.append($('<h3 class="gwp-wr-title">').append($('<a target="_blank" rel="noopener">').attr('href', r.url).text(r.title)));
 		var meta = [];
-		if (tab === 'decline') { meta.push('Klik ' + num(r.before) + ' → ' + num(r.after) + ' (' + r.pct + '%)'); }
+		if (tab === 'decline' || (tab === 'focus' && r.from === 'decline')) { meta.push('Klik ' + num(r.before) + ' → ' + num(r.after) + ' (' + r.pct + '%)'); }
+		if (tab === 'focus') {
+			if (r.kw) { meta.push('🔑 ' + r.kw); }
+			if (r.reason) { meta.push(r.reason); }
+			if (!r.queries || !r.queries.length) { meta.push('Belum ada data kata kunci untuk artikel ini di daftar peluang; AI menganalisis dari isi artikel.'); }
+		}
 		if (tab === 'striking') { meta.push(num(r.imp) + ' impresi di posisi 8–20 · potensi ±' + num(r.gain) + ' klik tambahan/28 hari bila naik ke posisi ±4'); }
 		if (tab === 'lowctr') { meta.push(num(r.imp) + ' impresi · potensi ±' + num(r.gain) + ' klik tambahan/28 hari bila CTR normal'); }
 		meta.push('diubah ' + r.date);
@@ -222,10 +289,14 @@
 		var $a2 = $('<div class="gwp-wr-actions">');
 		var label = tab === 'lowctr' ? 'Saran judul & meta' : 'Saran perbaikan artikel';
 		if (tab !== 'lowctr') {
-			$a2.append($('<label><input type="checkbox" class="gwp-seo-web"> Cek fakta terbaru di web</label>').find('input').prop('checked', tab === 'decline').end());
+			$a2.append($('<label><input type="checkbox" class="gwp-seo-web"> Cek fakta terbaru di web</label>').find('input').prop('checked', tab === 'decline' || tab === 'focus').end());
 		}
 		$a2.append($('<button type="button" class="button button-primary gwp-seo-suggest">').text(label));
+		$a2.append($('<button type="button" class="button gwp-seo-ideas" title="AI mengusulkan artikel BARU yang melengkapi artikel ini dari kata kuncinya, lalu disimpan di Ide Artikel">💡 Ide artikel baru</button>'));
 		$a2.append($('<a class="button" target="_blank">').attr('href', r.edit).text('Buka editor'));
+		if (r.ideas && r.ideas.count) {
+			$a2.append($('<a class="button-link gwp-seo-ideas-link">').attr('href', r.ideas.url).text('Lihat ' + r.ideas.count + ' ide dari artikel ini →'));
+		}
 		$c.append($a2);
 		if (!sugg[r.pid] && r.sugg) { sugg[r.pid] = r.sugg; }
 		if (sugg[r.pid]) { $c.append(suggBox(sugg[r.pid], r)); }
@@ -295,8 +366,8 @@
 
 	$(document).on('click', '.gwp-seo-suggest', function () {
 		var $c = $(this).closest('.gwp-seo-card');
-		var mode = tab;
-		var r = data.opps[mode][$c.data('i')];
+		var r = data.opps[tab][$c.data('i')];
+		var mode = tab === 'focus' ? (r.from === 'striking' || r.from === 'lowctr' ? r.from : 'decline') : tab;
 		var web = $c.find('.gwp-seo-web').is(':checked');
 		var $b = $(this).prop('disabled', true);
 		var orig = $b.text();
@@ -311,6 +382,25 @@
 		}, function (e) {
 			$st.attr('class', 'gwp-wr-err').text('✗ ' + e.message);
 		}).always(function () { $b.prop('disabled', false).text(orig); });
+	});
+
+	$(document).on('click', '.gwp-seo-ideas', function () {
+		var $c = $(this).closest('.gwp-seo-card');
+		var r = data.opps[tab][$c.data('i')];
+		var web = $c.find('.gwp-seo-web').is(':checked');
+		var $b = $(this).prop('disabled', true);
+		var why = r.reason || (r.pct !== undefined && r.before !== undefined ? 'Klik turun ' + r.before + ' → ' + r.after + ' (' + r.pct + '%) dalam 28 hari.' : '');
+		$c.find('.gwp-seo-ideas-st').remove();
+		var $st = $('<span class="gwp-wr-busy gwp-seo-ideas-st"><span class="spinner is-active"></span> Mencari ide artikel baru…</span>').insertAfter($b);
+		runJob('gwp_gsc_ideas', { pid: r.pid, queries: r.queries || [], why: why, web: web ? 1 : 0 }, function (s) {
+			$st.html('<span class="spinner is-active"></span> Mencari ide artikel baru… ' + s + ' detik');
+		}).then(function (d) {
+			$st.html('✓ ' + d.count + ' ide dibuat, membuka Ide Artikel…');
+			window.location = d.url;
+		}, function (e) {
+			$st.attr('class', 'gwp-wr-err gwp-seo-ideas-st').text('✗ ' + e.message);
+			$b.prop('disabled', false);
+		});
 	});
 
 	$(document).on('click', '.gwp-seo-apply', function () {

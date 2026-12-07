@@ -317,6 +317,7 @@ class GWP_Report {
 			'_gwp_gsc_applied_meta'      => 'Meta description',
 			'_gwp_gsc_applied_content'   => 'Isi artikel (saran AI)',
 			'_gwp_plan_update'           => 'Update dari Content Planner',
+			'_gwp_gsc_done'              => 'Ditandai selesai di Peluang SEO',
 		);
 		$end_ts  = strtotime( $per['end'] . ' 23:59:59 America/Los_Angeles' );
 		$from_ts = $end_ts - self::LOOKBACK * DAY_IN_SECONDS;
@@ -918,7 +919,7 @@ class GWP_Report {
 									<?php echo self::link( $c['title'], $c['url'] ); // phpcs:ignore ?>
 									<?php if ( $c['in'] ) : ?><span class="gwp-wr-badge">periode ini</span><?php endif; ?>
 									<?php foreach ( $c['events'] as $e ) : ?>
-										<div class="gwp-rep-ev"><?php echo esc_html( self::dshort( $e['date'] ) . ' · ' . $e['what'] . ( $e['value'] && false === strpos( $e['what'], 'Isi' ) && false === strpos( $e['what'], 'Update' ) ? ': "' . $e['value'] . '"' : '' ) ); ?></div>
+										<div class="gwp-rep-ev"><?php echo esc_html( self::dshort( $e['date'] ) . ' · ' . $e['what'] . ( $e['value'] && false === strpos( $e['what'], 'Isi' ) && false === strpos( $e['what'], 'Update' ) && false === strpos( $e['what'], 'selesai' ) ? ': "' . $e['value'] . '"' : '' ) ); ?></div>
 									<?php endforeach; ?>
 									<?php if ( $c['after'] ) : ?><div class="gwp-rep-ev"><?php echo esc_html( 'Sesudah: ' . $c['after']['days'] . ' hari data' ); ?></div><?php endif; ?>
 								</td>

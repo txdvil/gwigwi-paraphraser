@@ -120,9 +120,33 @@
 		saveMetric(); render();
 	});
 
+	// Dibuka dari Peluang SEO ("💡 Ide artikel baru"): tampilkan hanya ide dari artikel itu.
+	var batch = (window.location.search.match(/[?&]batch=([^&]+)/) || [])[1] || '';
+	batch = batch ? decodeURIComponent(batch) : '';
+
+	function batchBar() {
+		$('#gwp_wr_batch').remove();
+		if (!batch) { return; }
+		var mine = items.filter(function (x) { return x.batch === batch; });
+		var from = mine.length && mine[0].from ? mine[0].from : null;
+		var $b = $('<div id="gwp_wr_batch" class="notice notice-info inline gwp-wr-batch">');
+		var $p = $('<p>').append(document.createTextNode('💡 ' + mine.length + ' ide dari Peluang SEO'));
+		if (from) { $p.append(document.createTextNode(' untuk artikel ')).append($('<a target="_blank" rel="noopener">').attr('href', from.url).text(from.title)); }
+		$p.append(document.createTextNode('. Artikel baru ini melengkapi artikel lama; tautkan keduanya saat menulis. '));
+		$p.append($('<a href="#">Tampilkan semua ide</a>').on('click', function (e) {
+			e.preventDefault();
+			batch = '';
+			if (window.history && history.replaceState) { history.replaceState(null, '', window.location.href.replace(/([?&])batch=[^&]*&?/, '$1').replace(/[?&]$/, '')); }
+			render();
+		}));
+		$b.append($p).insertBefore('#gwp_wr_list');
+		if (!batchBar.scrolled) { batchBar.scrolled = true; $b[0].scrollIntoView({ block: 'start' }); }
+	}
+
 	function render() {
 		var $l = $('#gwp_wr_list').empty();
-		var list = items.filter(function (x) { return (filter === 'all' || x.status === filter) && metricOk(x); });
+		batchBar();
+		var list = items.filter(function (x) { return (!batch || x.batch === batch) && (filter === 'all' || x.status === filter) && metricOk(x); });
 		list = sortList(list);
 		var nMetric = items.filter(function (x) { return filter === 'all' || x.status === filter; }).length;
 		$('#gwp_wr_count').text(metricActive() ? list.length + ' dari ' + nMetric + ' ide cocok' : '');
@@ -144,6 +168,9 @@
 		$head.append($('<span class="gwp-wr-date">').text(it.created + (it.seed ? ' · topik: ' + it.seed : '')));
 		$head.append($('<button type="button" class="button-link gwp-wr-del" title="Hapus ide">×</button>'));
 		$c.append($head);
+		if (it.from && !batch) {
+			$c.append($('<div class="gwp-wr-from">').append(document.createTextNode('🔗 Melengkapi artikel: ')).append($('<a target="_blank" rel="noopener">').attr('href', it.from.url).text(it.from.title)));
+		}
 
 		if (it.status === 'drafted') {
 			$c.append($('<h3 class="gwp-wr-title">').text(it.title));

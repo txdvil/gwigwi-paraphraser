@@ -37,7 +37,7 @@
 		h += '<div class="gwp-pl-actions">';
 		if (it.type === 'update') {
 			if (it.edit_url) { h += '<a class="button button-small" href="' + esc(it.edit_url) + '" target="_blank">Edit artikel</a> '; }
-			h += '<a class="button-link" href="' + esc(P.seoUrl) + '">Saran di Peluang SEO</a>';
+			if (it.update_pid) { h += '<a class="button-link" href="' + esc(P.seoUrl + '&pid=' + it.update_pid + '&plan=' + encodeURIComponent(it.id)) + '">Saran di Peluang SEO</a>'; }
 		} else if (it.status === 'plan') {
 			h += '<button type="button" class="button button-small button-primary gwp-pl-send">→ Ide Artikel</button>';
 		} else if (it.status === 'sent') {

@@ -789,7 +789,7 @@ class GWP_YouTube {
 				$par  = get_category( $c->parent );
 				$path = ( $par && ! is_wp_error( $par ) ? $par->name . ' › ' : '' ) . $c->name;
 			}
-			$out[ (int) $c->term_id ] = $path;
+			$out[ (int) $c->term_id ] = html_entity_decode( $path, ENT_QUOTES, 'UTF-8' ); // WP menyimpan "&" sebagai "&amp;".
 		}
 		return $out;
 	}

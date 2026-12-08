@@ -17,6 +17,7 @@ class GWP_Settings {
 			'model'           => 'gemini-3.8-flash',
 			'fallback_model'  => 'gemini-3.5-flash-lite',
 			// Model hemat untuk langkah pembantu (catatan dokumen panjang, perbaikan SEO). Penulisan artikel tetap model utama.
+			'daily_limit_idr'       => 0, // batas biaya AI harian (Rupiah), 0 = tanpa batas.
 			'helper_on'             => 1,
 			'claude_helper_model'   => 'claude-haiku-5-5',
 			'gemini_helper_model'   => 'gemini-3.5-flash-lite',
@@ -211,6 +212,7 @@ class GWP_Settings {
 		} else {
 			$out['helper_on'] = (int) ( $old['helper_on'] ?? $d['helper_on'] );
 		}
+		$out['daily_limit_idr'] = isset( $in['daily_limit_idr'] ) ? max( 0, (int) preg_replace( '/[^0-9]/', '', (string) $in['daily_limit_idr'] ) ) : (int) ( $old['daily_limit_idr'] ?? 0 );
 		foreach ( array( 'claude_helper_model', 'gemini_helper_model' ) as $hk ) {
 			$out[ $hk ] = isset( $in[ $hk ] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in[ $hk ] ) : (string) ( $old[ $hk ] ?? $d[ $hk ] );
 		}
@@ -465,6 +467,11 @@ class GWP_Settings {
 				<?php GWP_Usage::render(); ?>
 				<p style="margin-top:8px"><button type="button" class="button-link" id="gwp_usage_reset" style="color:#b32d2e">Hapus log pemakaian</button></p>
 				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><label for="gwp_daily_limit">Batas biaya harian</label></th>
+						<td>Rp <input type="number" id="gwp_daily_limit" min="0" step="1000" name="<?php echo esc_attr( $n ); ?>[daily_limit_idr]" value="<?php echo esc_attr( (int) $o['daily_limit_idr'] ); ?>" style="width:9em"> per hari <span class="description">(0 = tanpa batas)</span>
+							<p class="description">Dihitung dari perkiraan biaya di atas, reset tiap tengah malam (zona waktu situs). Saat batas tercapai: tugas otomatis (draft YouTube, terjemahan judul RSS, tugas terjadwal) berhenti sampai besok; tugas manual (parafrase, Ide Artikel, Peluang SEO) berhenti dengan tombol <strong>Lanjutkan hari ini</strong> di bilah pemakaian. Panggilan yang sedang berjalan tetap diselesaikan, jadi bisa sedikit melewati batas.</p></td>
+					</tr>
 					<tr>
 						<th scope="row">Harga Gemini (USD)</th>
 						<td>Input <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_gemini_in]" value="<?php echo esc_attr( $o['price_gemini_in'] ); ?>" class="small-text"> / 1 jt token,

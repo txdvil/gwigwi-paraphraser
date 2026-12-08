@@ -51,6 +51,123 @@ class GWP_Usage {
 
 	public static function init() {
 		add_action( 'wp_ajax_gwp_usage_reset', array( __CLASS__, 'ajax_reset' ) );
+		add_action( 'wp_ajax_gwp_usage_override', array( __CLASS__, 'ajax_override' ) );
+		add_action( 'in_admin_header', array( __CLASS__, 'bar' ) );
+	}
+
+	/* ---------- Batas biaya harian ---------- */
+
+	/** Perkiraan biaya hari ini (USD), semua fitur. */
+	public static function today_usd() {
+		$log = get_option( self::OPT, array() );
+		$sum = 0;
+		foreach ( (array) ( $log[ wp_date( 'Y-m-d' ) ] ?? array() ) as $r ) {
+			$sum += (float) ( $r['usd'] ?? 0 );
+		}
+		return $sum;
+	}
+
+	/** Batas harian dalam Rupiah (0 = tanpa batas). */
+	public static function limit_idr() {
+		return max( 0, (int) GWP_Settings::get( 'daily_limit_idr' ) );
+	}
+
+	public static function today_idr() {
+		return (int) round( self::today_usd() * (float) GWP_Settings::get( 'usd_idr' ) );
+	}
+
+	public static function overridden() {
+		return get_option( 'gwp_usage_override' ) === wp_date( 'Y-m-d' );
+	}
+
+	/** Tugas otomatis (cron, terjemahan judul, draft YouTube) berhenti duluan saat batas tercapai. */
+	private static function is_auto() {
+		return wp_doing_cron() || in_array( self::feature(), array( 'terjemahan', 'youtube' ), true );
+	}
+
+	/**
+	 * Dipanggil sebelum setiap panggilan AI. WP_Error bila batas harian tercapai.
+	 * Tugas manual boleh lanjut setelah admin klik "Lanjutkan hari ini"; tugas otomatis tetap berhenti sampai besok.
+	 */
+	public static function guard() {
+		$lim = self::limit_idr();
+		if ( ! $lim ) {
+			return null;
+		}
+		$now = self::today_idr();
+		if ( $now < $lim ) {
+			return null;
+		}
+		$auto = self::is_auto();
+		if ( ! $auto && self::overridden() ) {
+			return null;
+		}
+		$txt = 'Batas biaya AI harian tercapai (' . self::rp( $now ) . ' dari ' . self::rp( $lim ) . ').';
+		return new WP_Error( 'gwp_budget', $auto
+			? $txt . ' Tugas otomatis dilanjutkan besok.'
+			: $txt . ' Klik "Lanjutkan hari ini" di bilah pemakaian AI di bagian atas halaman plugin untuk tetap memakai AI hari ini, atau naikkan batas di Pengaturan.' );
+	}
+
+	private static function rp( $idr ) {
+		return 'Rp ' . number_format_i18n( (int) $idr );
+	}
+
+	/** Halaman plugin (menu Paraphraser), tempat bilah pemakaian ditampilkan. */
+	private static function on_plugin_page() {
+		$s = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $s || ! class_exists( 'GWP_Admin_Menu' ) ) {
+			return false;
+		}
+		if ( 'post' === $s->base && 'post' === $s->post_type ) {
+			return true; // editor "Tulis dari Rilis": tempat parafrase berjalan.
+		}
+		return in_array( $s->id, array_values( array_filter( (array) GWP_Admin_Menu::$hooks ) ), true );
+	}
+
+	/** Bilah pemakaian AI hari ini di atas semua halaman plugin. */
+	public static function bar() {
+		if ( ! current_user_can( 'manage_options' ) || ! self::on_plugin_page() ) {
+			return;
+		}
+		$lim  = self::limit_idr();
+		$now  = self::today_idr();
+		$set  = GWP_Admin_Menu::settings_url( 'ai' ) . '#gwp-usage';
+		$pct  = $lim ? min( 100, (int) floor( 100 * $now / $lim ) ) : 0;
+		$over = $lim && $now >= $lim;
+		$col  = $over ? '#d63638' : ( $pct >= 80 ? '#dba617' : '#00a32a' );
+		$bg   = $over ? '#fcf0f1' : ( $pct >= 80 ? '#fcf9e8' : '#fff' );
+		echo '<div id="gwp-usage-bar" style="margin:10px 20px 0 2px;padding:8px 12px;background:' . esc_attr( $bg ) . ';border:1px solid #dcdcde;border-left:4px solid ' . esc_attr( $lim ? $col : '#c3c4c7' ) . ';border-radius:4px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:13px">';
+		echo '<strong>🤖 Pemakaian AI hari ini</strong>';
+		if ( $lim ) {
+			echo '<span style="flex:1 1 220px;max-width:420px;height:10px;background:#f0f0f1;border-radius:5px;overflow:hidden" role="progressbar" aria-valuenow="' . (int) $pct . '" aria-valuemin="0" aria-valuemax="100"><span style="display:block;height:100%;width:' . (int) max( $pct, $now ? 2 : 0 ) . '%;background:' . esc_attr( $col ) . ';border-radius:5px"></span></span>';
+			echo '<span><b>' . esc_html( self::rp( $now ) ) . '</b> dari ' . esc_html( self::rp( $lim ) ) . ' (' . (int) ( $lim ? floor( 100 * $now / $lim ) : 0 ) . '%)</span>';
+			if ( $over ) {
+				if ( self::overridden() ) {
+					echo '<span style="color:#996800">Batas terlewati: AI manual tetap diizinkan hari ini, tugas otomatis berhenti sampai besok.</span>';
+				} else {
+					echo '<span style="color:#b32d2e">Batas tercapai: AI berhenti sampai besok.</span> <button type="button" class="button button-small" id="gwp-usage-override">Lanjutkan hari ini</button>';
+				}
+			} elseif ( $pct >= 80 ) {
+				echo '<span style="color:#996800">Hampir mencapai batas harian.</span>';
+			}
+		} else {
+			echo '<span><b>' . esc_html( self::rp( $now ) ) . '</b> · tanpa batas harian</span>';
+		}
+		echo '<a href="' . esc_url( $set ) . '" style="margin-left:auto">' . ( $lim ? 'Rincian &amp; batas' : 'Atur batas harian' ) . '</a>';
+		echo '</div>';
+		if ( $over && ! self::overridden() ) {
+			$nonce = wp_create_nonce( 'gwp_nonce' );
+			echo '<script>document.addEventListener("click",function(e){if(!e.target||e.target.id!=="gwp-usage-override")return;e.target.disabled=true;var f=new FormData();f.append("action","gwp_usage_override");f.append("nonce",' . wp_json_encode( $nonce ) . ');fetch(ajaxurl,{method:"POST",body:f,credentials:"same-origin"}).then(function(){location.reload();});});</script>';
+		}
+	}
+
+	public static function ajax_override() {
+		check_ajax_referer( 'gwp_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => 'Hanya administrator.' ), 403 );
+		}
+		update_option( 'gwp_usage_override', wp_date( 'Y-m-d' ), false );
+		wp_send_json_success();
 	}
 
 	public static function labels() {

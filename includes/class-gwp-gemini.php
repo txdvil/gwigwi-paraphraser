@@ -83,6 +83,10 @@ class GWP_Gemini {
 	 * @param string $thinking         Tingkat "berpikir" untuk model Gemini 3/4 (low = jauh lebih cepat untuk menulis).
 	 */
 	private static function request_with_retry( $key, $model, $body, $timeout = 240, $timeout_fallback = true, $thinking = 'low' ) {
+		$budget = GWP_Usage::guard();
+		if ( $budget ) {
+			return $budget;
+		}
 		$fallback = trim( (string) GWP_Settings::get( 'fallback_model' ) );
 		$models   = array( $model );
 		if ( $fallback && $fallback !== $model ) {

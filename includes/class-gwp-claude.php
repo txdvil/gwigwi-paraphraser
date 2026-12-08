@@ -117,6 +117,10 @@ class GWP_Claude {
 	}
 
 	private static function request_with_retry( $key, $model, $body, $extra_headers = array() ) {
+		$budget = GWP_Usage::guard();
+		if ( $budget ) {
+			return $budget;
+		}
 		$fallback = trim( (string) GWP_Settings::get( 'claude_fallback_model' ) );
 		$models   = array( $model );
 		if ( $fallback && $fallback !== $model ) {
@@ -373,7 +377,7 @@ class GWP_AI {
 		self::$helper = true;
 		$res          = call_user_func( array( __CLASS__, $fn ), $parts, $system, $schema, $temperature );
 		self::$helper = false;
-		if ( is_wp_error( $res ) && GWP_Settings::get( 'helper_on' ) && ( self::helper_model_set() ) ) {
+		if ( is_wp_error( $res ) && 'gwp_budget' !== $res->get_error_code() && GWP_Settings::get( 'helper_on' ) && ( self::helper_model_set() ) ) {
 			$res = call_user_func( array( __CLASS__, $fn ), $parts, $system, $schema, $temperature );
 		}
 		return $res;
@@ -395,6 +399,10 @@ class GWP_AI {
 	 * tersedia, otomatis coba penyedia lain (bisa dimatikan di Pengaturan).
 	 */
 	private static function call( $fn, $parts, $system, $schema, $temperature ) {
+		$budget = GWP_Usage::guard();
+		if ( $budget ) {
+			return $budget; // jangan coba penyedia cadangan: batasnya berlaku untuk semua.
+		}
 		$main = self::client();
 		$res  = call_user_func( array( $main, $fn ), $parts, $system, $schema, $temperature );
 		if ( ! is_wp_error( $res ) || ! GWP_Settings::get( 'provider_fallback' ) ) {
@@ -419,6 +427,10 @@ class GWP_AI {
 	 * @return array|WP_Error
 	 */
 	public static function research( $prompt, $system, $max_uses = 6 ) {
+		$budget = GWP_Usage::guard();
+		if ( $budget ) {
+			return $budget;
+		}
 		$main  = self::client();
 		$order = array( $main );
 		if ( GWP_Settings::get( 'provider_fallback' ) ) {
@@ -459,6 +471,10 @@ class GWP_AI {
 			. "Format jawaban:\nJUDUL: <judul artikel>\nTANGGAL: <tanggal terbit bila ada>\nVIDEO: <URL video YouTube yang disematkan, pisahkan koma; kosong bila tidak ada>\nGAMBAR: <URL lengkap gambar utama (og:image) lalu gambar di dalam isi artikel, maksimal 6, persis seperti di halaman termasuk parameter ?…; pisahkan dengan spasi; kosong bila tidak ada>\nISI:\n<isi artikel>\n\n"
 			. 'Bila halaman tidak bisa dibuka atau bukan artikel, jawab hanya: GAGAL';
 		$system = 'Anda alat ekstraksi teks yang teliti. Salin teks sumber dengan setia, tanpa menambah informasi.';
+		$budget = GWP_Usage::guard();
+		if ( $budget ) {
+			return $budget;
+		}
 		$main   = self::client();
 		$order  = array( $main );
 		if ( GWP_Settings::get( 'provider_fallback' ) ) {

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.53.0
+Stable tag: 1.54.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.54.0 =
+* **Batas biaya AI harian** (Pengaturan → AI & API Key → Pemakaian → Batas biaya harian, dalam Rupiah; 0 = tanpa batas). Reset tiap tengah malam zona waktu situs.
+* **Bilah pemakaian AI** di atas semua halaman plugin dan editor post: progress bar biaya hari ini dibanding batas (hijau, kuning mulai 80%, merah saat tercapai), dengan link ke rincian.
+* Saat batas tercapai: tugas otomatis (draft YouTube, terjemahan judul RSS, tugas terjadwal) berhenti sampai besok. Tugas manual (parafrase, Ide Artikel, Peluang SEO, dll.) berhenti dengan pesan jelas; tombol **Lanjutkan hari ini** di bilah mengizinkan AI manual lagi untuk sisa hari itu (tugas otomatis tetap berhenti).
 
 = 1.53.0 =
 * Log pemakaian AI kini dirinci per langkah (baris ↳ di bawah tiap fitur, dengan model, rata-rata token per panggilan, dan persentase biaya). Parafrase dipecah menjadi: Tulis artikel, Parafrase ulang (artikel yang sama), Catatan dokumen panjang (per bagian), Perbaikan SEO, dan Tulis dari PDF hasil scan.

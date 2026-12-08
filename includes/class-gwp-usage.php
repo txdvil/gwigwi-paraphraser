@@ -14,6 +14,41 @@ class GWP_Usage {
 	/** Fitur yang sedang berjalan (bisa diset eksplisit; selain itu ditebak dari aksi/cron). */
 	public static $ctx = '';
 
+	/** Langkah di dalam fitur (mis. parafrase: catatan / tulis / seo_fix). Kosong = ditebak dari aksi. */
+	public static $step = '';
+
+	public static function step_labels() {
+		return array(
+			'tulis'       => 'Tulis artikel (panggilan utama)',
+			'tulis_pdf'   => 'Tulis artikel dari PDF hasil scan (halaman dikirim sebagai gambar)',
+			'tulis_ulang' => 'Parafrase ulang (artikel yang sama)',
+			'catatan'     => 'Catatan dokumen panjang (per bagian)',
+			'seo_fix'     => 'Perbaikan SEO (focus keyword)',
+		);
+	}
+
+	/** Nama langkah: yang diset kode, atau aksi AJAX / hook cron terluar (untuk mengungkap isi "Lainnya"). */
+	public static function step() {
+		if ( self::$step ) {
+			return self::$step;
+		}
+		$a = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : ''; // phpcs:ignore
+		if ( $a ) {
+			$t = isset( $_REQUEST['task'] ) ? sanitize_key( wp_unslash( $_REQUEST['task'] ) ) : ''; // phpcs:ignore
+			return $a . ( $t ? ':' . $t : '' );
+		}
+		$hooks = $GLOBALS['wp_current_filter'] ?? array();
+		foreach ( $hooks as $h ) {
+			if ( 0 === strpos( $h, 'gwp_' ) ) {
+				return 'cron:' . $h;
+			}
+		}
+		if ( wp_doing_cron() ) {
+			return 'cron';
+		}
+		return ( defined( 'WP_CLI' ) && WP_CLI ) ? 'wp-cli' : ( $hooks ? (string) reset( $hooks ) : 'tidak diketahui' );
+	}
+
 	public static function init() {
 		add_action( 'wp_ajax_gwp_usage_reset', array( __CLASS__, 'ajax_reset' ) );
 	}
@@ -112,6 +147,12 @@ class GWP_Usage {
 			}
 		}
 		$p   = self::prices( $provider );
+		$hm  = trim( (string) GWP_Settings::get( 'claude' === $provider ? 'claude_helper_model' : 'gemini_helper_model' ) );
+		if ( $hm && $hm === $model && $hm !== GWP_Settings::get( 'claude' === $provider ? 'claude_model' : 'model' ) ) {
+			$pre = 'claude' === $provider ? 'price_claude_helper_' : 'price_gemini_helper_';
+			$p['in']  = (float) GWP_Settings::get( $pre . 'in' );
+			$p['out'] = (float) GWP_Settings::get( $pre . 'out' );
+		}
 		$usd = $in / 1e6 * $p['in'] + $out / 1e6 * $p['out'] + $search / 1000 * $p['search'];
 
 		$f   = self::feature();
@@ -124,6 +165,16 @@ class GWP_Usage {
 		$row['out'] += $out;
 		$row['s']   += $search;
 		$row['usd'] += $usd;
+		// Rincian per langkah (dan model yang dipakai).
+		$st = substr( self::step(), 0, 80 );
+		$sr = $row['steps'][ $st ] ?? array( 'n' => 0, 'in' => 0, 'out' => 0, 's' => 0, 'usd' => 0, 'm' => '' );
+		$sr['n']++;
+		$sr['in']  += $in;
+		$sr['out'] += $out;
+		$sr['s']   += $search;
+		$sr['usd'] += $usd;
+		$sr['m']    = (string) $model;
+		$row['steps'][ $st ] = $sr;
 		$log[ $day ][ $f ] = $row;
 		if ( count( $log ) > 62 ) {
 			ksort( $log );
@@ -145,11 +196,25 @@ class GWP_Usage {
 				foreach ( array( 'n', 'in', 'out', 's', 'usd' ) as $k ) {
 					$out[ $f ][ $k ] = ( $out[ $f ][ $k ] ?? 0 ) + ( $r[ $k ] ?? 0 );
 				}
+				foreach ( (array) ( $r['steps'] ?? array() ) as $st => $sr ) {
+					foreach ( array( 'n', 'in', 'out', 's', 'usd' ) as $k ) {
+						$out[ $f ]['steps'][ $st ][ $k ] = ( $out[ $f ]['steps'][ $st ][ $k ] ?? 0 ) + ( $sr[ $k ] ?? 0 );
+					}
+					$out[ $f ]['steps'][ $st ]['m'] = $sr['m'] ?? '';
+				}
 			}
 		}
 		uasort( $out, function ( $a, $b ) {
 			return $b['usd'] <=> $a['usd'];
 		} );
+		foreach ( $out as &$r ) {
+			if ( ! empty( $r['steps'] ) ) {
+				uasort( $r['steps'], function ( $a, $b ) {
+					return $b['usd'] <=> $a['usd'];
+				} );
+			}
+		}
+		unset( $r );
 		return $out;
 	}
 
@@ -163,7 +228,9 @@ class GWP_Usage {
 
 	/** Tabel pemakaian di halaman pengaturan. */
 	public static function render() {
-		$labels = self::labels();
+		$labels  = self::labels();
+		$slabels = self::step_labels();
+		echo '<p class="description">Rincian per langkah (↳) tercatat sejak versi 1.53.0. Pemakaian sebelum itu hanya punya total per fitur.</p>';
 		foreach ( array( 1 => 'Hari ini', 7 => '7 hari terakhir', 30 => '30 hari terakhir' ) as $days => $title ) {
 			$sum = self::summary( $days );
 			echo '<h4 style="margin:14px 0 6px">' . esc_html( $title ) . '</h4>';
@@ -177,7 +244,14 @@ class GWP_Usage {
 				foreach ( $tot as $k => $v ) {
 					$tot[ $k ] += $r[ $k ];
 				}
-				echo '<tr><td>' . esc_html( $labels[ $f ] ?? $f ) . '</td><td style="text-align:right">' . esc_html( number_format_i18n( $r['n'] ) ) . '</td><td style="text-align:right">' . esc_html( self::tok( $r['in'] ) ) . '</td><td style="text-align:right">' . esc_html( self::tok( $r['out'] ) ) . '</td><td style="text-align:right">' . esc_html( number_format_i18n( $r['s'] ) ) . '</td><td style="text-align:right">' . esc_html( self::idr( $r['usd'] ) ) . '</td></tr>';
+				echo '<tr><td><strong>' . esc_html( $labels[ $f ] ?? $f ) . '</strong></td><td style="text-align:right">' . esc_html( number_format_i18n( $r['n'] ) ) . '</td><td style="text-align:right">' . esc_html( self::tok( $r['in'] ) ) . '</td><td style="text-align:right">' . esc_html( self::tok( $r['out'] ) ) . '</td><td style="text-align:right">' . esc_html( number_format_i18n( $r['s'] ) ) . '</td><td style="text-align:right">' . esc_html( self::idr( $r['usd'] ) ) . '</td></tr>';
+				$steps = (array) ( $r['steps'] ?? array() );
+				if ( count( $steps ) > 1 || ( 1 === count( $steps ) && 'lainnya' === $f ) ) {
+					foreach ( $steps as $st => $sr ) {
+						$avg = $sr['n'] ? ' · rata-rata ' . self::tok( $sr['in'] / $sr['n'] ) . ' in / ' . self::tok( $sr['out'] / $sr['n'] ) . ' out' : '';
+						echo '<tr class="gwp-usage-step" style="color:#50575e"><td style="padding-left:24px">↳ ' . esc_html( $slabels[ $st ] ?? $st ) . '<br><small style="color:#8c8f94">' . esc_html( trim( ( $sr['m'] ?? '' ) . $avg, ' ·' ) ) . '</small></td><td style="text-align:right">' . esc_html( number_format_i18n( $sr['n'] ) ) . '</td><td style="text-align:right">' . esc_html( self::tok( $sr['in'] ) ) . '</td><td style="text-align:right">' . esc_html( self::tok( $sr['out'] ) ) . '</td><td style="text-align:right">' . esc_html( number_format_i18n( $sr['s'] ) ) . '</td><td style="text-align:right">' . esc_html( self::idr( $sr['usd'] ) ) . ( $r['usd'] > 0 ? ' <small>(' . esc_html( round( 100 * $sr['usd'] / $r['usd'] ) ) . '%)</small>' : '' ) . '</td></tr>';
+					}
+				}
 			}
 			echo '</tbody><tfoot><tr><th>Total</th><th style="text-align:right">' . esc_html( number_format_i18n( $tot['n'] ) ) . '</th><th style="text-align:right">' . esc_html( self::tok( $tot['in'] ) ) . '</th><th style="text-align:right">' . esc_html( self::tok( $tot['out'] ) ) . '</th><th style="text-align:right">' . esc_html( number_format_i18n( $tot['s'] ) ) . '</th><th style="text-align:right">' . esc_html( self::idr( $tot['usd'] ) ) . '</th></tr></tfoot></table>';
 		}

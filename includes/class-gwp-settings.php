@@ -16,6 +16,14 @@ class GWP_Settings {
 			'claude_fallback_model' => 'claude-haiku-5-5',
 			'model'           => 'gemini-3.8-flash',
 			'fallback_model'  => 'gemini-3.5-flash-lite',
+			// Model hemat untuk langkah pembantu (catatan dokumen panjang, perbaikan SEO). Penulisan artikel tetap model utama.
+			'helper_on'             => 1,
+			'claude_helper_model'   => 'claude-haiku-5-5',
+			'gemini_helper_model'   => 'gemini-3.5-flash-lite',
+			'price_claude_helper_in'  => 0.10,
+			'price_claude_helper_out' => 0.50,
+			'price_gemini_helper_in'  => 0.25,
+			'price_gemini_helper_out' => 1.50,
 			'language'        => 'id',
 			'tone'            => 'santai',
 			'length'          => 'sedang',
@@ -198,6 +206,15 @@ class GWP_Settings {
 		$fb                    = isset( $in['fallback_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in['fallback_model'] ) : '';
 		$out['fallback_model'] = $fb; // boleh kosong = tanpa cadangan.
 
+		if ( isset( $in['claude_helper_model'] ) || isset( $in['gemini_helper_model'] ) ) { // form tab AI dikirim
+			$out['helper_on'] = empty( $in['helper_on'] ) ? 0 : 1;
+		} else {
+			$out['helper_on'] = (int) ( $old['helper_on'] ?? $d['helper_on'] );
+		}
+		foreach ( array( 'claude_helper_model', 'gemini_helper_model' ) as $hk ) {
+			$out[ $hk ] = isset( $in[ $hk ] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in[ $hk ] ) : (string) ( $old[ $hk ] ?? $d[ $hk ] );
+		}
+
 		$out['language']        = in_array( $in['language'] ?? '', array( 'id', 'en' ), true ) ? $in['language'] : $d['language'];
 		$out['tone']            = in_array( $in['tone'] ?? '', array( 'santai', 'formal', 'netral' ), true ) ? $in['tone'] : $d['tone'];
 		$out['length']          = in_array( $in['length'] ?? '', array( 'pendek', 'sedang', 'panjang' ), true ) ? $in['length'] : $d['length'];
@@ -263,7 +280,7 @@ class GWP_Settings {
 		$out['yt_shorts']  = empty( $in['yt_shorts'] ) ? 0 : 1;
 		$fps               = isset( $in['yt_fps'] ) ? (float) $in['yt_fps'] : (float) ( $old['yt_fps'] ?? $d['yt_fps'] );
 		$out['yt_fps']     = in_array( $fps, array( 1.0, 0.5, 0.25 ), true ) ? $fps : 0.5;
-		foreach ( array( 'usd_idr', 'price_gemini_in', 'price_gemini_out', 'price_gemini_search', 'price_claude_in', 'price_claude_out', 'price_claude_search' ) as $pk ) {
+		foreach ( array( 'usd_idr', 'price_gemini_in', 'price_gemini_out', 'price_gemini_search', 'price_claude_in', 'price_claude_out', 'price_claude_search', 'price_claude_helper_in', 'price_claude_helper_out', 'price_gemini_helper_in', 'price_gemini_helper_out' ) as $pk ) {
 			$pv          = isset( $in[ $pk ] ) ? (float) str_replace( ',', '.', (string) $in[ $pk ] ) : (float) ( $old[ $pk ] ?? $d[ $pk ] );
 			$out[ $pk ] = $pv >= 0 ? $pv : $d[ $pk ];
 		}
@@ -424,6 +441,25 @@ class GWP_Settings {
 					</tr>
 				</table>
 
+				<h2>Model hemat untuk langkah pembantu</h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Aktifkan</th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[helper_on]" value="1" <?php checked( ! empty( $o['helper_on'] ) ); ?>> Pakai model murah untuk <strong>catatan dokumen panjang</strong> dan <strong>perbaikan SEO</strong></label>
+							<p class="description">Penulisan artikel tetap memakai model utama di atas. Bila model hemat gagal atau tidak tersedia, otomatis diulang dengan model utama.</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_claude_helper">Model hemat Claude</label></th>
+						<td><input type="text" id="gwp_claude_helper" name="<?php echo esc_attr( $n ); ?>[claude_helper_model]" value="<?php echo esc_attr( $o['claude_helper_model'] ); ?>" class="regular-text" list="gwp_claude_model_list">
+							<p class="description">Saran: <code>claude-haiku-5-5</code>. Kosong = pakai model utama.</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_gemini_helper">Model hemat Gemini</label></th>
+						<td><input type="text" id="gwp_gemini_helper" name="<?php echo esc_attr( $n ); ?>[gemini_helper_model]" value="<?php echo esc_attr( $o['gemini_helper_model'] ); ?>" class="regular-text" list="gwp_model_list">
+							<p class="description">Saran: model Flash-Lite, mis. <code>gemini-3.5-flash-lite</code>. Kosong = pakai model utama.</p></td>
+					</tr>
+				</table>
+
 				<h2 id="gwp-usage">Pemakaian &amp; perkiraan biaya</h2>
 				<p class="description">Dihitung dari jumlah token yang dilaporkan Gemini/Claude untuk setiap panggilan di situs ini, dikali harga di bawah. Ini <strong>perkiraan</strong>: tagihan resmi tetap di Google AI Studio / Claude Console (harga bisa berubah, diskon/gratis tidak dihitung). Pencatatan dimulai sejak versi 1.52.0.</p>
 				<?php GWP_Usage::render(); ?>
@@ -441,6 +477,12 @@ class GWP_Settings {
 						<td>Input <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_claude_in]" value="<?php echo esc_attr( $o['price_claude_in'] ); ?>" class="small-text"> / 1 jt token,
 							output <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_claude_out]" value="<?php echo esc_attr( $o['price_claude_out'] ); ?>" class="small-text"> / 1 jt token,
 							pencarian web <input type="number" step="0.5" min="0" name="<?php echo esc_attr( $n ); ?>[price_claude_search]" value="<?php echo esc_attr( $o['price_claude_search'] ); ?>" class="small-text"> / 1.000 pencarian</td>
+					</tr>
+					<tr>
+						<th scope="row">Harga model hemat (USD)</th>
+						<td>Claude: input <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_claude_helper_in]" value="<?php echo esc_attr( $o['price_claude_helper_in'] ); ?>" class="small-text">, output <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_claude_helper_out]" value="<?php echo esc_attr( $o['price_claude_helper_out'] ); ?>" class="small-text"> / 1 jt token<br>
+							Gemini: input <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_gemini_helper_in]" value="<?php echo esc_attr( $o['price_gemini_helper_in'] ); ?>" class="small-text">, output <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_gemini_helper_out]" value="<?php echo esc_attr( $o['price_gemini_helper_out'] ); ?>" class="small-text"> / 1 jt token
+							<p class="description">Dipakai untuk menghitung biaya panggilan yang memakai model hemat. Sesuaikan dengan harga resmi model yang Anda pilih.</p></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="gwp_usd_idr">Kurs</label></th>

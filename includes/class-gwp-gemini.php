@@ -21,7 +21,8 @@ class GWP_Gemini {
 	 */
 	public static function generate( $parts, $system, $schema = null, $temperature = null, $opts = array() ) {
 		$key   = GWP_Settings::get( 'api_key' );
-		$model = GWP_Settings::get( 'model' );
+		$model = GWP_AI::helper_model( 'gemini' );
+		$model = $model ? $model : GWP_Settings::get( 'model' );
 		if ( ! $key ) {
 			return new WP_Error( 'gwp_no_key', 'API key Gemini belum diisi. Buka Pengaturan → ' . GWP_Settings::menu_title() . '.' );
 		}

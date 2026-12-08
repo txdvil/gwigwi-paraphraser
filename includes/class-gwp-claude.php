@@ -14,7 +14,8 @@ class GWP_Claude {
 
 	public static function generate( $parts, $system, $schema = null, $temperature = null ) {
 		$key   = GWP_Settings::get( 'claude_api_key' );
-		$model = GWP_Settings::get( 'claude_model' );
+		$model = GWP_AI::helper_model( 'claude' );
+		$model = $model ? $model : GWP_Settings::get( 'claude_model' );
 		if ( ! $key ) {
 			return new WP_Error( 'gwp_no_key', 'API key Claude belum diisi. Buka Pengaturan → ' . GWP_Settings::menu_title() . '.' );
 		}
@@ -352,6 +353,35 @@ class GWP_AI {
 	}
 	/** Catatan bila penyedia cadangan dipakai (ditampilkan di editor). */
 	public static $note = '';
+
+	/** True selama langkah pembantu berjalan (model hemat dipakai bila diaktifkan). */
+	public static $helper = false;
+
+	/** Model hemat untuk penyedia ini, atau '' bila tidak sedang langkah pembantu / dimatikan. */
+	public static function helper_model( $provider ) {
+		if ( ! self::$helper || ! GWP_Settings::get( 'helper_on' ) ) {
+			return '';
+		}
+		return trim( (string) GWP_Settings::get( 'claude' === $provider ? 'claude_helper_model' : 'gemini_helper_model' ) );
+	}
+
+	/**
+	 * Jalankan langkah pembantu (catatan dokumen, perbaikan SEO) dengan model hemat.
+	 * Bila gagal, diulang sekali dengan model utama agar hasil tidak hilang.
+	 */
+	public static function helper( $fn, $parts, $system, $schema = null, $temperature = null ) {
+		self::$helper = true;
+		$res          = call_user_func( array( __CLASS__, $fn ), $parts, $system, $schema, $temperature );
+		self::$helper = false;
+		if ( is_wp_error( $res ) && GWP_Settings::get( 'helper_on' ) && ( self::helper_model_set() ) ) {
+			$res = call_user_func( array( __CLASS__, $fn ), $parts, $system, $schema, $temperature );
+		}
+		return $res;
+	}
+
+	private static function helper_model_set() {
+		return '' !== trim( (string) GWP_Settings::get( 'claude_helper_model' ) ) || '' !== trim( (string) GWP_Settings::get( 'gemini_helper_model' ) );
+	}
 
 	public static function generate( $parts, $system, $schema = null, $temperature = null ) {
 		return self::call( 'generate', $parts, $system, $schema, $temperature );

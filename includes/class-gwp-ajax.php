@@ -296,7 +296,9 @@ class GWP_Ajax {
 		}
 		$system = 'Kamu asisten riset. Tugasmu membuat catatan fakta dari potongan dokumen. Tulis dalam bentuk poin-poin ringkas. Pertahankan PERSIS semua nama, judul, tanggal, harga, angka, spesifikasi, dan kutipan penting (tandai kutipan dengan tanda petik dan sebut siapa yang mengatakan). Jangan menambah informasi yang tidak ada di teks. Jika ada EMBARGO atau larangan publikasi sebelum waktu tertentu, tulis di poin pertama: "EMBARGO: <tanggal, jam, zona waktu persis>". Jangan menulis pembuka atau penutup.';
 		$parts  = array( array( 'text' => sprintf( "Potongan %d dari %d:\n\n%s", $idx + 1, $total, $chunk ) ) );
-		$out    = GWP_AI::generate( $parts, $system, null, 0.2 );
+		GWP_Usage::$step = 'catatan';
+		$out    = GWP_AI::helper( 'generate', $parts, $system, null, 0.2 );
+		GWP_Usage::$step = '';
 		if ( is_wp_error( $out ) ) {
 			return $out;
 		}
@@ -374,7 +376,9 @@ class GWP_Ajax {
 			'required'         => array( 'title', 'meta_description', 'first_paragraph' ),
 			'propertyOrdering' => array( 'title', 'meta_description', 'first_paragraph' ),
 		);
-		$fix = GWP_AI::generate_json( array( array( 'text' => $input ) ), $system, $schema );
+		GWP_Usage::$step = 'seo_fix';
+		$fix = GWP_AI::helper( 'generate_json', array( array( 'text' => $input ) ), $system, $schema );
+		GWP_Usage::$step = '';
 		if ( is_wp_error( $fix ) || ! is_array( $fix ) ) {
 			return $res;
 		}
@@ -602,9 +606,16 @@ class GWP_Ajax {
 			'propertyOrdering' => array( 'focus_keyword', 'title', 'slug', 'content_html', 'excerpt', 'meta_description', 'tags', 'image_query', 'image_alt', 'embargo', 'category_ids' ),
 		);
 
-		$res = GWP_AI::generate_json( $parts, $system, $schema );
+		// Log pemakaian: parafrase ulang untuk post yang sama, atau dokumen PDF/DOCX yang dikirim utuh.
+		$gen_n           = $post_id ? (int) get_post_meta( $post_id, '_gwp_gen_count', true ) : 0;
+		GWP_Usage::$step = $gen_n ? 'tulis_ulang' : ( '' !== $b64 ? 'tulis_pdf' : 'tulis' );
+		$res             = GWP_AI::generate_json( $parts, $system, $schema );
+		GWP_Usage::$step = '';
 		if ( is_wp_error( $res ) ) {
 			return $res;
+		}
+		if ( $post_id ) {
+			update_post_meta( $post_id, '_gwp_gen_count', $gen_n + 1 );
 		}
 
 		$res     = self::seo_fix( $res, $language );

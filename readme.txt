@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.52.0
+Stable tag: 1.53.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,12 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.53.0 =
+* Log pemakaian AI kini dirinci per langkah (baris ↳ di bawah tiap fitur, dengan model, rata-rata token per panggilan, dan persentase biaya). Parafrase dipecah menjadi: Tulis artikel, Parafrase ulang (artikel yang sama), Catatan dokumen panjang (per bagian), Perbaikan SEO, dan Tulis dari PDF hasil scan.
+* Baris "Lainnya" kini menampilkan aksi atau tugas terjadwal apa yang memanggil AI, supaya sumber pemakaiannya terlihat.
+* **Model hemat untuk langkah pembantu** (aktif secara bawaan): catatan dokumen panjang dan perbaikan SEO memakai model murah (Claude: `claude-haiku-5-5`, Gemini: `gemini-3.5-flash-lite`). Penulisan artikel tetap memakai model utama. Bila model hemat gagal atau tidak tersedia, otomatis diulang dengan model utama. Diatur di Pengaturan → AI & API Key → Model hemat untuk langkah pembantu.
+* Log pemakaian menghitung biaya panggilan model hemat dengan harganya sendiri (harga bisa diubah di Pengaturan), termasuk saat model cadangan Haiku dipakai.
 
 = 1.52.0 =
 * Pemakaian & perkiraan biaya AI (Pengaturan → AI). Plugin mencatat token input/output, token "berpikir", dan pencarian web dari setiap panggilan Gemini/Claude, per fitur. Fiturnya: Parafrase, Baca halaman, Kotak Masuk, Terjemahan judul, YouTube, Ide Artikel, Content Planner, Peluang SEO, Laporan SEO, dan Gambar.

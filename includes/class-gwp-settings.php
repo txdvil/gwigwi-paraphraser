@@ -34,6 +34,11 @@ class GWP_Settings {
 			'collage_banner'  => 1,
 			'featured_wide'   => 1,
 			'inbox_auto_paraphrase' => 1,
+			'updated_label'    => 0,
+			'updated_text'     => 'Diperbarui:',
+			'updated_tags'     => "panduan\nevent\nfestival\nkonser",
+			'updated_cats'     => '',
+			'updated_keywords' => "panduan\njadwal\ncara\nlineup\ntiket",
 			'queue_min'       => 10,
 			'queue_max'       => 240,
 			'queue_gap'       => 30,
@@ -204,6 +209,11 @@ class GWP_Settings {
 		$out['image_auto']      = empty( $in['image_auto'] ) ? 0 : 1;
 		$out['featured_wide']   = empty( $in['featured_wide'] ) ? 0 : 1;
 		$out['inbox_auto_paraphrase'] = empty( $in['inbox_auto_paraphrase'] ) ? 0 : 1;
+		$out['updated_label']    = empty( $in['updated_label'] ) ? 0 : 1;
+		$out['updated_text']     = isset( $in['updated_text'] ) ? mb_substr( sanitize_text_field( $in['updated_text'] ), 0, 60 ) : (string) ( $old['updated_text'] ?? $d['updated_text'] );
+		$out['updated_tags']     = isset( $in['updated_tags'] ) ? implode( "\n", GWP_Updated::slugs( $in['updated_tags'] ) ) : (string) ( $old['updated_tags'] ?? $d['updated_tags'] );
+		$out['updated_cats']     = isset( $in['updated_cats'] ) ? implode( "\n", GWP_Updated::slugs( $in['updated_cats'] ) ) : (string) ( $old['updated_cats'] ?? $d['updated_cats'] );
+		$out['updated_keywords'] = isset( $in['updated_keywords'] ) ? implode( "\n", GWP_Updated::words( $in['updated_keywords'] ) ) : (string) ( $old['updated_keywords'] ?? $d['updated_keywords'] );
 		$out['queue_min']       = max( 1, min( 10080, (int) ( $in['queue_min'] ?? $d['queue_min'] ) ) );
 		$out['queue_max']       = max( $out['queue_min'] + 5, min( 20160, (int) ( $in['queue_max'] ?? $d['queue_max'] ) ) );
 		$out['queue_gap']       = max( 0, min( 1440, (int) ( $in['queue_gap'] ?? $d['queue_gap'] ) ) );
@@ -742,6 +752,34 @@ class GWP_Settings {
 					<tr>
 						<th scope="row"><label for="gwp_max">Ukuran file maks.</label></th>
 						<td><input type="number" id="gwp_max" name="<?php echo esc_attr( $n ); ?>[max_file_mb]" value="<?php echo esc_attr( $o['max_file_mb'] ); ?>" class="small-text"> MB</td>
+					</tr>
+				</table>
+
+				<h2 id="gwp-tgl-diperbarui">Tanggal diperbarui</h2>
+				<p class="description">Label kecil di atas isi artikel panduan/event yang isinya diperbarui setelah terbit, mis. <code><?php echo esc_html( ( $o['updated_text'] ?? 'Diperbarui:' ) . ' ' . wp_date( 'j F Y' ) ); ?></code>. Hanya di halaman artikel (single post), bila tanggal modifikasi minimal 24 jam setelah tanggal terbit. Tidak tampil di feed RSS, AMP, atau excerpt. Schema <code>dateModified</code> tetap diurus Yoast/Rank Math. Bulan mengikuti bahasa situs.</p>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Aktifkan</th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[updated_label]" value="1" <?php checked( ! empty( $o['updated_label'] ) ); ?>> Tampilkan tanggal diperbarui</label></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_upd_text">Teks label</label></th>
+						<td><input type="text" id="gwp_upd_text" name="<?php echo esc_attr( $n ); ?>[updated_text]" value="<?php echo esc_attr( $o['updated_text'] ?? 'Diperbarui:' ); ?>" class="regular-text"></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_upd_tags">Slug tag</label></th>
+						<td><textarea id="gwp_upd_tags" name="<?php echo esc_attr( $n ); ?>[updated_tags]" rows="4" class="regular-text code"><?php echo esc_textarea( $o['updated_tags'] ?? '' ); ?></textarea>
+						<p class="description">Satu slug per baris.</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_upd_cats">Slug kategori</label></th>
+						<td><textarea id="gwp_upd_cats" name="<?php echo esc_attr( $n ); ?>[updated_cats]" rows="3" class="regular-text code"><?php echo esc_textarea( $o['updated_cats'] ?? '' ); ?></textarea>
+						<p class="description">Satu slug per baris. Kosong = tidak memakai kategori.</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_upd_kw">Kata kunci judul</label></th>
+						<td><textarea id="gwp_upd_kw" name="<?php echo esc_attr( $n ); ?>[updated_keywords]" rows="4" class="regular-text"><?php echo esc_textarea( $o['updated_keywords'] ?? '' ); ?></textarea>
+						<p class="description">Satu kata kunci per baris; cocok bila judul memuatnya sebagai kata utuh (huruf besar/kecil diabaikan). Artikel dianggap panduan/event bila cocok dengan tag, kategori, <em>atau</em> kata kunci judul.</p></td>
 					</tr>
 				</table>
 				</div>

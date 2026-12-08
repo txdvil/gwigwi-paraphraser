@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.49.1
+Stable tag: 1.50.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,12 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.50.0 =
+* Fitur baru "Tanggal diperbarui": label kecil "Diperbarui: 8 Desember 2026" (<time datetime>) di atas isi artikel panduan/event yang diperbarui minimal 24 jam setelah terbit (waktu GMT). Bulan mengikuti bahasa situs.
+* Hanya tampil di single post (main query, in the loop). Tidak tampil di feed RSS, AMP, atau excerpt. Schema dateModified tidak diubah (tetap diurus Yoast/Rank Math).
+* Artikel dianggap panduan/event bila memiliki tag atau kategori dari daftar slug, atau judulnya memuat kata kunci (kata utuh, tanpa membedakan huruf besar/kecil).
+* Pengaturan di Tulisan & Perilaku → Tanggal diperbarui: aktif/nonaktif (default nonaktif), teks label, slug tag (default: panduan, event, festival, konser), slug kategori, dan kata kunci judul (default: panduan, jadwal, cara, lineup, tiket).
 
 = 1.49.1 =
 * Perbaikan: dropdown "Jumlah ide" di Ide Artikel kosong dan tidak bisa dipilih (ID-nya bentrok dengan penghitung filter, sehingga pilihannya terhapus saat daftar dimuat dan ide hanya dibuat 3). Bila jumlah kosong, kini dipakai 10.

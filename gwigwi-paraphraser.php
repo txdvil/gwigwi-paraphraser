@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       GwiGwi Paraphraser
  * Description:       Upload PDF/DOCX atau ambil dari Gmail &amp; YouTube di Classic Editor, parafrase dengan Gemini atau Claude, lalu isi judul, konten, excerpt, tag, dan meta SEO secara otomatis.
- * Version:           1.49.1
+ * Version:           1.50.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            GwiGwi
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GWP_VERSION', '1.49.1' );
+define( 'GWP_VERSION', '1.50.0' );
 define( 'GWP_FILE', __FILE__ );
 define( 'GWP_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GWP_URL', plugin_dir_url( __FILE__ ) );
@@ -35,6 +35,7 @@ require_once GWP_DIR . 'includes/class-gwp-writer.php';
 require_once GWP_DIR . 'includes/class-gwp-anime.php';
 require_once GWP_DIR . 'includes/class-gwp-collage.php';
 require_once GWP_DIR . 'includes/class-gwp-queue.php';
+require_once GWP_DIR . 'includes/class-gwp-updated.php';
 require_once GWP_DIR . 'includes/class-gwp-planner.php';
 require_once GWP_DIR . 'includes/class-gwp-gsc.php';
 require_once GWP_DIR . 'includes/class-gwp-trends.php';
@@ -56,6 +57,7 @@ add_action( 'plugins_loaded', function () {
 	GWP_Planner::init();
 	GWP_Collage::init();
 	GWP_Queue::init();
+	GWP_Updated::init();
 	GWP_Gsc::init();
 	GWP_Report::init();
 	GWP_Updater::init();

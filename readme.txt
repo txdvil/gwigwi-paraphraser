@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.50.0
+Stable tag: 1.51.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.51.0 =
+* Terjemahan judul RSS berbahasa Jepang/Korea/Mandarin di Kotak Masuk kini dijalankan langsung dari halaman Kotak Masuk (20 judul per permintaan, berulang sampai habis). Sebelumnya terjemahan hanya mengandalkan WP-Cron, yang di sebagian server tidak berjalan sehingga judul tetap berbahasa Jepang. Item lama yang belum diterjemahkan ikut diproses.
+* Judul yang gagal diterjemahkan 3 kali ditampilkan beserta penyebabnya, dengan tombol "Terjemahkan ulang".
 
 = 1.50.0 =
 * Fitur baru "Tanggal diperbarui": label kecil "Diperbarui: 8 Desember 2026" (<time datetime>) di atas isi artikel panduan/event yang diperbarui minimal 24 jam setelah terbit (waktu GMT). Bulan mengikuti bahasa situs.

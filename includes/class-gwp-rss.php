@@ -18,6 +18,7 @@ class GWP_Rss {
 		add_action( 'init', array( __CLASS__, 'schedule' ) );
 		add_action( 'wp_ajax_gwp_rss_check', array( __CLASS__, 'ajax_check' ) );
 		add_action( 'gwp_rss_translate', array( __CLASS__, 'translate_titles' ) );
+		add_action( 'wp_ajax_gwp_rss_translate_now', array( __CLASS__, 'ajax_translate_now' ) );
 		// Saringan feed diubah → bersihkan Kotak Masuk dari item yang tidak cocok lagi.
 		add_action( 'update_option_' . GWP_Settings::OPTION, function ( $old, $new ) {
 			$a = wp_json_encode( $old['rss_feeds'] ?? array() );
@@ -579,30 +580,70 @@ class GWP_Rss {
 	 * Terjemahkan judul item RSS berbahasa Jepang/Korea/Mandarin ke bahasa Inggris (sekali per item, per batch).
 	 * Disimpan di _gwp_title_en; judul asli tetap dipakai untuk deteksi duplikat.
 	 */
-	public static function translate_titles() {
-		if ( ! class_exists( 'GWP_AI' ) || ! GWP_AI::has_key() ) {
-			return 0;
-		}
+	/**
+	 * Item RSS baru berjudul Jepang/Korea/Mandarin yang belum diterjemahkan.
+	 * @param bool $failed true = hanya yang sudah 3× gagal (untuk tombol "Ulangi").
+	 * @return array id => judul
+	 */
+	public static function untranslated( $failed = false, $max = 400 ) {
 		$ids = get_posts( array(
 			'post_type'   => GWP_Inbox::CPT,
 			'post_status' => 'private',
 			'fields'      => 'ids',
-			'numberposts' => 100,
+			'numberposts' => $max,
 			'meta_query'  => array( // phpcs:ignore
 				array( 'key' => '_gwp_kind', 'value' => 'rss' ),
 				array( 'key' => '_gwp_state', 'value' => 'new' ),
 				array( 'key' => '_gwp_title_en', 'compare' => 'NOT EXISTS' ),
 			),
 		) );
-		$todo = array();
+		$out = array();
 		foreach ( $ids as $id ) {
 			$t = (string) get_post_field( 'post_title', $id, 'raw' );
-			if ( (int) get_post_meta( $id, '_gwp_tr_tries', true ) >= 3 ) {
+			if ( ( (int) get_post_meta( $id, '_gwp_tr_tries', true ) >= 3 ) !== $failed ) {
 				continue;
 			}
 			if ( self::is_cjk( $t ) ) {
-				$todo[ $id ] = html_entity_decode( $t, ENT_QUOTES, 'UTF-8' );
+				$out[ $id ] = html_entity_decode( $t, ENT_QUOTES, 'UTF-8' );
 			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Terjemahkan langsung dari Kotak Masuk (tidak bergantung WP-Cron): satu batch per permintaan,
+	 * browser mengulang sampai habis. reset=1 mengulang judul yang sebelumnya gagal 3×.
+	 */
+	public static function ajax_translate_now() {
+		check_ajax_referer( 'gwp_nonce', 'nonce' );
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			wp_send_json_error( array( 'message' => 'Tidak diizinkan.' ), 403 );
+		}
+		if ( ! class_exists( 'GWP_AI' ) || ! GWP_AI::has_key() ) {
+			wp_send_json_error( array( 'message' => 'API key AI belum diisi, judul tidak bisa diterjemahkan.' ) );
+		}
+		if ( ! empty( $_POST['reset'] ) ) { // phpcs:ignore
+			foreach ( array_keys( self::untranslated( true ) ) as $id ) {
+				delete_post_meta( $id, '_gwp_tr_tries' );
+			}
+		}
+		$done = self::translate_titles( 1 );
+		$st   = get_option( 'gwp_rss_tr_status', array() );
+		wp_send_json_success( array(
+			'done'      => $done,
+			'remaining' => count( self::untranslated() ),
+			'failed'    => count( self::untranslated( true ) ),
+			'error'     => (string) ( $st['error'] ?? '' ),
+		) );
+	}
+
+	public static function translate_titles( $max_batches = 0 ) {
+		if ( ! class_exists( 'GWP_AI' ) || ! GWP_AI::has_key() ) {
+			return 0;
+		}
+		$todo = self::untranslated();
+		if ( $max_batches ) {
+			$todo = array_slice( $todo, 0, 20 * $max_batches, true );
 		}
 		if ( ! $todo ) {
 			delete_transient( 'gwp_rss_tr_lock' );

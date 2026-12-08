@@ -208,8 +208,15 @@ class GWP_Inbox {
 	}
 
 	private static function widget_body( $limit = 10 ) {
-		if ( class_exists( 'GWP_Rss' ) && ( GWP_Rss::maybe_translate_later() || get_transient( 'gwp_rss_tr_lock' ) ) ) {
-			echo '<p class="gwp-tr-pending" style="margin:0;padding:6px 12px;background:#f0f6fc;font-size:12px;color:#2271b1">⏳ Menerjemahkan judul berbahasa asing… (otomatis diperbarui)</p>';
+		if ( class_exists( 'GWP_Rss' ) ) {
+			$gwp_left = count( GWP_Rss::untranslated() );
+			$gwp_fail = count( GWP_Rss::untranslated( true ) );
+			$gwp_st   = get_option( 'gwp_rss_tr_status', array() );
+			if ( $gwp_left ) {
+				echo '<p class="gwp-tr-pending" data-left="' . (int) $gwp_left . '" style="margin:0;padding:6px 12px;background:#f0f6fc;font-size:12px;color:#2271b1">⏳ Menerjemahkan ' . (int) $gwp_left . ' judul berbahasa asing… <span class="gwp-tr-msg"></span></p>';
+			} elseif ( $gwp_fail ) {
+				echo '<p class="gwp-tr-failed" style="margin:0;padding:6px 12px;background:#fcf9e8;font-size:12px;color:#8a5a00">⚠ ' . (int) $gwp_fail . ' judul belum bisa diterjemahkan' . ( ! empty( $gwp_st['error'] ) ? ' (' . esc_html( $gwp_st['error'] ) . ')' : '' ) . '. <button type="button" class="button-link gwp-tr-retry">Terjemahkan ulang</button></p>';
+			}
 		}
 		$posts = self::new_items( $limit );
 		$total    = self::count_new();
@@ -325,16 +332,36 @@ class GWP_Inbox {
 				} else { $b.remove(); }
 			}
 
-			// Terjemahan judul sedang berjalan: muat ulang sebentar lagi.
-			var trTimer = null, trRounds = 0;
+			// Judul berbahasa asing belum diterjemahkan: terjemahkan langsung dari sini (tidak menunggu WP-Cron),
+			// satu batch (20 judul) per permintaan, lalu muat ulang daftar.
+			var trBusy = false, trRounds = 0;
+			function trRun(reset) {
+				if (trBusy || trRounds > 40) { return; }
+				trBusy = true; trRounds++;
+				$.post(ajaxurl, { action: 'gwp_rss_translate_now', nonce: nonce, reset: reset ? 1 : 0 })
+					.done(function (r) {
+						trBusy = false;
+						if (!r || !r.success) {
+							$('#gwp_inbox_widget .gwp-tr-pending .gwp-tr-msg').text('— ' + ((r && r.data && r.data.message) || 'gagal'));
+							return;
+						}
+						if (r.data.remaining > 0 && r.data.done > 0) {
+							$('#gwp_inbox_widget .gwp-tr-pending').attr('data-left', r.data.remaining).find('.gwp-tr-msg').text('(sisa ' + r.data.remaining + ')');
+							trRun(false);
+						} else {
+							refresh(false);
+						}
+					})
+					.fail(function () { trBusy = false; $('#gwp_inbox_widget .gwp-tr-pending .gwp-tr-msg').text('— gagal menghubungi server'); });
+			}
 			function trWatch() {
-				clearTimeout(trTimer);
-				if ($('#gwp_inbox_widget .gwp-tr-pending').length && trRounds < 8) {
-					trRounds++;
-					trTimer = setTimeout(function () { refresh(false); }, 20000);
-				}
+				if ($('#gwp_inbox_widget .gwp-tr-pending').length) { trRun(false); }
 			}
 			$(trWatch);
+			$(document).on('click', '#gwp_inbox_widget .gwp-tr-retry', function () {
+				$(this).closest('p').html('⏳ Menerjemahkan ulang…').attr('class', 'gwp-tr-pending');
+				trRounds = 0; trRun(true);
+			});
 			function refresh(manual) {
 				var $btn = $('#gwp_inbox_widget .gwp-dw-refresh');
 				if ($btn.hasClass('is-busy')) { return; }

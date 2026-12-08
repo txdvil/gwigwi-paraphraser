@@ -58,6 +58,14 @@ class GWP_Settings {
 			'yt_channel'      => '',
 			'yt_channel_id'   => '',
 			'yt_shorts'       => 1,
+			'yt_fps'          => 0.5,
+			'usd_idr'         => 16500,
+			'price_gemini_in'     => 0.30,
+			'price_gemini_out'    => 2.50,
+			'price_gemini_search' => 35,
+			'price_claude_in'     => 3,
+			'price_claude_out'    => 15,
+			'price_claude_search' => 10,
 			'yt_length'       => 'sedang',
 			'yt_author'       => 0,
 			'yt_api_key'      => '',
@@ -253,6 +261,12 @@ class GWP_Settings {
 		// Sumber YouTube.
 		$out['yt_enabled'] = empty( $in['yt_enabled'] ) ? 0 : 1;
 		$out['yt_shorts']  = empty( $in['yt_shorts'] ) ? 0 : 1;
+		$fps               = isset( $in['yt_fps'] ) ? (float) $in['yt_fps'] : (float) ( $old['yt_fps'] ?? $d['yt_fps'] );
+		$out['yt_fps']     = in_array( $fps, array( 1.0, 0.5, 0.25 ), true ) ? $fps : 0.5;
+		foreach ( array( 'usd_idr', 'price_gemini_in', 'price_gemini_out', 'price_gemini_search', 'price_claude_in', 'price_claude_out', 'price_claude_search' ) as $pk ) {
+			$pv          = isset( $in[ $pk ] ) ? (float) str_replace( ',', '.', (string) $in[ $pk ] ) : (float) ( $old[ $pk ] ?? $d[ $pk ] );
+			$out[ $pk ] = $pv >= 0 ? $pv : $d[ $pk ];
+		}
 		$out['yt_length']  = in_array( $in['yt_length'] ?? '', array( 'pendek', 'sedang', 'panjang' ), true ) ? $in['yt_length'] : $d['yt_length'];
 		$out['yt_author']  = isset( $in['yt_author'] ) ? absint( $in['yt_author'] ) : (int) $old['yt_author'];
 		$out['yt_format_video'] = empty( $in['yt_format_video'] ) ? 0 : 1;
@@ -407,6 +421,30 @@ class GWP_Settings {
 					<tr>
 						<th scope="row"><label for="gwp_temp">Kreativitas (temperature)</label></th>
 						<td><input type="number" id="gwp_temp" min="0" max="2" step="0.1" name="<?php echo esc_attr( $n ); ?>[temperature]" value="<?php echo esc_attr( $o['temperature'] ); ?>" class="small-text"> <span class="description">Khusus Gemini. 0 = kaku, 1 = bebas. 0.6–0.8 cocok untuk parafrase.</span></td>
+					</tr>
+				</table>
+
+				<h2 id="gwp-usage">Pemakaian &amp; perkiraan biaya</h2>
+				<p class="description">Dihitung dari jumlah token yang dilaporkan Gemini/Claude untuk setiap panggilan di situs ini, dikali harga di bawah. Ini <strong>perkiraan</strong>: tagihan resmi tetap di Google AI Studio / Claude Console (harga bisa berubah, diskon/gratis tidak dihitung). Pencatatan dimulai sejak versi 1.52.0.</p>
+				<?php GWP_Usage::render(); ?>
+				<p style="margin-top:8px"><button type="button" class="button-link" id="gwp_usage_reset" style="color:#b32d2e">Hapus log pemakaian</button></p>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">Harga Gemini (USD)</th>
+						<td>Input <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_gemini_in]" value="<?php echo esc_attr( $o['price_gemini_in'] ); ?>" class="small-text"> / 1 jt token,
+							output <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_gemini_out]" value="<?php echo esc_attr( $o['price_gemini_out'] ); ?>" class="small-text"> / 1 jt token,
+							pencarian Google <input type="number" step="0.5" min="0" name="<?php echo esc_attr( $n ); ?>[price_gemini_search]" value="<?php echo esc_attr( $o['price_gemini_search'] ); ?>" class="small-text"> / 1.000 permintaan
+							<p class="description">Sesuaikan dengan model Anda di ai.google.dev/pricing. Token "berpikir" dihitung sebagai output; token video dihitung sebagai input.</p></td>
+					</tr>
+					<tr>
+						<th scope="row">Harga Claude (USD)</th>
+						<td>Input <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_claude_in]" value="<?php echo esc_attr( $o['price_claude_in'] ); ?>" class="small-text"> / 1 jt token,
+							output <input type="number" step="0.01" min="0" name="<?php echo esc_attr( $n ); ?>[price_claude_out]" value="<?php echo esc_attr( $o['price_claude_out'] ); ?>" class="small-text"> / 1 jt token,
+							pencarian web <input type="number" step="0.5" min="0" name="<?php echo esc_attr( $n ); ?>[price_claude_search]" value="<?php echo esc_attr( $o['price_claude_search'] ); ?>" class="small-text"> / 1.000 pencarian</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_usd_idr">Kurs</label></th>
+						<td>1 USD = Rp <input type="number" id="gwp_usd_idr" min="1" name="<?php echo esc_attr( $n ); ?>[usd_idr]" value="<?php echo esc_attr( $o['usd_idr'] ); ?>" style="width:7em"></td>
 					</tr>
 				</table>
 
@@ -604,6 +642,8 @@ class GWP_Settings {
 						<th scope="row">Opsi</th>
 						<td>
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[yt_shorts]" value="1" <?php checked( $o['yt_shorts'] ); ?>> Video <strong>Shorts</strong> juga dibuatkan artikel (versi ringkas)</label><br>
+							<label>Mode hemat video <?php self::select( $n . '[yt_fps]', (string) (float) $o['yt_fps'], array( '1' => 'Standar (1 frame/detik)', '0.5' => 'Hemat (1 frame/2 detik) — disarankan', '0.25' => 'Sangat hemat (1 frame/4 detik)' ) ); ?></label>
+							<span class="description">Suara tetap didengar utuh; hanya gambar yang dicuplik lebih jarang. Hemat ±35%, sangat hemat ±50% token video.</span><br>
 							<label>Panjang artikel video biasa <?php self::select( $n . '[yt_length]', $o['yt_length'], array( 'pendek' => 'Pendek (350–450 kata)', 'sedang' => 'Sedang (600–800 kata)', 'panjang' => 'Panjang (1000–1300 kata)' ) ); ?></label><br>
 							<label>Penulis draft <?php wp_dropdown_users( array( 'name' => $n . '[yt_author]', 'selected' => (int) $o['yt_author'] ? (int) $o['yt_author'] : get_current_user_id(), 'capability' => array( 'edit_posts' ) ) ); ?></label>
 							<p class="description">Bahasa, gaya tulisan, dan baris sumber mengikuti tab Tulisan &amp; Perilaku.</p>

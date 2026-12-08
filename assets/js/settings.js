@@ -319,6 +319,11 @@
 				.always(function () { $b.prop('disabled', false); });
 		});
 
+		$('#gwp_usage_reset').on('click', function () {
+			if (!window.confirm('Hapus semua log pemakaian & perkiraan biaya?')) { return; }
+			$.post(GWP_SETTINGS.ajax, { action: 'gwp_usage_reset', nonce: GWP_SETTINGS.nonce }).done(function () { location.reload(); });
+		});
+
 		// Perbaiki nama & alt gambar generik ("Auto Draft") secara bertahap.
 		$('#gwp_fix_names').on('click', function () {
 			var $b = $(this).prop('disabled', true), $st = $('#gwp_fix_names_status'), total = 0, scanned = 0, fixed = 0, skipped = 0;

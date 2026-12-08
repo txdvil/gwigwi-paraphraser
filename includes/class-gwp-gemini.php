@@ -123,7 +123,14 @@ class GWP_Gemini {
 				$code = (int) wp_remote_retrieve_response_code( $res );
 				$data = json_decode( wp_remote_retrieve_body( $res ), true );
 				if ( 200 === $code ) {
+					GWP_Usage::record( 'gemini', $m, $data );
 					return $data;
+				}
+				// Model/endpoint tidak mendukung fps video: ulangi tanpa itu.
+				if ( 400 === $code && false !== stripos( (string) ( $data['error']['message'] ?? '' ), 'fps' ) && self::strip_fps( $b ) ) {
+					$body = $b;
+					$try--;
+					continue;
 				}
 
 				$msg = isset( $data['error']['message'] ) ? $data['error']['message'] : 'HTTP ' . $code;
@@ -165,6 +172,23 @@ class GWP_Gemini {
 			}
 		}
 		return $last;
+	}
+
+	/** Hapus videoMetadata.fps dari body; true bila ada yang dihapus. */
+	private static function strip_fps( &$b ) {
+		$hit = false;
+		foreach ( $b['contents'] as &$c ) {
+			foreach ( $c['parts'] as &$pt ) {
+				if ( isset( $pt['video_metadata']['fps'] ) ) {
+					unset( $pt['video_metadata']['fps'] );
+					if ( ! $pt['video_metadata'] ) {
+						unset( $pt['video_metadata'] );
+					}
+					$hit = true;
+				}
+			}
+		}
+		return $hit;
 	}
 
 	public static function generate_json( $parts, $system, $schema, $temperature = null, $opts = array() ) {

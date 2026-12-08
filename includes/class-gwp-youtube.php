@@ -716,6 +716,11 @@ class GWP_YouTube {
 		if ( $range ) {
 			$video['video_metadata'] = array( 'start_offset' => (int) $range[0] . 's', 'end_offset' => (int) $range[1] . 's' );
 		}
+		// Mode hemat: lebih sedikit frame per detik (suara tetap utuh). 1 = standar Gemini.
+		$fps = (float) GWP_Settings::get( 'yt_fps' );
+		if ( $fps > 0 && $fps < 1 ) {
+			$video['video_metadata']['fps'] = $fps;
+		}
 		$parts  = array( $video, array( 'text' => $prompt ) );
 		$schema = array(
 			'type'       => 'OBJECT',

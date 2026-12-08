@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       GwiGwi Paraphraser
  * Description:       Upload PDF/DOCX atau ambil dari Gmail &amp; YouTube di Classic Editor, parafrase dengan Gemini atau Claude, lalu isi judul, konten, excerpt, tag, dan meta SEO secara otomatis.
- * Version:           1.51.0
+ * Version:           1.52.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            GwiGwi
@@ -15,12 +15,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GWP_VERSION', '1.51.0' );
+define( 'GWP_VERSION', '1.52.0' );
 define( 'GWP_FILE', __FILE__ );
 define( 'GWP_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GWP_URL', plugin_dir_url( __FILE__ ) );
 
 require_once GWP_DIR . 'includes/class-gwp-settings.php';
+require_once GWP_DIR . 'includes/class-gwp-usage.php';
 require_once GWP_DIR . 'includes/class-gwp-admin-menu.php';
 require_once GWP_DIR . 'includes/class-gwp-gemini.php';
 require_once GWP_DIR . 'includes/class-gwp-claude.php';
@@ -45,6 +46,7 @@ require_once GWP_DIR . 'includes/class-gwp-metabox.php';
 
 add_action( 'plugins_loaded', function () {
 	GWP_Settings::init();
+	GWP_Usage::init();
 	GWP_Admin_Menu::init();
 	GWP_Ajax::init();
 	GWP_Images::init();

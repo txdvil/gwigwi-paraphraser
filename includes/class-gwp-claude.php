@@ -145,6 +145,7 @@ class GWP_Claude {
 				$code = (int) wp_remote_retrieve_response_code( $res );
 				$data = json_decode( wp_remote_retrieve_body( $res ), true );
 				if ( 200 === $code ) {
+					GWP_Usage::record( 'claude', $m, $data );
 					return $data;
 				}
 

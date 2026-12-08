@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.51.0
+Stable tag: 1.52.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.52.0 =
+* Pemakaian & perkiraan biaya AI (Pengaturan → AI). Plugin mencatat token input/output, token "berpikir", dan pencarian web dari setiap panggilan Gemini/Claude, per fitur. Fiturnya: Parafrase, Baca halaman, Kotak Masuk, Terjemahan judul, YouTube, Ide Artikel, Content Planner, Peluang SEO, Laporan SEO, dan Gambar.
+* Perkiraan biaya ditampilkan dalam Rupiah untuk hari ini, 7 hari, dan 30 hari. Harga per model dan kurs bisa diatur.
+* Mode hemat draft YouTube: frame video dicuplik 1 per 2 detik (default) atau 1 per 4 detik; suara tetap utuh. Bila model tidak mendukung pengaturan ini, otomatis kembali ke standar.
 
 = 1.51.0 =
 * Terjemahan judul RSS berbahasa Jepang/Korea/Mandarin di Kotak Masuk kini dijalankan langsung dari halaman Kotak Masuk (20 judul per permintaan, berulang sampai habis). Sebelumnya terjemahan hanya mengandalkan WP-Cron, yang di sebagian server tidak berjalan sehingga judul tetap berbahasa Jepang. Item lama yang belum diterjemahkan ikut diproses.

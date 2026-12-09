@@ -668,6 +668,9 @@ class GWP_Images {
 		if ( ! $type || ! isset( self::mimes()[ $type ] ) ) {
 			$ct = (string) wp_remote_retrieve_header( $res, 'content-type' );
 			@unlink( $tmp ); // phpcs:ignore
+			if ( 'image/avif' === $type || 0 === stripos( $ct, 'image/avif' ) ) {
+				return new WP_Error( 'gwp_img', 'format AVIF belum didukung server ini (PHP GD/Imagick tanpa dukungan AVIF)' );
+			}
 			return new WP_Error( 'gwp_img', 'bukan file gambar' . ( $ct ? ' (' . strtok( $ct, ';' ) . ')' : '' ) );
 		}
 		return $tmp;

@@ -1187,9 +1187,11 @@
 				.toggleClass('is-google', c.origin === 'google')
 				.append($('<img loading="lazy" alt="" referrerpolicy="no-referrer">').attr('src', c.thumb))
 				.append($('<span class="gwp-img-badge">').toggleClass('is-warn', !c.safe).text(badge))
+				.append(c.width && c.height ? $('<span class="gwp-img-size">').toggleClass('is-small', c.width < 1200).attr('title', c.width < 1200 ? 'Lebar di bawah 1200 px: featured image akan diberi latar blur' : 'Ukuran asli').text(c.width + '×' + c.height) : null)
 				.append($('<div class="gwp-img-actions">')
 					.append($('<button type="button" class="gwp-img-feat" title="Jadikan featured image">★</button>').data('i', i))
 					.append($('<button type="button" class="gwp-img-ins" title="Sisipkan ke artikel">＋</button>').data('i', i)));
+			if (c.width && c.height) { $el.css('aspect-ratio', c.width + ' / ' + c.height); } // ruang sesuai rasio asli sebelum gambar dimuat
 			$grid.append($el);
 		});
 		$('#gwp_images').prop('hidden', false);

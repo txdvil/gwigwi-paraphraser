@@ -282,7 +282,7 @@ class GWP_Inbox {
 			.gwp-dw-list li { display:flex; gap:10px; align-items:center; padding:10px 12px; margin:0; border-bottom:1px solid #f0f0f1; }
 			.gwp-dw-list li:nth-child(odd) { background:#f6f7f7; }
 			.gwp-dw-main { flex:1; min-width:0; }
-			.gwp-dw-subj { font-weight:600; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-decoration:none; }
+			.gwp-dw-subj { font-weight:600; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; overflow-wrap:anywhere; line-height:1.4; text-decoration:none; } /* judul panjang: maksimal 2 baris */
 			.gwp-dw-meta { color:#646970; font-size:12px; margin-top:2px; }
 			.gwp-dw-tags { margin-left:6px; color:#50575e; }
 			.gwp-dw-actions { display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0; }

@@ -104,6 +104,9 @@ class GWP_Metabox {
 		if ( ! $screen || ! in_array( $screen->post_type, self::post_types(), true ) || $screen->is_block_editor() ) {
 			return;
 		}
+		if ( ! empty( $_GET['gwp_inbox'] ) ) { // phpcs:ignore
+			GWP_Inbox::mark_opened( (int) $_GET['gwp_inbox'] ); // phpcs:ignore — dibuka dari Kotak Masuk: hilang dari daftar
+		}
 		wp_enqueue_style( 'gwp-editor', GWP_URL . 'assets/css/editor.css', array(), GWP_VERSION );
 		wp_enqueue_script( 'gwp-pdfjs', GWP_URL . 'assets/vendor/pdf.min.js', array(), '3.11.174', true );
 		wp_enqueue_script( 'gwp-mammoth', GWP_URL . 'assets/vendor/mammoth.browser.min.js', array(), '1.x', true );

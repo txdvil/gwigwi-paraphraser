@@ -27,6 +27,7 @@ class GWP_Inbox {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
 		add_action( 'wp_ajax_gwp_inbox_list', array( __CLASS__, 'ajax_list' ) );
 		add_action( 'wp_ajax_gwp_inbox_dismiss', array( __CLASS__, 'ajax_dismiss' ) );
+		add_action( 'wp_ajax_gwp_inbox_reopen', array( __CLASS__, 'ajax_reopen' ) );
 		add_action( 'wp_ajax_gwp_inbox_dismiss_bulk', array( __CLASS__, 'ajax_dismiss_bulk' ) );
 		add_action( 'wp_ajax_gwp_resolve_links', array( __CLASS__, 'ajax_resolve_links' ) );
 		add_action( 'wp_ajax_gwp_inbox_file', array( __CLASS__, 'ajax_file' ) );
@@ -223,6 +224,7 @@ class GWP_Inbox {
 		$settings = GWP_Admin_Menu::settings_url( 'gmail' );
 		if ( ! $posts ) {
 			echo '<p class="gwp-dw-empty">Tidak ada press release baru dalam ' . (int) self::days() . ' hari terakhir. 🎉</p>';
+			self::opened_html();
 			echo '<p class="gwp-dw-foot"><a href="' . esc_url( admin_url( 'post-new.php' ) ) . '">Tulis post baru</a> · <a href="' . esc_url( $settings ) . '">Pengaturan Kotak Masuk</a></p>';
 			return;
 		}
@@ -266,6 +268,7 @@ class GWP_Inbox {
 			echo '</li>';
 		}
 		echo '</ul>';
+		self::opened_html();
 		$more = $total > count( $posts ) ? ( $total - count( $posts ) ) . ' rilis lainnya tampil di editor · ' : '';
 		echo '<p class="gwp-dw-foot">' . esc_html( $more ) . '<a href="' . esc_url( $settings ) . '">Pengaturan Kotak Masuk</a></p>';
 	}
@@ -296,7 +299,12 @@ class GWP_Inbox {
 			.gwp-icon-dismiss:hover { background:#b32d2e; }
 			.gwp-dw-empty { padding:14px 12px 0; margin:0; }
 			.gwp-dw-foot { padding:8px 12px 12px; margin:0; color:#646970; }
-			.gwp-dw-list li.is-gone { opacity:.4; }
+			.gwp-dw-list li.is-gone, .gwp-op-list li.is-gone { opacity:.4; }
+			.gwp-op { margin:0; border-top:1px solid #f0f0f1; }
+			.gwp-op summary { cursor:pointer; padding:8px 12px; color:#646970; font-size:12px; }
+			.gwp-op-list { margin:0; }
+			.gwp-op-list li { display:flex; gap:10px; align-items:center; padding:6px 12px 6px 24px; margin:0; border-top:1px solid #f6f7f7; font-size:12px; }
+			.gwp-op-list li a:not(.button) { font-weight:600; text-decoration:none; }
 			.gwp-bulk { display:flex; align-items:center; gap:12px; padding:6px 12px; border-bottom:1px solid #f0f0f1; font-size:12px; }
 			.gwp-bulk label { display:flex; align-items:center; gap:6px; margin-left:1px; }
 			.gwp-bulk-dismiss { display:inline-flex !important; align-items:center; gap:4px; color:#b32d2e !important; border-color:#d63638 !important; }
@@ -389,6 +397,16 @@ class GWP_Inbox {
 			}
 
 			$('#gwp_inbox_widget').on('click', '.gwp-dw-refresh', function () { refresh(true); });
+			$('#gwp_inbox_widget').on('click', '.gwp-op-back', function () {
+				var $li = $(this).closest('li').addClass('is-gone');
+				$.post(ajaxurl, { action: 'gwp_inbox_reopen', nonce: nonce, id: $li.data('id') })
+					.done(function () { refresh(false); })
+					.fail(function () { $li.removeClass('is-gone'); alert('Gagal menghubungi server.'); });
+			});
+			// Tombol Proses / judul: rilis langsung hilang dari daftar (editor menandainya "dibuka" di server).
+			$('#gwp_inbox_widget').on('click', '.gwp-icon-process, .gwp-dw-subj', function () {
+				$(this).closest('li').fadeOut(250);
+			});
 			// Video lama: abaikan (diganti video lain yang belum ada artikelnya).
 			$('#gwp_inbox_widget').on('click', '.gwp-yt-skip', function () {
 				var $b = $(this);
@@ -454,8 +472,10 @@ class GWP_Inbox {
 				$.post(ajaxurl, { action: 'gwp_inbox_dismiss', nonce: nonce, id: $li.data('id') })
 					.done(function (r) {
 						if (!r || !r.success) { $li.removeClass('is-gone'); alert((r && r.data && r.data.message) || 'Gagal.'); return; }
+						var inOpened = $li.closest('.gwp-op-list').length > 0; // daftar "Dibuka, belum diproses" tidak dihitung di badge
 						$li.slideUp(150, function () {
 							$li.remove();
+							if (inOpened) { return; }
 							var $b = $('.gwp-dw-badge'), n = parseInt($b.first().text(), 10) - 1; // judul widget muncul di beberapa tempat
 							if (n > 0) { $b.text(n); } else { $b.remove(); }
 							if (!$('#gwp_inbox_widget .gwp-dw-list li[data-id]').length) { $('#gwp_inbox_widget .gwp-dw-list:not(.gwp-yt-list)').replaceWith('<p class="gwp-dw-empty">Tidak ada press release baru. 🎉</p>'); }
@@ -639,6 +659,58 @@ class GWP_Inbox {
 				@unlink( $left ); // phpcs:ignore
 			}
 			@rmdir( $base . '/' . $folder ); // phpcs:ignore
+		}
+	}
+
+	/** Rilis yang sudah dibuka (tombol Proses) tapi belum jadi artikel, 14 hari terakhir. */
+	private static function opened_items( $limit = 20 ) {
+		return get_posts( array(
+			'post_type'        => self::CPT,
+			'post_status'      => 'private',
+			'numberposts'      => $limit,
+			'suppress_filters' => true,
+			'meta_key'         => '_gwp_opened', // phpcs:ignore
+			'orderby'          => 'meta_value_num',
+			'order'            => 'DESC',
+			'meta_query'       => array( // phpcs:ignore
+				array( 'key' => '_gwp_state', 'value' => 'new' ),
+				array( 'key' => '_gwp_opened', 'value' => time() - 14 * DAY_IN_SECONDS, 'compare' => '>', 'type' => 'NUMERIC' ),
+			),
+		) );
+	}
+
+	/** Daftar kecil "Dibuka, belum diproses" di bawah Kotak Masuk: buka lagi, kembalikan, atau abaikan. */
+	private static function opened_html() {
+		$items = self::opened_items();
+		if ( ! $items ) {
+			return;
+		}
+		echo '<details class="gwp-op"><summary>Dibuka, belum diproses (' . count( $items ) . ')</summary><ul class="gwp-op-list">';
+		foreach ( $items as $p ) {
+			$it  = self::summary( $p );
+			$url = admin_url( 'post-new.php?gwp_inbox=' . (int) $it['id'] );
+			echo '<li data-id="' . (int) $it['id'] . '"><div class="gwp-dw-main"><a href="' . esc_url( $url ) . '">' . esc_html( $it['subject'] ) . '</a>';
+			echo '<div class="gwp-dw-meta">Dibuka ' . esc_html( wp_date( 'j M H:i', (int) get_post_meta( $p->ID, '_gwp_opened', true ) ) ) . ' · ' . esc_html( trim( preg_replace( '/\s*<[^>]*>\s*/', '', $it['from'] ) ) ) . '</div></div>';
+			echo '<div class="gwp-dw-actions gwp-dw-icons"><a class="button button-small" href="' . esc_url( $url ) . '">Buka lagi</a> <button type="button" class="button button-small gwp-op-back" title="Tampilkan lagi di Kotak Masuk">↩ Kembalikan</button>';
+			echo '<button type="button" class="gwp-icon-btn gwp-icon-dismiss gwp-dw-dismiss" title="Abaikan (hapus)" aria-label="Abaikan"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button></div></li>';
+		}
+		echo '</ul></details>';
+	}
+
+	/** "Kembalikan": rilis yang sudah dibuka tampil lagi di Kotak Masuk. */
+	public static function ajax_reopen() {
+		self::guard();
+		$id = self::item_id();
+		if ( self::CPT === get_post_type( $id ) ) {
+			delete_post_meta( $id, '_gwp_opened' );
+		}
+		wp_send_json_success();
+	}
+
+	/** Tombol Proses / judul diklik: rilis disembunyikan dari Kotak Masuk (tetap bisa diproses di editor). */
+	public static function mark_opened( $id ) {
+		if ( self::CPT === get_post_type( $id ) && 'new' === get_post_meta( $id, '_gwp_state', true ) && ! get_post_meta( $id, '_gwp_opened', true ) ) {
+			update_post_meta( $id, '_gwp_opened', time() );
 		}
 	}
 
@@ -1284,8 +1356,11 @@ class GWP_Inbox {
 		return array(
 			'post_type'      => self::CPT,
 			'post_status'    => 'private',
-			'meta_key'       => '_gwp_state', // phpcs:ignore
-			'meta_value'     => 'new', // phpcs:ignore
+			'meta_query'     => array( // phpcs:ignore
+				array( 'key' => '_gwp_state', 'value' => 'new' ),
+				// Rilis yang sudah dibuka dengan tombol Proses tidak tampil lagi di Kotak Masuk.
+				array( 'key' => '_gwp_opened', 'compare' => 'NOT EXISTS' ),
+			),
 			'posts_per_page' => $limit,
 			'orderby'        => 'date', // post_date = tanggal email di Gmail.
 			'order'          => 'DESC',

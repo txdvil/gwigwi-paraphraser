@@ -124,6 +124,22 @@ class GWP_Usage {
 		return in_array( $s->id, array_values( array_filter( (array) GWP_Admin_Menu::$hooks ) ), true );
 	}
 
+	/** Jumlah artikel (post) yang terbit hari ini dan yang masih terjadwal hari ini (zona waktu situs). */
+	public static function posts_today() {
+		$day  = wp_date( 'Y-m-d' );
+		$args = array(
+			'post_type'        => 'post',
+			'numberposts'      => -1,
+			'fields'           => 'ids',
+			'suppress_filters' => true,
+			'date_query'       => array( array( 'after' => $day . ' 00:00:00', 'before' => $day . ' 23:59:59', 'inclusive' => true ) ),
+		);
+		return array(
+			'publish' => count( get_posts( $args + array( 'post_status' => 'publish' ) ) ),
+			'future'  => count( get_posts( $args + array( 'post_status' => 'future' ) ) ),
+		);
+	}
+
 	/** Bilah pemakaian AI hari ini di atas semua halaman plugin. */
 	public static function bar() {
 		if ( ! current_user_can( 'manage_options' ) || ! self::on_plugin_page() ) {
@@ -153,6 +169,18 @@ class GWP_Usage {
 		} else {
 			echo '<span><b>' . esc_html( self::rp( $now ) ) . '</b> · tanpa batas harian</span>';
 		}
+		// Artikel terbit hari ini (+ yang masih terjadwal hari ini) dan biaya AI rata-rata per artikel.
+		$pt   = self::posts_today();
+		$list = admin_url( 'edit.php?post_type=post&m=' . wp_date( 'Ymd' ) );
+		echo '<span style="border-left:1px solid #dcdcde;padding-left:14px">📰 <a href="' . esc_url( $list ) . '"><b>' . (int) $pt['publish'] . '</b> artikel terbit hari ini</a>';
+		if ( $pt['future'] ) {
+			echo ' · <a href="' . esc_url( admin_url( 'edit.php?post_status=future&post_type=post' ) ) . '">' . (int) $pt['future'] . ' terjadwal</a>';
+		}
+		$n = $pt['publish'] + $pt['future'];
+		if ( $n && $now ) {
+			echo ' <span style="color:#646970">· ±' . esc_html( self::rp( round( $now / $n ) ) ) . '/artikel</span>';
+		}
+		echo '</span>';
 		echo '<a href="' . esc_url( $set ) . '" style="margin-left:auto">' . ( $lim ? 'Rincian &amp; batas' : 'Atur batas harian' ) . '</a>';
 		echo '</div>';
 		if ( $over && ! self::overridden() ) {

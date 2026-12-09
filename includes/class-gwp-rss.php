@@ -680,7 +680,8 @@ class GWP_Rss {
 				),
 				'required'   => array( 'titles' ),
 			);
-			$res = GWP_AI::generate_json( array( array( 'text' => implode( "\n", $lines ) ) ), $system, $schema, 0.2 );
+			// Terjemahan judul = tugas ringan: pakai model hemat (bila aktif), otomatis diulang dengan model utama bila gagal.
+			$res = GWP_AI::helper( 'generate_json', array( array( 'text' => implode( "\n", $lines ) ) ), $system, $schema, 0.2 );
 			$map = array();
 			if ( is_wp_error( $res ) ) {
 				$err = $res->get_error_message();
@@ -694,6 +695,9 @@ class GWP_Rss {
 				}
 				if ( ! $map ) {
 					$err = 'Jawaban AI tidak berisi terjemahan.';
+				} elseif ( count( $map ) === count( $batch ) && ! isset( $map[ count( $batch ) ] ) ) {
+					// Model (terutama model hemat) kadang memberi nomor 0..N-1 atau lainnya: pakai urutan jawaban.
+					$map = array_combine( range( 1, count( $batch ) ), array_values( $map ) );
 				}
 			}
 			$n = 1;

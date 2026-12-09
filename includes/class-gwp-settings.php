@@ -447,7 +447,7 @@ class GWP_Settings {
 				<table class="form-table" role="presentation">
 					<tr>
 						<th scope="row">Aktifkan</th>
-						<td><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[helper_on]" value="1" <?php checked( ! empty( $o['helper_on'] ) ); ?>> Pakai model murah untuk <strong>catatan dokumen panjang</strong> dan <strong>perbaikan SEO</strong></label>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[helper_on]" value="1" <?php checked( ! empty( $o['helper_on'] ) ); ?>> Pakai model murah untuk <strong>catatan dokumen panjang</strong>, <strong>perbaikan SEO</strong>, dan <strong>terjemahan judul Kotak Masuk</strong></label>
 							<p class="description">Penulisan artikel tetap memakai model utama di atas. Bila model hemat gagal atau tidak tersedia, otomatis diulang dengan model utama.</p></td>
 					</tr>
 					<tr>

@@ -547,17 +547,30 @@ class GWP_AI {
 			return $budget;
 		}
 		$main  = self::client();
-		$order = array( $main );
-		if ( GWP_Settings::get( 'provider_fallback' ) ) {
+		$order = array();
+		// Router pihak ketiga (Base URL diisi) belum tentu menjalankan web search Claude: langsung pakai Serper/Brave + AI.
+		if ( 'GWP_Gemini' === $main || GWP_Claude::is_official() ) {
+			$order[] = $main;
+		}
+		if ( class_exists( 'GWP_Search' ) && GWP_Search::available() ) {
+			$order[] = 'GWP_Search';
+		}
+		if ( GWP_Settings::get( 'provider_fallback' ) || ! $order ) {
 			$other = 'GWP_Claude' === $main ? 'GWP_Gemini' : 'GWP_Claude';
-			if ( GWP_Settings::get( 'GWP_Claude' === $other ? 'claude_api_key' : 'api_key' ) ) {
+			if ( 'GWP_Claude' === $other && ! GWP_Claude::is_official() ) {
+				$other = '';
+			}
+			if ( $other && GWP_Settings::get( 'GWP_Claude' === $other ? 'claude_api_key' : 'api_key' ) ) {
 				$order[] = $other;
 			}
 		}
-		$name = array( 'GWP_Claude' => 'Claude', 'GWP_Gemini' => 'Gemini' );
+		if ( ! $order ) {
+			$order[] = $main;
+		}
+		$name = array( 'GWP_Claude' => 'Claude', 'GWP_Gemini' => 'Gemini', 'GWP_Search' => class_exists( 'GWP_Search' ) ? GWP_Search::label() . ' + AI' : 'Pencarian' );
 		$errs = array();
 		foreach ( $order as $i => $cls ) {
-			if ( ! GWP_Settings::get( 'GWP_Claude' === $cls ? 'claude_api_key' : 'api_key' ) ) {
+			if ( 'GWP_Search' !== $cls && ! GWP_Settings::get( 'GWP_Claude' === $cls ? 'claude_api_key' : 'api_key' ) ) {
 				$errs[] = $name[ $cls ] . ': API key belum diisi.';
 				continue;
 			}
@@ -565,7 +578,7 @@ class GWP_AI {
 			if ( ! is_wp_error( $res ) ) {
 				$res['provider'] = $name[ $cls ];
 				if ( $i ) {
-					self::$note = 'Riset web ' . $name[ $main ] . ' gagal, jadi memakai ' . $name[ $cls ] . '.';
+					self::$note = 'Riset web ' . $name[ $order[0] ] . ' gagal, jadi memakai ' . $name[ $cls ] . '.';
 				}
 				return $res;
 			}

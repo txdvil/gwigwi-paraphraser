@@ -24,6 +24,7 @@ class GWP_Sync {
 			'price_claude_in', 'price_claude_out', 'price_claude_search',
 			'price_claude_helper_in', 'price_claude_helper_out', 'price_gemini_helper_in', 'price_gemini_helper_out',
 			'price_router_in', 'price_router_out',
+			'serper_api_key', 'brave_api_key',
 		);
 	}
 
@@ -175,7 +176,7 @@ class GWP_Sync {
 		?>
 		<h2>Sinkron pengaturan API antar situs</h2>
 		<?php if ( self::is_follower() ) : ?>
-			<div class="notice notice-info inline"><p>Pengaturan API di halaman ini (penyedia, API key, Base URL, model, harga, kurs) <strong>mengikuti <?php echo esc_html( $st['site'] ?? $o['sync_source_url'] ); ?></strong>. Ubah di situs sumber; perubahan di sini akan tertimpa saat sinkron berikutnya. Batas biaya harian tetap per situs.</p></div>
+			<div class="notice notice-info inline"><p>Pengaturan API di halaman ini (penyedia, API key Claude/Gemini/Serper/Brave, Base URL, model, harga, kurs) <strong>mengikuti <?php echo esc_html( $st['site'] ?? $o['sync_source_url'] ); ?></strong>. Ubah di situs sumber; perubahan di sini akan tertimpa saat sinkron berikutnya. Batas biaya harian tetap per situs.</p></div>
 		<?php endif; ?>
 		<table class="form-table" role="presentation">
 			<tr>

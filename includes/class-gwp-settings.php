@@ -652,7 +652,7 @@ class GWP_Settings {
 							<?php if ( ! empty( $o['serper_api_key'] ) ) : ?>
 								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[serper_api_key_clear]" value="1"> Hapus key</label>
 							<?php endif; ?>
-							<p class="description">Hanya untuk Google Images. Daftar di <a href="https://serper.dev/" target="_blank" rel="noopener">serper.dev</a>, lalu salin API key dari dashboard. Satu pencarian = satu kredit.</p>
+							<p class="description">Untuk Google Images dan <strong>riset web</strong> (Ide Artikel, Content Planner, riset fakta) bila web search Claude tidak tersedia. Daftar di <a href="https://serper.dev/" target="_blank" rel="noopener">serper.dev</a> (2.500 kueri gratis), lalu salin API key dari dashboard. Satu pencarian = satu kredit.</p>
 						</td>
 					</tr>
 					<tr>
@@ -662,7 +662,7 @@ class GWP_Settings {
 							<?php if ( $o['brave_api_key'] ) : ?>
 								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[brave_api_key_clear]" value="1"> Hapus key</label>
 							<?php endif; ?>
-							<p class="description">Hanya untuk Brave. Daftar di <a href="https://api-dashboard.search.brave.com/" target="_blank" rel="noopener">api-dashboard.search.brave.com</a> (ada kredit gratis bulanan).</p>
+							<p class="description">Untuk gambar Brave dan riset web (dipakai bila API key Serper kosong). Daftar di <a href="https://api-dashboard.search.brave.com/" target="_blank" rel="noopener">api-dashboard.search.brave.com</a> (ada kredit gratis bulanan).</p>
 						</td>
 					</tr>
 				</table>

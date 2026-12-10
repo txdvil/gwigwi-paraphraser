@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.57.0
+Stable tag: 1.58.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.58.0 =
+* Baru: riset web lewat **Serper (hasil Google) atau Brave Search + AI**. Plugin mencari dengan API key Serper/Brave (tab Gambar), membaca 3 halaman teratas, lalu penyedia AI utama merangkum dengan nomor sumber. Dipakai untuk Ide Artikel, Content Planner, Peluang SEO, dan riset fakta draft.
+* Urutan riset web: Claude web search (hanya API resmi) → Serper/Brave + AI → Gemini Google Search. Bila Base URL diisi router (mis. Classai), web search Claude dilewati.
+* Sinkron pengaturan API kini juga menyalin API key Serper dan Brave.
 
 = 1.57.0 =
 * Baru: **Sinkron pengaturan API antar situs** (tab AI). Jadikan satu situs Sumber dan situs lain Ikuti: penyedia, API key Claude/Gemini, Base URL, model, model hemat/cadangan, harga, dan kurs disalin otomatis dari situs sumber (tiap jam, saat Pengaturan dibuka, atau tombol Sinkronkan sekarang). Batas biaya harian tetap per situs.

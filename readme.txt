@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.58.1
+Stable tag: 1.58.2
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.58.2 =
+* Perbaikan: parafrase otomatis dari Kotak Masuk RSS kini benar-benar ditunda bila halaman rilis gagal dibuka atau hanya terbaca sedikit. Sebelumnya tanda gagal terhapus saat pesan status ditampilkan, sehingga artikel tetap ditulis dari ringkasan feed yang pendek.
+* Perbaikan: sumber tipis (di bawah ±250 kata) tidak lagi dipaksa menjadi artikel 700–900 kata. Panjangnya mengikuti isi sumber, dan editor menampilkan peringatan agar isi lengkap ditambahkan lewat Tempel teks.
+* Prompt: AI tidak boleh lagi menulis kalimat seperti "sumber tidak menjelaskan…" atau menyuruh pembaca mengecek rilis asli. Detail yang tidak ada di dokumen dilewati saja, dan artikel tidak diisi paragraf pengisi.
 
 = 1.58.1 =
 * Perbaikan: Ide Artikel / outline / draft tidak lagi tampak "memproses" selamanya bila proses di server terhenti (fatal error atau batas waktu PHP): kartu menampilkan pesan error dan bisa diulang. Batas waktu proses latar dinaikkan ke 15 menit.

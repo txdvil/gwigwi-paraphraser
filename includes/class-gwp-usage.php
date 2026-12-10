@@ -173,6 +173,38 @@ class GWP_Usage {
 		return $out['total'] ? $out : null;
 	}
 
+	/**
+	 * Hari terdekat setelah hari ini yang punya rencana: ['state'=>'next','n','label'], ['state'=>'past'] bila semua
+	 * rencana sudah lewat, atau null bila belum ada rencana sama sekali.
+	 */
+	public static function planner_next() {
+		$p = GWP_Planner::get();
+		if ( empty( $p['items'] ) ) {
+			return null;
+		}
+		$today = wp_date( 'Y-m-d' );
+		$by    = array();
+		foreach ( $p['items'] as $it ) {
+			$d = (string) ( $it['date'] ?? '' );
+			if ( $d > $today ) {
+				$by[ $d ] = ( $by[ $d ] ?? 0 ) + 1;
+			}
+		}
+		if ( ! $by ) {
+			return array( 'state' => 'past' );
+		}
+		ksort( $by );
+		$d   = (string) key( $by );
+		$tom = wp_date( 'Y-m-d', time() + DAY_IN_SECONDS );
+		$ts  = strtotime( $d . ' 12:00:00' );
+		$hari = array( 'Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu' );
+		return array(
+			'state' => 'next',
+			'n'     => (int) current( $by ),
+			'label' => $d === $tom ? 'besok' : 'mulai ' . $hari[ (int) gmdate( 'w', $ts ) ] . ', ' . (int) gmdate( 'j', $ts ) . ' ' . array( 1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des' )[ (int) gmdate( 'n', $ts ) ],
+		);
+	}
+
 	/** Bilah pemakaian AI hari ini di atas semua halaman plugin. */
 	public static function bar() {
 		if ( ! current_user_can( 'manage_options' ) || ! self::on_plugin_page() ) {
@@ -214,16 +246,28 @@ class GWP_Usage {
 			echo ' <span style="color:#646970">· ±' . esc_html( self::rp( round( $now / $n ) ) ) . '/artikel</span>';
 		}
 		echo '</span>';
-		// Content Planner: rencana hari ini yang sudah dikerjakan.
-		$pl = self::planner_today();
-		if ( $pl ) {
+		// Content Planner: rencana hari ini yang sudah dikerjakan, atau status bila hari ini kosong.
+		if ( class_exists( 'GWP_Planner' ) ) {
+			$pl    = self::planner_today();
 			$plurl = admin_url( 'admin.php?page=gwp-planner' );
-			echo '<span style="border-left:1px solid #dcdcde;padding-left:14px">🗓️ <a href="' . esc_url( $plurl ) . '">Planner hari ini: <b>' . (int) $pl['done'] . '/' . (int) $pl['total'] . '</b> selesai</a>';
-			if ( $pl['draft'] ) {
-				echo ' <span style="color:#646970">· ' . (int) $pl['draft'] . ' draft</span>';
-			}
-			if ( $pl['done'] >= $pl['total'] ) {
-				echo ' ✓';
+			echo '<span style="border-left:1px solid #dcdcde;padding-left:14px">🗓️ ';
+			if ( $pl ) {
+				echo '<a href="' . esc_url( $plurl ) . '">Planner hari ini: <b>' . (int) $pl['done'] . '/' . (int) $pl['total'] . '</b> selesai</a>';
+				if ( $pl['draft'] ) {
+					echo ' <span style="color:#646970">· ' . (int) $pl['draft'] . ' draft</span>';
+				}
+				if ( $pl['done'] >= $pl['total'] ) {
+					echo ' ✓';
+				}
+			} else {
+				$next = self::planner_next();
+				if ( ! $next ) {
+					echo '<a href="' . esc_url( $plurl ) . '">Planner belum dibuat</a>';
+				} elseif ( 'past' === $next['state'] ) {
+					echo '<a href="' . esc_url( $plurl ) . '">Rencana sudah lewat · buat rencana baru</a>';
+				} else {
+					echo '<a href="' . esc_url( $plurl ) . '">Planner: tidak ada rencana hari ini</a> <span style="color:#646970">· ' . (int) $next['n'] . ' rencana ' . esc_html( $next['label'] ) . '</span>';
+				}
 			}
 			echo '</span>';
 		}

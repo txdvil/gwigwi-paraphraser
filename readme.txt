@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.55.2
+Stable tag: 1.55.3
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.55.3 =
+* Info Content Planner di bilah atas kini selalu tampil: progres hari ini, atau "tidak ada rencana hari ini · N rencana besok / mulai <hari, tanggal>", "Rencana sudah lewat · buat rencana baru", atau "Planner belum dibuat".
 
 = 1.55.2 =
 * Bilah atas halaman plugin kini juga menampilkan progres **Content Planner hari ini**: "Planner hari ini: X/Y selesai" (terbit, terjadwal, atau artikel lama yang sudah diperbarui) plus jumlah yang masih draft, dengan link ke Content Planner. Hanya tampil bila ada rencana untuk hari ini.

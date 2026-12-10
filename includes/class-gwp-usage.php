@@ -140,6 +140,39 @@ class GWP_Usage {
 		);
 	}
 
+	/**
+	 * Rencana Content Planner bertanggal hari ini: total, selesai (terbit/terjadwal/artikel lama sudah diperbarui), draft.
+	 * @return array|null null bila tidak ada rencana untuk hari ini.
+	 */
+	public static function planner_today() {
+		if ( ! class_exists( 'GWP_Planner' ) ) {
+			return null;
+		}
+		$p = GWP_Planner::view();
+		if ( empty( $p['items'] ) ) {
+			return null;
+		}
+		$day = wp_date( 'Y-m-d' );
+		$out = array( 'total' => 0, 'done' => 0, 'draft' => 0 );
+		foreach ( $p['items'] as $it ) {
+			if ( ( $it['date'] ?? '' ) !== $day ) {
+				continue;
+			}
+			$out['total']++;
+			$st = $it['status'] ?? 'plan';
+			if ( 'update' === ( $it['type'] ?? '' ) && ! empty( $it['update_pid'] ) ) {
+				if ( (int) get_post_modified_time( 'U', true, (int) $it['update_pid'] ) > (int) ( $p['created'] ?? 0 ) ) {
+					$out['done']++; // artikel lama sudah diperbarui setelah rencana dibuat
+				}
+			} elseif ( in_array( $st, array( 'published', 'scheduled' ), true ) ) {
+				$out['done']++;
+			} elseif ( 'drafted' === $st ) {
+				$out['draft']++;
+			}
+		}
+		return $out['total'] ? $out : null;
+	}
+
 	/** Bilah pemakaian AI hari ini di atas semua halaman plugin. */
 	public static function bar() {
 		if ( ! current_user_can( 'manage_options' ) || ! self::on_plugin_page() ) {
@@ -181,6 +214,19 @@ class GWP_Usage {
 			echo ' <span style="color:#646970">· ±' . esc_html( self::rp( round( $now / $n ) ) ) . '/artikel</span>';
 		}
 		echo '</span>';
+		// Content Planner: rencana hari ini yang sudah dikerjakan.
+		$pl = self::planner_today();
+		if ( $pl ) {
+			$plurl = admin_url( 'admin.php?page=gwp-planner' );
+			echo '<span style="border-left:1px solid #dcdcde;padding-left:14px">🗓️ <a href="' . esc_url( $plurl ) . '">Planner hari ini: <b>' . (int) $pl['done'] . '/' . (int) $pl['total'] . '</b> selesai</a>';
+			if ( $pl['draft'] ) {
+				echo ' <span style="color:#646970">· ' . (int) $pl['draft'] . ' draft</span>';
+			}
+			if ( $pl['done'] >= $pl['total'] ) {
+				echo ' ✓';
+			}
+			echo '</span>';
+		}
 		echo '<a href="' . esc_url( $set ) . '" style="margin-left:auto">' . ( $lim ? 'Rincian &amp; batas' : 'Atur batas harian' ) . '</a>';
 		echo '</div>';
 		if ( $over && ! self::overridden() ) {

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.55.1
+Stable tag: 1.55.2
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.55.2 =
+* Bilah atas halaman plugin kini juga menampilkan progres **Content Planner hari ini**: "Planner hari ini: X/Y selesai" (terbit, terjadwal, atau artikel lama yang sudah diperbarui) plus jumlah yang masih draft, dengan link ke Content Planner. Hanya tampil bila ada rencana untuk hari ini.
 
 = 1.55.1 =
 * Mode terjemahan "Saat Kotak Masuk dibuka" kini hanya berlaku di halaman Kotak Masuk plugin. Widget Kotak Masuk di Dashboard WordPress tidak lagi memicu terjemahan otomatis; judul asing tampil apa adanya dengan tombol "🌐 Terjemahkan judul" dan "Terjemahkan semua".

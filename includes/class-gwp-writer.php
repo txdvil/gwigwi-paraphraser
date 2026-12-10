@@ -368,6 +368,22 @@ class GWP_Writer {
 		GWP_Ajax::respond_and_continue( array( 'success' => true, 'data' => array( 'job' => $job ) ) );
 
 		// --- Browser sudah menerima jawaban; proses lanjut di server. ---
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 900 ); // phpcs:ignore — riset web + AI bisa beberapa menit
+		}
+		// Bila proses terhenti di tengah jalan (fatal error / batas waktu PHP), jangan biarkan kartu "memproses" selamanya.
+		$finished = false;
+		register_shutdown_function( function () use ( &$finished, $job, $op, $id ) {
+			if ( $finished ) {
+				return;
+			}
+			$e   = error_get_last();
+			$msg = 'Proses terhenti di server sebelum selesai' . ( $e && in_array( $e['type'], array( E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR ), true ) ? ' (' . mb_strimwidth( $e['message'], 0, 200, '…' ) . ')' : ' (batas waktu PHP/server)' ) . '. Coba lagi.';
+			if ( 'ideas' !== $op && $id && GWP_Writer::get( $id ) ) {
+				GWP_Writer::put( $id, array( 'busy' => '', 'busy_since' => 0, 'error' => $msg ) );
+			}
+			set_transient( 'gwp_wrjob_' . $job, array( 'status' => 'error', 'message' => $msg ), HOUR_IN_SECONDS );
+		} );
 		GWP_AI::$note = '';
 		try {
 			$res = call_user_func( array( __CLASS__, 'do_' . $op ), $args );
@@ -385,6 +401,7 @@ class GWP_Writer {
 			? array( 'status' => 'error', 'message' => $res->get_error_message() )
 			: array( 'status' => 'done', 'data' => $res );
 		set_transient( 'gwp_wrjob_' . $job, $state, HOUR_IN_SECONDS );
+		$finished = true;
 		exit;
 	}
 

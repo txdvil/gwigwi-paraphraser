@@ -642,7 +642,8 @@ class GWP_Rss {
 		if ( $one ) {
 			delete_post_meta( $one, '_gwp_tr_tries' );
 		}
-		$done = $one ? self::translate_titles( 1, array( $one ) ) : self::translate_titles( 1 );
+		$slot = isset( $_POST['slot'] ) ? max( 0, min( 4, (int) $_POST['slot'] ) ) : 0; // phpcs:ignore — batch ke-n (permintaan paralel dari Kotak Masuk)
+		$done = $one ? self::translate_titles( 1, array( $one ) ) : self::translate_titles( 1, array(), $slot );
 		$st   = get_option( 'gwp_rss_tr_status', array() );
 		wp_send_json_success( array(
 			'done'      => $done,
@@ -652,7 +653,7 @@ class GWP_Rss {
 		) );
 	}
 
-	public static function translate_titles( $max_batches = 0, $only_ids = array() ) {
+	public static function translate_titles( $max_batches = 0, $only_ids = array(), $slot = 0 ) {
 		if ( ! class_exists( 'GWP_AI' ) || ! GWP_AI::has_key() ) {
 			return 0;
 		}
@@ -661,7 +662,7 @@ class GWP_Rss {
 			$todo = array_intersect_key( $todo + self::untranslated( true ), array_flip( array_map( 'intval', (array) $only_ids ) ) ); // tombol per judul
 		}
 		if ( $max_batches ) {
-			$todo = array_slice( $todo, 0, 20 * $max_batches, true );
+			$todo = array_slice( $todo, 20 * $max_batches * (int) $slot, 20 * $max_batches, true );
 		}
 		if ( ! $todo ) {
 			delete_transient( 'gwp_rss_tr_lock' );

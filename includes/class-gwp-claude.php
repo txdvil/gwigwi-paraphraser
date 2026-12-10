@@ -58,6 +58,10 @@ class GWP_Claude {
 			'system'     => $system,
 			'messages'   => array( array( 'role' => 'user', 'content' => $content ) ),
 		);
+		if ( $schema && ! self::is_official() ) {
+			// Router pihak ketiga belum tentu meneruskan output_config (structured output): minta JSON lewat instruksi juga.
+			$body['system'] = trim( $system ) . "\n\nJawab HANYA dengan satu objek JSON valid yang sesuai JSON Schema berikut, tanpa teks pembuka/penutup dan tanpa blok kode:\n" . wp_json_encode( self::convert_schema( $schema ), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		}
 		if ( $schema ) {
 			$body['output_config'] = array(
 				'format' => array(
@@ -99,6 +103,14 @@ class GWP_Claude {
 		}
 		$clean = preg_replace( '/^\s*```(?:json)?\s*|\s*```\s*$/i', '', trim( $text ) );
 		$json  = json_decode( $clean, true );
+		if ( ! is_array( $json ) ) {
+			// Jawaban berisi teks tambahan di sekitar JSON: ambil dari "{" pertama sampai "}" terakhir.
+			$a = strpos( $text, '{' );
+			$b = strrpos( $text, '}' );
+			if ( false !== $a && false !== $b && $b > $a ) {
+				$json = json_decode( substr( $text, $a, $b - $a + 1 ), true );
+			}
+		}
 		if ( ! is_array( $json ) ) {
 			return new WP_Error( 'gwp_json', 'Format jawaban Claude tidak valid. Coba ulangi.' );
 		}

@@ -382,25 +382,52 @@ class GWP_Inbox {
 
 			// Judul berbahasa asing belum diterjemahkan: terjemahkan langsung dari sini (tidak menunggu WP-Cron),
 			// satu batch (20 judul) per permintaan, lalu muat ulang daftar.
-			var trBusy = false, trRounds = 0;
+			// 3 batch (20 judul per batch) dikirim bersamaan per putaran, agar tidak menunggu satu per satu.
+			var trBusy = false, trRounds = 0, TR_PAR = 3;
+			function trMsg(t) { $('#gwp_inbox_widget .gwp-tr-pending .gwp-tr-msg').text(t); }
 			function trRun(reset) {
 				if (trBusy || trRounds > 40) { return; }
 				trBusy = true; trRounds++;
-				$.post(ajaxurl, { action: 'gwp_rss_translate_now', nonce: nonce, reset: reset ? 1 : 0 })
-					.done(function (r) {
-						trBusy = false;
-						if (!r || !r.success) {
-							$('#gwp_inbox_widget .gwp-tr-pending .gwp-tr-msg').text('— ' + ((r && r.data && r.data.message) || 'gagal'));
-							return;
-						}
-						if (r.data.remaining > 0 && r.data.done > 0) {
-							$('#gwp_inbox_widget .gwp-tr-pending').attr('data-left', r.data.remaining).find('.gwp-tr-msg').text('(sisa ' + r.data.remaining + ')');
-							trRun(false);
-						} else {
-							refresh(false);
-						}
-					})
-					.fail(function () { trBusy = false; $('#gwp_inbox_widget .gwp-tr-pending .gwp-tr-msg').text('— gagal menghubungi server'); });
+				if (reset) { // ulang judul gagal: reset dulu (satu permintaan), baru lanjut paralel
+					$.post(ajaxurl, { action: 'gwp_rss_translate_now', nonce: nonce, reset: 1 })
+						.done(function (r) { trBusy = false; trAfter(r && r.success ? [r] : [], r); })
+						.fail(function () { trBusy = false; trMsg('— gagal menghubungi server'); });
+					return;
+				}
+				var left = parseInt($('#gwp_inbox_widget .gwp-tr-pending').attr('data-left'), 10) || 20 * TR_PAR;
+				var n = Math.max(1, Math.min(TR_PAR, Math.ceil(left / 20)));
+				var reqs = [];
+				for (var i = 0; i < n; i++) {
+					reqs.push($.post(ajaxurl, { action: 'gwp_rss_translate_now', nonce: nonce, slot: i }));
+				}
+				var res = [], pending = n, firstErr = null;
+				$.each(reqs, function (i, xhr) {
+					xhr.done(function (r) {
+						if (r && r.success) { res.push(r); } else if (!firstErr) { firstErr = r; }
+					}).fail(function () {
+						if (!firstErr) { firstErr = { data: { message: 'gagal menghubungi server' } }; }
+					}).always(function () {
+						if (--pending === 0) { trBusy = false; trAfter(res, firstErr); }
+					});
+				});
+			}
+			function trAfter(res, err) {
+				if (!res.length) {
+					trMsg('— ' + ((err && err.data && err.data.message) || 'gagal'));
+					return;
+				}
+				var done = 0, remaining = null;
+				$.each(res, function (i, r) {
+					done += r.data.done || 0;
+					remaining = remaining === null ? r.data.remaining : Math.min(remaining, r.data.remaining);
+				});
+				if (remaining > 0 && done > 0) {
+					$('#gwp_inbox_widget .gwp-tr-pending').attr('data-left', remaining);
+					trMsg('(sisa ' + remaining + ')');
+					trRun(false);
+				} else {
+					refresh(false);
+				}
 			}
 			function trWatch() {
 				if ($('#gwp_inbox_widget .gwp-tr-pending').length) { trRun(false); }

@@ -754,11 +754,11 @@ class GWP_Settings {
 				<input type="hidden" name="<?php echo esc_attr( $n ); ?>[rss_present]" value="1">
 				<p><strong>Terjemahan judul asing</strong> (Jepang/Korea/Mandarin → Inggris, memakai AI):
 					<select name="<?php echo esc_attr( $n ); ?>[rss_tr_mode]">
-						<option value="open" <?php selected( $o['rss_tr_mode'], 'open' ); ?>>Saat Kotak Masuk dibuka (disarankan)</option>
+						<option value="open" <?php selected( $o['rss_tr_mode'], 'open' ); ?>>Saat halaman Kotak Masuk plugin dibuka (disarankan)</option>
 						<option value="manual" <?php selected( $o['rss_tr_mode'], 'manual' ); ?>>Manual — klik "Terjemahkan" bila perlu</option>
 						<option value="auto" <?php selected( $o['rss_tr_mode'], 'auto' ); ?>>Otomatis di latar belakang setelah RSS ditarik</option>
 					</select>
-					<br><span class="description">Menarik RSS tidak memakai AI. Biaya AI hanya untuk terjemahan judul: "Saat dibuka" hanya menerjemahkan bila Kotak Masuk dibuka; "Manual" hanya bila Anda klik.</span></p>
+					<br><span class="description">Menarik RSS tidak memakai AI. Biaya AI hanya untuk terjemahan judul: "Saat dibuka" hanya menerjemahkan bila halaman Kotak Masuk plugin dibuka (widget di Dashboard WordPress tidak ikut menerjemahkan, ada tombol Terjemahkan); "Manual" hanya bila Anda klik.</span></p>
 				<table class="widefat gwp-rss-table" id="gwp_rss_table">
 					<thead><tr><th style="width:24px">Aktif</th><th>Feed</th><th>Saringan</th><th style="width:90px"></th></tr></thead>
 					<tbody>

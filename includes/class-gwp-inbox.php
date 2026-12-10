@@ -213,7 +213,10 @@ class GWP_Inbox {
 			$gwp_left = count( GWP_Rss::untranslated() );
 			$gwp_fail = count( GWP_Rss::untranslated( true ) );
 			$gwp_st   = get_option( 'gwp_rss_tr_status', array() );
-			if ( $gwp_left && 'manual' === GWP_Rss::tr_mode() ) {
+			// Widget Dashboard WordPress tidak memicu terjemahan otomatis (hanya halaman Kotak Masuk plugin).
+			$gwp_dash = ( wp_doing_ajax() && 'dashboard' === ( $_POST['ctx'] ?? '' ) ) // phpcs:ignore
+				|| ( ! wp_doing_ajax() && function_exists( 'get_current_screen' ) && get_current_screen() && 'dashboard' === get_current_screen()->id );
+			if ( $gwp_left && ( 'manual' === GWP_Rss::tr_mode() || ( 'open' === GWP_Rss::tr_mode() && $gwp_dash ) ) ) {
 				echo '<p class="gwp-tr-manual" style="margin:0;padding:6px 12px;background:#f6f7f7;font-size:12px;color:#50575e">🌐 ' . (int) $gwp_left . ' judul berbahasa asing belum diterjemahkan. <button type="button" class="button-link gwp-tr-all">Terjemahkan semua</button> <span class="gwp-tr-msg"></span></p>';
 			} elseif ( $gwp_left ) {
 				echo '<p class="gwp-tr-pending" data-left="' . (int) $gwp_left . '" style="margin:0;padding:6px 12px;background:#f0f6fc;font-size:12px;color:#2271b1">⏳ Menerjemahkan ' . (int) $gwp_left . ' judul berbahasa asing… <span class="gwp-tr-msg"></span></p>';
@@ -394,7 +397,7 @@ class GWP_Inbox {
 				var before = {};
 				$('#gwp_inbox_widget .gwp-dw-list li').each(function () { before[$(this).data('id') || $(this).data('yt')] = true; });
 				$btn.addClass('is-busy');
-				$.post(ajaxurl, { action: 'gwp_inbox_widget', nonce: nonce, limit: $('#gwp_inbox_widget .gwp-dw-body').data('limit') || 10 })
+				$.post(ajaxurl, { action: 'gwp_inbox_widget', nonce: nonce, limit: $('#gwp_inbox_widget .gwp-dw-body').data('limit') || 10, ctx: (window.pagenow === 'dashboard' ? 'dashboard' : 'page') })
 					.done(function (r) {
 						if (!r || !r.success) { if (manual) { alert((r && r.data && r.data.message) || 'Gagal memuat ulang.'); } return; }
 						$('#gwp_inbox_widget .gwp-dw-body').html(r.data.html);

@@ -80,17 +80,19 @@ class GWP_Inbox {
 
 	const RSS_CAP = 100;
 
-	/** Batas item yang ditampilkan di halaman Kotak Masuk (badge menghitung semua). */
-	const MAX_LIST = 1000;
+	/** Batas total item (email + RSS) di Kotak Masuk. Email tidak pernah dibuang; kelebihannya mengantre. */
+	const MAX_LIST = 100;
 
 	/**
-	 * Batasi rilis RSS yang belum diproses: hanya RSS_CAP terbaru yang dipertahankan; yang lebih lama
-	 * ditandai kedaluwarsa (hilang dari Kotak Masuk). Rilis dari email tidak ikut dihitung.
+	 * Batasi Kotak Masuk ke MAX_LIST item (email + RSS). Email selalu dipertahankan; bila total melebihi
+	 * batas, rilis RSS terlama ditandai kedaluwarsa (hilang dari Kotak Masuk). Bila email saja sudah
+	 * lebih dari batas, semua RSS disingkirkan dan email sisanya mengantre sampai ada tempat.
+	 * Selain itu, total rilis RSS yang belum diproses (termasuk di luar rentang hari) tetap maks. RSS_CAP.
 	 *
 	 * @return int Jumlah item yang disingkirkan.
 	 */
 	public static function enforce_cap( $max = self::RSS_CAP ) {
-		$ids = get_posts( array(
+		$base = array(
 			'post_type'        => self::CPT,
 			'post_status'      => 'private',
 			'numberposts'      => 1000,
@@ -98,15 +100,37 @@ class GWP_Inbox {
 			'orderby'          => 'date',
 			'order'            => 'DESC',
 			'suppress_filters' => true,
-			'meta_query'       => array( // phpcs:ignore
+		);
+		// 1. Semua rilis RSS yang belum diproses: maks. RSS_CAP terbaru.
+		$ids = get_posts( $base + array(
+			'meta_query' => array( // phpcs:ignore
 				array( 'key' => '_gwp_state', 'value' => 'new' ),
 				array( 'key' => '_gwp_kind', 'value' => 'rss' ),
 			),
 		) );
-		if ( count( $ids ) <= $max ) {
-			return 0;
-		}
 		$drop = array_slice( $ids, $max );
+
+		// 2. Yang tampil di Kotak Masuk: email + RSS maks. MAX_LIST, email diutamakan.
+		$visible = self::new_args( 1000 );
+		$email_q = $visible;
+		$email_q['meta_query'][] = array(
+			'relation' => 'OR',
+			array( 'key' => '_gwp_kind', 'compare' => 'NOT EXISTS' ),
+			array( 'key' => '_gwp_kind', 'value' => 'rss', 'compare' => '!=' ),
+		);
+		$email_q['fields']           = 'ids';
+		$email_q['posts_per_page']   = 1;
+		$email_q['suppress_filters'] = true;
+		$emails = (int) ( new WP_Query( $email_q ) )->found_posts;
+
+		$rss_q                     = $visible;
+		$rss_q['meta_query'][]     = array( 'key' => '_gwp_kind', 'value' => 'rss' );
+		$rss_q['fields']           = 'ids';
+		$rss_q['suppress_filters'] = true;
+		$rss                       = array_values( array_diff( get_posts( $rss_q ), $drop ) );
+		$slots                     = max( 0, self::MAX_LIST - $emails );
+		$drop                      = array_unique( array_merge( $drop, array_slice( $rss, $slots ) ) );
+
 		foreach ( $drop as $id ) {
 			self::mark( $id, 'expired' );
 			self::delete_files( $id );
@@ -185,6 +209,9 @@ class GWP_Inbox {
 
 	public static function dashboard_widget( $limit = 10 ) {
 		$limit = is_numeric( $limit ) ? max( 1, min( self::MAX_LIST, (int) $limit ) ) : 10; // dipanggil WP dengan argumen lain
+		if ( $limit >= self::MAX_LIST ) {
+			self::enforce_cap(); // halaman Kotak Masuk: langsung rapikan bila email + RSS melebihi batas
+		}
 		echo '<div class="gwp-dw-toolbar">';
 		echo '<button type="button" class="button button-small gwp-dw-refresh" title="Muat ulang daftar rilis">↻ Muat ulang</button>';
 		echo '<span class="gwp-dw-updated">Diperbarui ' . esc_html( wp_date( 'H:i' ) ) . '</span>';
@@ -279,7 +306,10 @@ class GWP_Inbox {
 		}
 		echo '</ul>';
 		self::opened_html();
-		$more = $total > count( $posts ) ? ( $total - count( $posts ) ) . ' rilis lainnya tampil di editor · ' : '';
+		$more = '';
+		if ( $total > count( $posts ) ) {
+			$more = ( $total - count( $posts ) ) . ( $limit >= self::MAX_LIST ? ' email lainnya mengantre (tampil setelah ada tempat) · ' : ' rilis lainnya di Kotak Masuk · ' );
+		}
 		echo '<p class="gwp-dw-foot">' . esc_html( $more ) . '<a href="' . esc_url( $settings ) . '">Pengaturan Kotak Masuk</a></p>';
 	}
 

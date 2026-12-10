@@ -101,20 +101,29 @@ class GWP_Claude {
 		if ( is_wp_error( $text ) ) {
 			return $text;
 		}
-		$clean = preg_replace( '/^\s*```(?:json)?\s*|\s*```\s*$/i', '', trim( $text ) );
+		$json = self::parse_json( $text );
+		if ( ! is_array( $json ) ) {
+			return new WP_Error( 'gwp_json', 'Format jawaban Claude tidak valid. Coba ulangi.' );
+		}
+		return $json;
+	}
+
+	/** JSON dari jawaban model; tahan terhadap blok kode atau teks di sekitar JSON. */
+	public static function parse_json( $text ) {
+		$clean = preg_replace( '/^\s*```(?:json)?\s*|\s*```\s*$/i', '', trim( (string) $text ) );
 		$json  = json_decode( $clean, true );
 		if ( ! is_array( $json ) ) {
-			// Jawaban berisi teks tambahan di sekitar JSON: ambil dari "{" pertama sampai "}" terakhir.
 			$a = strpos( $text, '{' );
 			$b = strrpos( $text, '}' );
 			if ( false !== $a && false !== $b && $b > $a ) {
 				$json = json_decode( substr( $text, $a, $b - $a + 1 ), true );
 			}
 		}
-		if ( ! is_array( $json ) ) {
-			return new WP_Error( 'gwp_json', 'Format jawaban Claude tidak valid. Coba ulangi.' );
-		}
-		return $json;
+		return is_array( $json ) ? $json : null;
+	}
+
+	public static function to_json_schema( $s ) {
+		return self::convert_schema( $s );
 	}
 
 	/** Schema gaya Gemini (OBJECT/STRING, propertyOrdering) → JSON Schema standar. */
@@ -377,6 +386,76 @@ class GWP_Claude {
 	}
 }
 
+/** Cadangan non-Claude lewat router (format OpenAI Chat Completions), mis. Classai. */
+class GWP_Router {
+	/** Aktif bila Base URL router dan model cadangan diisi. */
+	public static function available() {
+		return ! GWP_Claude::is_official() && '' !== trim( (string) GWP_Settings::get( 'router_model' ) ) && GWP_Settings::get( 'claude_api_key' );
+	}
+
+	public static function generate( $parts, $system, $schema = null, $temperature = null ) {
+		$model = trim( (string) GWP_Settings::get( 'router_model' ) );
+		$text  = array();
+		foreach ( $parts as $p ) {
+			if ( isset( $p['text'] ) ) {
+				$text[] = $p['text'];
+			} elseif ( isset( $p['inline_data'] ) ) {
+				return new WP_Error( 'gwp_router_file', 'Model cadangan router tidak bisa membaca file.' );
+			}
+		}
+		if ( $schema ) {
+			$system = trim( $system ) . "\n\nJawab HANYA dengan satu objek JSON valid yang sesuai JSON Schema berikut, tanpa teks pembuka/penutup dan tanpa blok kode:\n" . wp_json_encode( GWP_Claude::to_json_schema( $schema ), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		}
+		$body = array(
+			'model'      => $model,
+			'max_tokens' => 16000,
+			'messages'   => array(
+				array( 'role' => 'system', 'content' => $system ),
+				array( 'role' => 'user', 'content' => implode( "\n\n", $text ) ),
+			),
+		);
+		if ( null !== $temperature ) {
+			$body['temperature'] = (float) $temperature;
+		}
+		$budget = GWP_Usage::guard();
+		if ( $budget ) {
+			return $budget;
+		}
+		$res = wp_remote_post( GWP_Claude::base() . 'chat/completions', array(
+			'timeout' => 240,
+			'headers' => array(
+				'content-type'  => 'application/json',
+				'authorization' => 'Bearer ' . GWP_Settings::get( 'claude_api_key' ),
+			),
+			'body'    => wp_json_encode( $body ),
+		) );
+		if ( is_wp_error( $res ) ) {
+			return new WP_Error( 'gwp_http', 'Gagal menghubungi router: ' . $res->get_error_message() );
+		}
+		$code = (int) wp_remote_retrieve_response_code( $res );
+		$data = json_decode( wp_remote_retrieve_body( $res ), true );
+		if ( 200 !== $code ) {
+			return new WP_Error( 'gwp_api', 'Router (' . $model . ') error: ' . ( $data['error']['message'] ?? ( 'HTTP ' . $code ) ) );
+		}
+		GWP_Usage::record( 'router', $model, $data );
+		$out = (string) ( $data['choices'][0]['message']['content'] ?? '' );
+		$out = trim( preg_replace( '~<think>.*?</think>~s', '', $out ) ); // model "berpikir" (mis. DeepSeek)
+		if ( '' === $out ) {
+			return new WP_Error( 'gwp_empty', 'Jawaban router (' . $model . ') kosong.' );
+		}
+		return $out;
+	}
+
+	public static function generate_json( $parts, $system, $schema, $temperature = null ) {
+		$text = self::generate( $parts, $system, $schema, $temperature );
+		if ( is_wp_error( $text ) ) {
+			return $text;
+		}
+		$json = GWP_Claude::parse_json( $text );
+		return is_array( $json ) ? $json : new WP_Error( 'gwp_json', 'Format jawaban router (' . trim( (string) GWP_Settings::get( 'router_model' ) ) . ') tidak valid.' );
+	}
+}
+
 /** Pemilih penyedia AI sesuai pengaturan. */
 class GWP_AI {
 	public static function client() {
@@ -432,8 +511,17 @@ class GWP_AI {
 		}
 		$main = self::client();
 		$res  = call_user_func( array( $main, $fn ), $parts, $system, $schema, $temperature );
-		if ( ! is_wp_error( $res ) || ! GWP_Settings::get( 'provider_fallback' ) ) {
+		if ( ! is_wp_error( $res ) || ! GWP_Settings::get( 'provider_fallback' ) || 'gwp_budget' === $res->get_error_code() ) {
 			return $res;
+		}
+		// Cadangan 1: model non-Claude lewat router yang sama (mis. Classai), sebelum Gemini.
+		if ( 'GWP_Claude' === $main && GWP_Router::available() ) {
+			$rr = GWP_Router::$fn( $parts, $system, $schema, $temperature );
+			if ( ! is_wp_error( $rr ) ) {
+				self::$note = 'Claude gagal (' . mb_strimwidth( wp_strip_all_tags( $res->get_error_message() ), 0, 110, '…' ) . '), jadi ditulis dengan ' . GWP_Settings::get( 'router_model' ) . ' (router).';
+				return $rr;
+			}
+			$res = new WP_Error( $res->get_error_code(), $res->get_error_message() . ' | ' . $rr->get_error_message() );
 		}
 		$other     = 'GWP_Claude' === $main ? 'GWP_Gemini' : 'GWP_Claude';
 		$other_key = GWP_Settings::get( 'GWP_Claude' === $other ? 'claude_api_key' : 'api_key' );

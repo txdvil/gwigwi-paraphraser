@@ -343,6 +343,13 @@ class GWP_Usage {
 
 	/** Harga per 1 juta token (USD) dan per 1.000 pencarian web, dari pengaturan. */
 	public static function prices( $provider ) {
+		if ( 'router' === $provider ) {
+			return array(
+				'in'     => (float) GWP_Settings::get( 'price_router_in' ),
+				'out'    => (float) GWP_Settings::get( 'price_router_out' ),
+				'search' => 0,
+			);
+		}
 		if ( 'claude' === $provider ) {
 			return array(
 				'in'     => (float) GWP_Settings::get( 'price_claude_in' ),
@@ -367,7 +374,11 @@ class GWP_Usage {
 			return;
 		}
 		$in = $out = $search = 0;
-		if ( 'claude' === $provider ) {
+		if ( 'router' === $provider ) {
+			$u   = (array) ( $data['usage'] ?? array() );
+			$in  = (int) ( $u['prompt_tokens'] ?? 0 );
+			$out = (int) ( $u['completion_tokens'] ?? 0 );
+		} elseif ( 'claude' === $provider ) {
 			$u      = (array) ( $data['usage'] ?? array() );
 			$in     = (int) ( $u['input_tokens'] ?? 0 ) + (int) ( $u['cache_creation_input_tokens'] ?? 0 ) + (int) ( $u['cache_read_input_tokens'] ?? 0 );
 			$out    = (int) ( $u['output_tokens'] ?? 0 );

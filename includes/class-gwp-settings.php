@@ -13,6 +13,9 @@ class GWP_Settings {
 			'api_key'         => '',
 			'claude_api_key'  => '',
 			'claude_base_url' => '',
+			'router_model'    => '',
+			'price_router_in'  => 0.11,
+			'price_router_out' => 0.39,
 			'claude_model'    => 'claude-sonnet-5-5',
 			'claude_fallback_model' => 'claude-haiku-5-5',
 			'model'           => 'gemini-3.8-flash',
@@ -205,6 +208,7 @@ class GWP_Settings {
 		} else {
 			$out['claude_base_url'] = $old['claude_base_url'] ?? '';
 		}
+		$out['router_model'] = isset( $in['router_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-\/:]/', '', $in['router_model'] ) : (string) ( $old['router_model'] ?? '' );
 		$cm                            = isset( $in['claude_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in['claude_model'] ) : '';
 		$out['claude_model']           = $cm ? $cm : $d['claude_model'];
 		$out['claude_fallback_model']  = isset( $in['claude_fallback_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in['claude_fallback_model'] ) : '';
@@ -290,7 +294,7 @@ class GWP_Settings {
 		$out['yt_shorts']  = empty( $in['yt_shorts'] ) ? 0 : 1;
 		$fps               = isset( $in['yt_fps'] ) ? (float) $in['yt_fps'] : (float) ( $old['yt_fps'] ?? $d['yt_fps'] );
 		$out['yt_fps']     = in_array( $fps, array( 1.0, 0.5, 0.25 ), true ) ? $fps : 0.5;
-		foreach ( array( 'usd_idr', 'price_gemini_in', 'price_gemini_out', 'price_gemini_search', 'price_claude_in', 'price_claude_out', 'price_claude_search', 'price_claude_helper_in', 'price_claude_helper_out', 'price_gemini_helper_in', 'price_gemini_helper_out' ) as $pk ) {
+		foreach ( array( 'usd_idr', 'price_gemini_in', 'price_gemini_out', 'price_gemini_search', 'price_claude_in', 'price_claude_out', 'price_claude_search', 'price_claude_helper_in', 'price_claude_helper_out', 'price_gemini_helper_in', 'price_gemini_helper_out', 'price_router_in', 'price_router_out' ) as $pk ) {
 			$pv          = isset( $in[ $pk ] ) ? (float) str_replace( ',', '.', (string) $in[ $pk ] ) : (float) ( $old[ $pk ] ?? $d[ $pk ] );
 			$out[ $pk ] = $pv >= 0 ? $pv : $d[ $pk ];
 		}
@@ -421,6 +425,14 @@ class GWP_Settings {
 						<td>
 							<input type="text" id="gwp_claude_fb" name="<?php echo esc_attr( $n ); ?>[claude_fallback_model]" value="<?php echo esc_attr( $o['claude_fallback_model'] ); ?>" class="regular-text" list="gwp_claude_model_list">
 							<p class="description">Dipakai bila model utama sibuk (error 529 "overloaded"). Saran: <code>claude-haiku-5-5</code>. Kosongkan untuk menonaktifkan.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_router_model">Cadangan non-Claude (router)</label></th>
+						<td>
+							<input type="text" id="gwp_router_model" name="<?php echo esc_attr( $n ); ?>[router_model]" value="<?php echo esc_attr( $o['router_model'] ?? '' ); ?>" class="regular-text" list="gwp_claude_model_list" placeholder="mis. deepseek-v4.1-flash">
+							<p class="description">Hanya bila <strong>Base URL</strong> diisi router (mis. Classai). Bila Claude gagal, tugas teks (parafrase, terjemahan judul, SEO, ide) dicoba dulu dengan model ini lewat <code>/v1/chat/completions</code> memakai API key yang sama, <em>sebelum</em> Gemini. Tidak bisa untuk video YouTube, pencarian web, atau file PDF/DOCX. Kosongkan untuk menonaktifkan.</p>
+							<p>Harga (USD): input <input type="number" step="0.001" min="0" name="<?php echo esc_attr( $n ); ?>[price_router_in]" value="<?php echo esc_attr( $o['price_router_in'] ?? 0.11 ); ?>" class="small-text"> / 1 jt token, output <input type="number" step="0.001" min="0" name="<?php echo esc_attr( $n ); ?>[price_router_out]" value="<?php echo esc_attr( $o['price_router_out'] ?? 0.39 ); ?>" class="small-text"> / 1 jt token</p>
 						</td>
 					</tr>
 				</table>

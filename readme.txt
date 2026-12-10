@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.55.7
+Stable tag: 1.56.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.56.0 =
+* Baru: **Cadangan non-Claude (router)** di pengaturan Claude API. Bila Base URL diisi router (mis. Classai) dan Claude gagal, tugas teks (parafrase, terjemahan judul, SEO, ide) dicoba dulu dengan model lain di router yang sama (mis. deepseek-v4.1-flash) lewat /v1/chat/completions, sebelum Gemini. Biaya tercatat dengan harga tersendiri.
 
 = 1.55.7 =
 * Terjemahan judul di Kotak Masuk lebih cepat: hingga 3 batch (20 judul per batch) dikirim bersamaan, tidak lagi satu per satu.

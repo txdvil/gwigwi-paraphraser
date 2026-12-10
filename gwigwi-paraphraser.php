@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       GwiGwi Paraphraser
  * Description:       Upload PDF/DOCX atau ambil dari Gmail &amp; YouTube di Classic Editor, parafrase dengan Gemini atau Claude, lalu isi judul, konten, excerpt, tag, dan meta SEO secara otomatis.
- * Version:           1.56.0
+ * Version:           1.57.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            GwiGwi
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GWP_VERSION', '1.56.0' );
+define( 'GWP_VERSION', '1.57.0' );
 define( 'GWP_FILE', __FILE__ );
 define( 'GWP_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GWP_URL', plugin_dir_url( __FILE__ ) );
@@ -43,6 +43,7 @@ require_once GWP_DIR . 'includes/class-gwp-trends.php';
 require_once GWP_DIR . 'includes/class-gwp-report.php';
 require_once GWP_DIR . 'includes/class-gwp-updater.php';
 require_once GWP_DIR . 'includes/class-gwp-metabox.php';
+require_once GWP_DIR . 'includes/class-gwp-sync.php';
 
 add_action( 'plugins_loaded', function () {
 	GWP_Settings::init();
@@ -64,6 +65,7 @@ add_action( 'plugins_loaded', function () {
 	GWP_Report::init();
 	GWP_Updater::init();
 	GWP_Metabox::init();
+	GWP_Sync::init();
 } );
 
 register_activation_hook( __FILE__, function () {
@@ -81,6 +83,7 @@ register_deactivation_hook( __FILE__, function () {
 	wp_clear_scheduled_hook( 'gwp_yt_check' );
 	wp_clear_scheduled_hook( 'gwp_rss_check' );
 	wp_clear_scheduled_hook( 'gwp_report_cron' );
+	wp_clear_scheduled_hook( 'gwp_sync_pull' );
 } );
 
 add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), function ( $links ) {

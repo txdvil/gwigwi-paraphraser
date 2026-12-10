@@ -14,6 +14,9 @@ class GWP_Settings {
 			'claude_api_key'  => '',
 			'claude_base_url' => '',
 			'router_model'    => '',
+			'sync_role'       => '', // '' / source / follow — sinkron pengaturan API antar situs.
+			'sync_key'        => '',
+			'sync_source_url' => '',
 			'price_router_in'  => 0.11,
 			'price_router_out' => 0.39,
 			'claude_model'    => 'claude-sonnet-5-5',
@@ -208,6 +211,25 @@ class GWP_Settings {
 		} else {
 			$out['claude_base_url'] = $old['claude_base_url'] ?? '';
 		}
+		// Sinkron pengaturan API antar situs.
+		if ( isset( $in['sync_form'] ) ) {
+			$role                   = in_array( $in['sync_role'] ?? '', array( 'source', 'follow' ), true ) ? $in['sync_role'] : '';
+			$out['sync_role']       = $role;
+			$out['sync_source_url'] = isset( $in['sync_source_url'] ) ? esc_url_raw( trim( (string) $in['sync_source_url'] ) ) : (string) ( $old['sync_source_url'] ?? '' );
+			$sk                     = isset( $in['sync_key'] ) ? trim( sanitize_text_field( $in['sync_key'] ) ) : '';
+			if ( 'source' === $role ) {
+				$keep            = ( 'source' === ( $old['sync_role'] ?? '' ) ) ? (string) ( $old['sync_key'] ?? '' ) : '';
+				$out['sync_key'] = ( '' === $keep || ! empty( $in['sync_key_new'] ) ) ? wp_generate_password( 40, false ) : $keep;
+			} elseif ( 'follow' === $role ) {
+				$out['sync_key'] = '' !== $sk ? $sk : ( 'follow' === ( $old['sync_role'] ?? '' ) ? (string) ( $old['sync_key'] ?? '' ) : '' );
+			} else {
+				$out['sync_key'] = '';
+			}
+		} else {
+			foreach ( array( 'sync_role', 'sync_key', 'sync_source_url' ) as $sk2 ) {
+				$out[ $sk2 ] = $old[ $sk2 ] ?? '';
+			}
+		}
 		$out['router_model'] = isset( $in['router_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-\/:]/', '', $in['router_model'] ) : (string) ( $old['router_model'] ?? '' );
 		$cm                            = isset( $in['claude_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in['claude_model'] ) : '';
 		$out['claude_model']           = $cm ? $cm : $d['claude_model'];
@@ -341,6 +363,9 @@ class GWP_Settings {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
+		if ( class_exists( 'GWP_Sync' ) ) {
+			GWP_Sync::maybe_pull(); // situs pengikut: ambil pengaturan API terbaru dari situs sumber
+		}
 		$o = self::get();
 		$n = self::OPTION;
 		// Tab awal: dari submenu (YouTube/RSS) atau parameter ?tab=.
@@ -372,6 +397,7 @@ class GWP_Settings {
 					<?php endforeach; ?>
 				</nav>
 				<div class="gwp-tab" data-tab="ai">
+				<?php GWP_Sync::render( $o, $n ); ?>
 				<h2>Penyedia AI</h2>
 				<table class="form-table" role="presentation">
 					<tr>

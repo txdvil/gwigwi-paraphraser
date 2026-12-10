@@ -5,6 +5,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class GWP_Ajax {
 
+	/** Di bawah jumlah kata ini sumber dianggap tipis (±250 kata; teks Jepang/Korea: 2 karakter ≈ 1 kata). */
+	const THIN_SOURCE_WORDS = 250;
+
 	public static function init() {
 		add_action( 'wp_ajax_gwp_list_models', array( __CLASS__, 'list_models' ) );
 		add_action( 'wp_ajax_gwp_check', array( __CLASS__, 'check' ) );
@@ -480,12 +483,23 @@ class GWP_Ajax {
 		$words = array( 'pendek' => '350–450', 'sedang' => '700–900 (minimal 600)', 'panjang' => '1000–1300' );
 		$lang  = 'id' === $language ? 'Bahasa Indonesia' : 'English';
 
+		// Sumber tipis (mis. hanya ringkasan feed RSS / halaman terbaca sebagian): jangan paksa panjang target,
+		// karena AI akan mengisi sisanya dengan kalimat "sumber tidak menjelaskan …" atau karangan.
+		$src_words = '' === $b64 ? GWP_Url::words( $text ) : 0;
+		$thin_src  = ! $is_notes && '' === $b64 && $src_words < self::THIN_SOURCE_WORDS;
+		if ( $thin_src ) {
+			$cap            = max( 150, min( 450, (int) round( $src_words * 1.6 / 50 ) * 50 ) );
+			$words[ $length ] = 'maksimal ±' . $cap . ' (sumber pendek: panjang artikel mengikuti isi sumber, JANGAN dipanjangkan)';
+		}
+
 		$rules = array(
 			"Tulis ulang (parafrase) sumber menjadi artikel baru dengan struktur dan kalimatmu sendiri. Jangan menyalin kalimat sumber; kutipan langsung hanya untuk pernyataan narasumber dan maksimal 1–2 kutipan pendek.",
 			"Pertahankan fakta persis: nama, judul, tanggal, harga, spesifikasi, angka. Jangan menambah fakta, rumor, atau angka yang tidak ada di sumber.",
 			"Susun ulang sudut pandang untuk pembaca " . GWP_Settings::brand() . ": buka dengan hal yang paling menarik bagi pembaca Indonesia, lalu konteks, lalu detail. Kalau ada info harga/rilis untuk Indonesia di sumber, tonjolkan.",
 			"Sumber bisa berbahasa Jepang, Korea, Mandarin, Inggris, atau bahasa lain: tulis SELURUH hasil (title, content_html, excerpt, meta_description, focus_keyword) dalam {$lang}. Terjemahkan maknanya secara alami, bukan kata per kata. Untuk judul karya (anime, manga, drama, film, lagu, album, game) dan nama grup/brand pakai nama resmi internasional (Inggris) bila ada; bila tidak ada, pakai romanisasi (romaji untuk Jepang, romanisasi resmi/yang umum dipakai fans untuk Korea, pinyin untuk Mandarin). Tulis judul aslinya dalam kurung sekali saja bila membantu. Nama orang ditulis dalam huruf Latin sesuai ejaan resmi/umum. Tags memakai huruf Latin, bukan huruf Jepang/Korea/Mandarin.",
 			"JANGAN mengarang pengalaman pribadi, hands-on, atau opini seolah-olah penulis sudah mencoba produk/menonton/memainkan sesuatu.",
+			"JANGAN menulis kalimat tentang sumber atau kekurangan informasinya, misalnya \"sumber tidak menjelaskan…\", \"materi pengumuman tidak menyebut…\", \"informasi yang tersedia belum mencakup…\", \"belum ada keterangan soal…\", atau menyarankan pembaca mengecek rilis aslinya. Dokumen yang kamu terima bisa saja hanya potongan dari rilis lengkap, jadi kamu tidak tahu apa yang tidak dijelaskan rilis. Bila suatu detail (cara kerja, harga, platform, jadwal, ketentuan) tidak ada di dokumen, lewati saja tanpa menyinggungnya. Pengecualian satu-satunya: di bagian analisis penutup boleh menyebut satu hal yang memang masih ditunggu pembaca Indonesia (mis. harga atau rilis resmi di Indonesia) dalam satu kalimat.",
+			"Panjang artikel mengikuti banyaknya fakta di sumber. Bila fakta sudah habis sebelum panjang target, akhiri artikel; jangan menambah paragraf pengisi, pengulangan, atau penjelasan umum yang tidak ada di sumber.",
 			"Format content_html hanya memakai tag: <p>, <h2>, <h3>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <a>. Jangan menulis <h1> dan jangan mengulang judul di dalam konten.",
 			"title: judul menarik dan jelas, maksimal ±65 karakter, tanpa clickbait.",
 			"image_query: 2–6 kata BAHASA INGGRIS untuk mencari foto yang relevan (nama produk/judul/franchise resmi + jenis gambar, misalnya 'Nintendo Switch 2 console' atau 'Gundam GQuuuuuuX key visual'). image_alt: deskripsi singkat gambar dalam bahasa artikel untuk teks alt, mengandung focus_keyword bila wajar.",
@@ -683,6 +697,7 @@ class GWP_Ajax {
 			'slug'             => self::seo_slug( (string) ( $res['slug'] ?? '' ), (string) ( $res['focus_keyword'] ?? '' ), (string) ( $res['title'] ?? '' ) ),
 			'internal_links'   => $n_links,
 			'seo_warn'         => self::seo_check( $res, $content, $length ),
+			'source_warn'      => $thin_src ? 'Sumber hanya ±' . $src_words . ' kata, jadi artikelnya sengaja dibuat pendek. Kemungkinan halaman asli tidak terbaca lengkap (mis. hanya ringkasan feed RSS). Buka halaman sumbernya, salin isinya lewat Tempel teks, lalu parafrase ulang.' : '',
 			'tags'             => array_values( $tags ),
 			'image_query'      => sanitize_text_field( $res['image_query'] ?? '' ),
 			'image_alt'        => sanitize_text_field( $res['image_alt'] ?? '' ),

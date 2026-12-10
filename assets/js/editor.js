@@ -97,6 +97,7 @@
 			return applyRssPage(d, it);
 		}).then(function () {
 			state.pageFail = '';
+			state.weak = '';
 			var warn = state.thinWarn || state.viaAI;
 			status('Halaman berhasil diambil. Rilis siap: ' + sourceSummary() + thinNote(), warn ? 'warn' : 'ok');
 			$go.prop('disabled', !state.sources.length);
@@ -471,6 +472,8 @@
 				+ (state.retryItem ? ' <button type="button" class="button button-small gwp-retry-page">↻ Coba lagi</button>' : '')
 				+ '<br>Bila tetap gagal: buka linknya, salin isi artikel ke <strong>Tempel teks</strong>, atau simpan sebagai PDF lalu upload.';
 		}
+		// Catatan hanya ditampilkan sekali, tapi tanda "sumber lemah" disimpan untuk parafrase otomatis.
+		if (state.pageFail) { state.weak = 'fail'; }
 		state.viaAI = null;
 		state.pageFail = '';
 		return out;
@@ -485,6 +488,7 @@
 		if (!state.thinWarn) { return v; }
 		var n = state.thinWarn;
 		state.thinWarn = 0;
+		if (!state.weak) { state.weak = 'thin'; }
 		return v + '<br>⚠ Dari halaman web hanya terbaca ±' + n + ' kata (halaman dimuat dengan JavaScript atau dibatasi). Buka halamannya, salin isi artikel, lalu tambahkan lewat <strong>Tempel teks</strong> di atas, atau simpan sebagai PDF lalu upload.';
 	}
 
@@ -834,8 +838,11 @@
 	function autoParaphrase() {
 		if (!GWP.autoParaphrase || !state.inboxId || state.busy || $go.prop('disabled')) { return; }
 		var $st = $status;
-		if (state.pageFail) {
-			$st.append('<br><strong>Parafrase otomatis ditunda</strong> karena halaman sumber gagal dibuka. Klik ↻ Coba lagi (parafrase berjalan otomatis bila berhasil) atau <strong>Parafrase &amp; isi editor</strong> untuk memakai ringkasan feed.');
+		// Halaman sumber gagal dibuka / hanya terbaca sedikit: jangan tulis artikel otomatis dari ringkasan feed.
+		if (state.pageFail || state.weak) {
+			$st.append(state.weak === 'thin'
+				? '<br><strong>Parafrase otomatis ditunda</strong> karena isi halaman sumber hanya terbaca sedikit. Tambahkan isi lengkapnya lewat <strong>Tempel teks</strong> atau upload PDF, lalu klik <strong>Parafrase &amp; isi editor</strong>.'
+				: '<br><strong>Parafrase otomatis ditunda</strong> karena halaman sumber gagal dibuka. Klik ↻ Coba lagi (parafrase berjalan otomatis bila berhasil) atau <strong>Parafrase &amp; isi editor</strong> untuk memakai ringkasan feed.');
 			return;
 		}
 		$st.append('<br>▶ Memulai parafrase otomatis…');
@@ -1147,6 +1154,7 @@
 		var vids = (d.content.match(/youtube\.com\/watch\?v=/g) || []).length;
 		if (vids) { notes.push(vids + ' video YouTube disematkan.'); }
 		if (d.internal_links) { notes.push(d.internal_links + ' link internal ke artikel ' + (GWP.brand || 'situs') + ' disisipkan.'); }
+		if (d.source_warn) { notes.unshift('⚠ ' + d.source_warn); }
 		if (d.seo_warn && d.seo_warn.length) { notes.push('SEO: ' + d.seo_warn.join(' ')); }
 		$('#gwp_todo').prop('hidden', !notes.length).text(notes.join(' '));
 		$('#gwp_embargo').remove();

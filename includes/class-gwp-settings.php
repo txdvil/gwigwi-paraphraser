@@ -12,6 +12,7 @@ class GWP_Settings {
 			'provider'        => 'gemini',
 			'api_key'         => '',
 			'claude_api_key'  => '',
+			'claude_base_url' => '',
 			'claude_model'    => 'claude-sonnet-5-5',
 			'claude_fallback_model' => 'claude-haiku-5-5',
 			'model'           => 'gemini-3.8-flash',
@@ -197,6 +198,12 @@ class GWP_Settings {
 		$out['claude_api_key']  = '' === $ck ? $old['claude_api_key'] : $ck;
 		if ( ! empty( $in['claude_api_key_clear'] ) ) {
 			$out['claude_api_key'] = '';
+		}
+		if ( isset( $in['claude_base_url'] ) ) {
+			$bu                     = trim( esc_url_raw( $in['claude_base_url'], array( 'https' ) ) );
+			$out['claude_base_url'] = ( '' === $bu || false !== stripos( $bu, 'api.anthropic.com' ) ) ? '' : untrailingslashit( $bu );
+		} else {
+			$out['claude_base_url'] = $old['claude_base_url'] ?? '';
 		}
 		$cm                            = isset( $in['claude_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in['claude_model'] ) : '';
 		$out['claude_model']           = $cm ? $cm : $d['claude_model'];
@@ -390,6 +397,13 @@ class GWP_Settings {
 								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[claude_api_key_clear]" value="1"> Hapus key</label>
 							<?php endif; ?>
 							<p class="description">Buat key di <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>. Tagihan API terpisah dari langganan Claude (Pro/Max): isi saldo kredit di Console → Billing.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_claude_base">Base URL</label></th>
+						<td>
+							<input type="url" id="gwp_claude_base" name="<?php echo esc_attr( $n ); ?>[claude_base_url]" value="<?php echo esc_attr( $o['claude_base_url'] ?? '' ); ?>" class="regular-text" placeholder="https://api.anthropic.com (kosong = resmi)">
+							<p class="description">Kosongkan untuk API resmi Anthropic. Isi bila memakai router yang mendukung format Anthropic Messages (<code>/v1/messages</code>), mis. <code>https://router.classai.id</code>. Nama model mengikuti router (mis. <code>claude-opus-5.5</code>); pencarian web &amp; baca URL Claude mungkin tidak tersedia, plugin memakai Gemini sebagai cadangan. Sesuaikan harga per token di bawah agar laporan biaya akurat.</p>
 						</td>
 					</tr>
 					<tr>

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.55.5
+Stable tag: 1.55.6
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.55.6 =
+* Pengaturan baru **Base URL** di Claude API: bisa diarahkan ke router yang kompatibel format Anthropic Messages (mis. https://router.classai.id). Kosong = API resmi Anthropic.
 
 = 1.55.5 =
 * Kotak Masuk dibatasi total 100 rilis (email + RSS). Email tidak pernah dibuang: bila lebih dari 100, sisanya mengantre. Saat penuh, rilis RSS terlama yang disingkirkan. Angka notifikasi menu kini sama dengan isi daftar (kecuali ada email yang mengantre).

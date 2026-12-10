@@ -12,6 +12,21 @@ class GWP_Claude {
 	const BASE    = 'https://api.anthropic.com/v1/';
 	const VERSION = '2023-06-01';
 
+	/** Alamat API (dengan /v1/). Default API resmi Anthropic; bisa diganti router yang kompatibel. */
+	public static function base() {
+		$u = trim( (string) GWP_Settings::get( 'claude_base_url' ) );
+		if ( '' === $u ) {
+			return self::BASE;
+		}
+		$u = untrailingslashit( $u );
+		return ( preg_match( '~/v1$~', $u ) ? $u : $u . '/v1' ) . '/';
+	}
+
+	/** True bila memakai API resmi Anthropic. */
+	public static function is_official() {
+		return self::BASE === self::base();
+	}
+
 	public static function generate( $parts, $system, $schema = null, $temperature = null ) {
 		$key   = GWP_Settings::get( 'claude_api_key' );
 		$model = GWP_AI::helper_model( 'claude' );
@@ -133,7 +148,7 @@ class GWP_Claude {
 		foreach ( $models as $m ) {
 			$body['model'] = $m;
 			for ( $try = 0; $try <= count( $delays ); $try++ ) {
-				$res = wp_remote_post( self::BASE . 'messages', array(
+				$res = wp_remote_post( self::base() . 'messages', array(
 					'timeout' => 240,
 					'headers' => array_merge( array(
 						'content-type'      => 'application/json',
@@ -328,7 +343,7 @@ class GWP_Claude {
 		if ( ! $key ) {
 			return new WP_Error( 'gwp_no_key', 'Simpan API key Claude dulu.' );
 		}
-		$res = wp_remote_get( self::BASE . 'models?limit=100', array(
+		$res = wp_remote_get( self::base() . 'models?limit=100', array(
 			'timeout' => 30,
 			'headers' => array(
 				'x-api-key'         => $key,

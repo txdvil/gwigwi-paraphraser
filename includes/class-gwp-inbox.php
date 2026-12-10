@@ -80,6 +80,9 @@ class GWP_Inbox {
 
 	const RSS_CAP = 100;
 
+	/** Batas item yang ditampilkan di halaman Kotak Masuk (badge menghitung semua). */
+	const MAX_LIST = 1000;
+
 	/**
 	 * Batasi rilis RSS yang belum diproses: hanya RSS_CAP terbaru yang dipertahankan; yang lebih lama
 	 * ditandai kedaluwarsa (hilang dari Kotak Masuk). Rilis dari email tidak ikut dihitung.
@@ -181,7 +184,7 @@ class GWP_Inbox {
 	}
 
 	public static function dashboard_widget( $limit = 10 ) {
-		$limit = is_numeric( $limit ) ? max( 1, min( 100, (int) $limit ) ) : 10; // dipanggil WP dengan argumen lain
+		$limit = is_numeric( $limit ) ? max( 1, min( self::MAX_LIST, (int) $limit ) ) : 10; // dipanggil WP dengan argumen lain
 		echo '<div class="gwp-dw-toolbar">';
 		echo '<button type="button" class="button button-small gwp-dw-refresh" title="Muat ulang daftar rilis">↻ Muat ulang</button>';
 		echo '<span class="gwp-dw-updated">Diperbarui ' . esc_html( wp_date( 'H:i' ) ) . '</span>';
@@ -197,7 +200,7 @@ class GWP_Inbox {
 	public static function ajax_widget() {
 		self::guard();
 		ob_start();
-		self::widget_body( isset( $_POST['limit'] ) ? max( 1, min( 100, (int) $_POST['limit'] ) ) : 10 ); // phpcs:ignore
+		self::widget_body( isset( $_POST['limit'] ) ? max( 1, min( self::MAX_LIST, (int) $_POST['limit'] ) ) : 10 ); // phpcs:ignore
 		if ( class_exists( 'GWP_YouTube' ) ) {
 			GWP_YouTube::widget_html();
 		}
@@ -1399,7 +1402,7 @@ class GWP_Inbox {
 	 * Diurutkan ulang di PHP agar tidak terpengaruh plugin pengurut post (mis. Post Types Order).
 	 */
 	private static function new_items( $limit ) {
-		$args                     = self::new_args( 200 );
+		$args                     = self::new_args( max( 200, (int) $limit ) );
 		$args['suppress_filters'] = true;
 		$posts                    = get_posts( $args );
 		$ts                       = array();

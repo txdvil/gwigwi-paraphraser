@@ -105,7 +105,7 @@ class GWP_Admin_Menu {
 			<p class="description">Rilis dari Gmail dan RSS yang belum diproses (<?php echo (int) GWP_Inbox::days(); ?> hari terakhir), plus draft dari video YouTube. Klik <strong>Proses rilis</strong> untuk membuka editor.</p>
 			<div id="gwp_inbox_widget" class="postbox" style="max-width:980px;margin-top:12px">
 				<div class="inside" style="margin:0;padding:0">
-					<?php GWP_Inbox::dashboard_widget( 150 ); ?>
+					<?php GWP_Inbox::dashboard_widget( GWP_Inbox::MAX_LIST ); ?>
 				</div>
 			</div>
 		</div>

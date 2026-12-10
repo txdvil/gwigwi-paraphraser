@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.55.3
+Stable tag: 1.55.4
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.55.4 =
+* Perbaikan: halaman Kotak Masuk kini menampilkan semua rilis yang belum diproses (sebelumnya dipotong 100), sehingga angka chip "Semua" dan per label cocok dengan angka notifikasi di menu.
 
 = 1.55.3 =
 * Info Content Planner di bilah atas kini selalu tampil: progres hari ini, atau "tidak ada rencana hari ini · N rencana besok / mulai <hari, tanggal>", "Rencana sudah lewat · buat rencana baru", atau "Planner belum dibuat".

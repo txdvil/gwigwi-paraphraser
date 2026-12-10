@@ -355,7 +355,9 @@ class GWP_Rss {
 			$st['added']++;
 		}
 		self::save_status( $feed['id'], $st );
-		self::translate_titles();
+		if ( 'auto' === self::tr_mode() ) {
+			self::translate_titles(); // mode lain: diterjemahkan saat Kotak Masuk dibuka / saat diklik.
+		}
 		if ( $st['added'] && class_exists( 'GWP_Inbox' ) ) {
 			GWP_Inbox::enforce_cap(); // Kotak Masuk: hanya 100 rilis RSS terbaru.
 		}
@@ -491,7 +493,16 @@ class GWP_Rss {
 	}
 
 	/** Ada judul yang belum diterjemahkan? Jadwalkan terjemahan di latar belakang (dipanggil saat Kotak Masuk ditampilkan). */
+	/** Mode terjemahan judul: auto / open / manual. */
+	public static function tr_mode() {
+		$m = (string) GWP_Settings::get( 'rss_tr_mode' );
+		return in_array( $m, array( 'auto', 'open', 'manual' ), true ) ? $m : 'open';
+	}
+
 	public static function maybe_translate_later() {
+		if ( 'auto' !== self::tr_mode() ) {
+			return false; // tidak menjadwalkan terjemahan di latar belakang.
+		}
 		if ( wp_next_scheduled( 'gwp_rss_translate' ) || get_transient( 'gwp_rss_tr_lock' ) ) {
 			return false;
 		}
@@ -627,7 +638,11 @@ class GWP_Rss {
 				delete_post_meta( $id, '_gwp_tr_tries' );
 			}
 		}
-		$done = self::translate_titles( 1 );
+		$one  = isset( $_POST['id'] ) ? (int) $_POST['id'] : 0; // phpcs:ignore — "Terjemahkan" satu judul
+		if ( $one ) {
+			delete_post_meta( $one, '_gwp_tr_tries' );
+		}
+		$done = $one ? self::translate_titles( 1, array( $one ) ) : self::translate_titles( 1 );
 		$st   = get_option( 'gwp_rss_tr_status', array() );
 		wp_send_json_success( array(
 			'done'      => $done,
@@ -637,11 +652,14 @@ class GWP_Rss {
 		) );
 	}
 
-	public static function translate_titles( $max_batches = 0 ) {
+	public static function translate_titles( $max_batches = 0, $only_ids = array() ) {
 		if ( ! class_exists( 'GWP_AI' ) || ! GWP_AI::has_key() ) {
 			return 0;
 		}
 		$todo = self::untranslated();
+		if ( $only_ids ) {
+			$todo = array_intersect_key( $todo + self::untranslated( true ), array_flip( array_map( 'intval', (array) $only_ids ) ) ); // tombol per judul
+		}
 		if ( $max_batches ) {
 			$todo = array_slice( $todo, 0, 20 * $max_batches, true );
 		}

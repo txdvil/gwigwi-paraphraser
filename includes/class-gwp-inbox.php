@@ -213,7 +213,9 @@ class GWP_Inbox {
 			$gwp_left = count( GWP_Rss::untranslated() );
 			$gwp_fail = count( GWP_Rss::untranslated( true ) );
 			$gwp_st   = get_option( 'gwp_rss_tr_status', array() );
-			if ( $gwp_left ) {
+			if ( $gwp_left && 'manual' === GWP_Rss::tr_mode() ) {
+				echo '<p class="gwp-tr-manual" style="margin:0;padding:6px 12px;background:#f6f7f7;font-size:12px;color:#50575e">🌐 ' . (int) $gwp_left . ' judul berbahasa asing belum diterjemahkan. <button type="button" class="button-link gwp-tr-all">Terjemahkan semua</button> <span class="gwp-tr-msg"></span></p>';
+			} elseif ( $gwp_left ) {
 				echo '<p class="gwp-tr-pending" data-left="' . (int) $gwp_left . '" style="margin:0;padding:6px 12px;background:#f0f6fc;font-size:12px;color:#2271b1">⏳ Menerjemahkan ' . (int) $gwp_left . ' judul berbahasa asing… <span class="gwp-tr-msg"></span></p>';
 			} elseif ( $gwp_fail ) {
 				echo '<p class="gwp-tr-failed" style="margin:0;padding:6px 12px;background:#fcf9e8;font-size:12px;color:#8a5a00">⚠ ' . (int) $gwp_fail . ' judul belum bisa diterjemahkan' . ( ! empty( $gwp_st['error'] ) ? ' (' . esc_html( $gwp_st['error'] ) . ')' : '' ) . '. <button type="button" class="button-link gwp-tr-retry">Terjemahkan ulang</button></p>';
@@ -257,6 +259,8 @@ class GWP_Inbox {
 			echo '<a class="gwp-dw-subj" href="' . esc_url( admin_url( 'post-new.php?gwp_inbox=' . (int) $it['id'] ) ) . '"' . ( $it['subject_orig'] ? ' title="' . esc_attr( $it['subject_orig'] ) . '"' : '' ) . '>' . esc_html( $it['subject'] ) . '</a>';
 			if ( $it['subject_orig'] ) {
 				echo '<div class="gwp-dw-orig" style="font-size:11px;color:#8c8f94;line-height:1.4">' . esc_html( $it['subject_orig'] ) . '</div>';
+			} elseif ( class_exists( 'GWP_Rss' ) && GWP_Rss::is_cjk( $it['subject'] ) ) {
+				echo '<button type="button" class="button-link gwp-tr-one" style="font-size:11px">🌐 Terjemahkan judul</button>';
 			}
 			echo '<div class="gwp-dw-meta">' . esc_html( trim( $from ? $from : 'Tanpa pengirim' ) ) . ' · <span title="' . esc_attr( $it['date_full'] ) . '">' . esc_html( $it['date'] ) . '</span> <span class="gwp-dw-tags">' . esc_html( self::tags( $it ) ) . '</span></div>';
 			if ( $it['published'] ) {
@@ -366,6 +370,20 @@ class GWP_Inbox {
 				if ($('#gwp_inbox_widget .gwp-tr-pending').length) { trRun(false); }
 			}
 			$(trWatch);
+			// Mode manual: "Terjemahkan semua" (batch berulang sampai habis) atau satu judul.
+			$(document).on('click', '#gwp_inbox_widget .gwp-tr-all', function () {
+				$(this).closest('p').html('⏳ Menerjemahkan judul… <span class="gwp-tr-msg"></span>').attr('class', 'gwp-tr-pending');
+				trRounds = 0; trRun(false);
+			});
+			$(document).on('click', '#gwp_inbox_widget .gwp-tr-one', function () {
+				var $b = $(this).prop('disabled', true).text('⏳ Menerjemahkan…');
+				$.post(ajaxurl, { action: 'gwp_rss_translate_now', nonce: nonce, id: $b.closest('li').data('id') })
+					.done(function (r) {
+						if (r && r.success && r.data.done) { refresh(false); return; }
+						$b.prop('disabled', false).text('🌐 Gagal' + (r && r.data && (r.data.error || r.data.message) ? ': ' + (r.data.error || r.data.message) : '') + ' — coba lagi');
+					})
+					.fail(function () { $b.prop('disabled', false).text('🌐 Gagal — coba lagi'); });
+			});
 			$(document).on('click', '#gwp_inbox_widget .gwp-tr-retry', function () {
 				$(this).closest('p').html('⏳ Menerjemahkan ulang…').attr('class', 'gwp-tr-pending');
 				trRounds = 0; trRun(true);

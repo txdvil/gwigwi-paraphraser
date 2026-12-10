@@ -83,6 +83,7 @@ class GWP_Settings {
 			'yt_embed_key'    => '',
 			'yt_body_embed'   => 0,
 			'rss_feeds'       => array(),
+			'rss_tr_mode'     => 'open', // terjemahan judul: auto (latar belakang) / open (saat Kotak Masuk dibuka) / manual (klik).
 		);
 	}
 
@@ -319,6 +320,8 @@ class GWP_Settings {
 		}
 
 		// Sumber RSS (baris tabel; kosong = semua feed dihapus).
+		$trm                = isset( $in['rss_tr_mode'] ) ? sanitize_key( $in['rss_tr_mode'] ) : (string) ( $old['rss_tr_mode'] ?? 'open' );
+		$out['rss_tr_mode'] = in_array( $trm, array( 'auto', 'open', 'manual' ), true ) ? $trm : 'open';
 		$out['rss_feeds'] = isset( $in['rss_present'] ) ? GWP_Rss::sanitize_feeds( $in['rss'] ?? array() ) : ( is_array( $old['rss_feeds'] ?? null ) ? $old['rss_feeds'] : array() );
 		return $out;
 	}
@@ -749,6 +752,13 @@ class GWP_Settings {
 				<h2>Sumber RSS</h2>
 				<p>Plugin memeriksa feed RSS <strong>setiap jam</strong>. Item yang cocok dengan kata kunci/kategori masuk ke <strong>Kotak Masuk</strong> (editor &amp; Dashboard) dengan badge sesuai label feed. Saat diproses, halaman aslinya diambil utuh (teks, gambar, video). Hanya item <?php echo (int) GWP_Inbox::days(); ?> hari terakhir yang diambil.</p>
 				<input type="hidden" name="<?php echo esc_attr( $n ); ?>[rss_present]" value="1">
+				<p><strong>Terjemahan judul asing</strong> (Jepang/Korea/Mandarin → Inggris, memakai AI):
+					<select name="<?php echo esc_attr( $n ); ?>[rss_tr_mode]">
+						<option value="open" <?php selected( $o['rss_tr_mode'], 'open' ); ?>>Saat Kotak Masuk dibuka (disarankan)</option>
+						<option value="manual" <?php selected( $o['rss_tr_mode'], 'manual' ); ?>>Manual — klik "Terjemahkan" bila perlu</option>
+						<option value="auto" <?php selected( $o['rss_tr_mode'], 'auto' ); ?>>Otomatis di latar belakang setelah RSS ditarik</option>
+					</select>
+					<br><span class="description">Menarik RSS tidak memakai AI. Biaya AI hanya untuk terjemahan judul: "Saat dibuka" hanya menerjemahkan bila Kotak Masuk dibuka; "Manual" hanya bila Anda klik.</span></p>
 				<table class="widefat gwp-rss-table" id="gwp_rss_table">
 					<thead><tr><th style="width:24px">Aktif</th><th>Feed</th><th>Saringan</th><th style="width:90px"></th></tr></thead>
 					<tbody>

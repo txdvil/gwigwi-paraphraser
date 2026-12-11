@@ -24,7 +24,7 @@ class GWP_Sync {
 			'price_claude_in', 'price_claude_out', 'price_claude_search',
 			'price_claude_helper_in', 'price_claude_helper_out', 'price_gemini_helper_in', 'price_gemini_helper_out',
 			'price_router_in', 'price_router_out',
-			'serper_api_key', 'brave_api_key',
+			'serper_api_key', 'brave_api_key', 'jina_api_key',
 		);
 	}
 

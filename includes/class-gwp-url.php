@@ -69,6 +69,14 @@ class GWP_Url {
 
 	private static function fetch_full_raw( $url, $no_ai ) {
 		$r = self::fetch( $url );
+		// Diblokir anti-bot atau isi tidak ditemukan/tipis: coba pembaca halaman (browser di server pihak ketiga) sebelum AI.
+		if ( is_wp_error( $r ) || ( 'html' === ( $r['type'] ?? '' ) && ! empty( $r['thin'] ) ) ) {
+			$rd = self::via_reader( $url );
+			if ( is_array( $rd ) && (int) $rd['words'] > ( is_wp_error( $r ) ? 0 : (int) ( $r['words'] ?? 0 ) + 20 ) ) {
+				$rd['why'] = is_wp_error( $r ) ? preg_replace( '/\s*Simpan halaman.*$/s', '', $r->get_error_message() ) : 'halaman hanya terbaca ±' . (int) $r['words'] . ' kata.';
+				$r         = $rd;
+			}
+		}
 		// Diblokir situs (anti-bot) atau hanya terbaca sedikit: minta AI membuka halamannya
 		// (Claude web fetch / Gemini URL context mengambil halaman dari server mereka sendiri).
 		$blocked = is_wp_error( $r );
@@ -107,6 +115,78 @@ class GWP_Url {
 			return $r;
 		}
 		return 'html' === ( $r['type'] ?? '' ) ? self::recover_videos( $r ) : $r;
+	}
+
+	/**
+	 * Baca halaman lewat layanan pembaca yang membuka halaman dengan browser sungguhan:
+	 * Jina Reader (HTML hasil render → parser biasa, gambar ikut terbaca), lalu Serper Scrape (teks saja).
+	 * @return array|WP_Error
+	 */
+	public static function via_reader( $url ) {
+		$errs = array();
+		$head = array(
+			'X-Return-Format' => 'html',
+			'X-Timeout'       => '25',
+			'Accept'          => 'text/html',
+		);
+		$jk = trim( (string) GWP_Settings::get( 'jina_api_key' ) );
+		if ( $jk ) {
+			$head['Authorization'] = 'Bearer ' . $jk;
+		}
+		$res = wp_remote_get( 'https://r.jina.ai/' . $url, array( 'timeout' => 45, 'headers' => $head, 'limit_response_size' => 8 * 1048576 ) );
+		$code = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
+		if ( 200 === $code ) {
+			$body = (string) wp_remote_retrieve_body( $res );
+			if ( false !== stripos( substr( $body, 0, 5000 ), '<html' ) || false !== stripos( substr( $body, 0, 5000 ), '<body' ) ) {
+				$p = self::parse_html( $body, $url, 'text/html; charset=utf-8' );
+				if ( is_array( $p ) && (int) ( $p['words'] ?? 0 ) >= 60 ) {
+					$p['via'] = 'Jina Reader';
+					return $p;
+				}
+				$errs[] = 'Jina: ' . ( is_wp_error( $p ) ? $p->get_error_message() : 'isi tipis' );
+			} else {
+				$errs[] = 'Jina: jawaban bukan HTML';
+			}
+		} else {
+			$errs[] = 'Jina: ' . ( is_wp_error( $res ) ? $res->get_error_message() : 'HTTP ' . $code . ( 429 === $code ? ' (batas gratis, isi API key Jina)' : '' ) );
+		}
+
+		$sk = trim( (string) GWP_Settings::get( 'serper_api_key' ) );
+		if ( $sk ) {
+			$res  = wp_remote_post( 'https://scrape.serper.dev', array(
+				'timeout' => 45,
+				'headers' => array( 'X-API-KEY' => $sk, 'Content-Type' => 'application/json' ),
+				'body'    => wp_json_encode( array( 'url' => $url ) ),
+			) );
+			$code = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
+			$data = 200 === $code ? json_decode( wp_remote_retrieve_body( $res ), true ) : null;
+			$text = is_array( $data ) ? trim( (string) ( $data['text'] ?? '' ) ) : '';
+			if ( '' !== $text && self::words( $text ) >= 60 ) {
+				$meta = (array) ( $data['metadata'] ?? array() );
+				$text = mb_substr( $text, 0, 30000 );
+				$imgs = array();
+				foreach ( array( 'og:image', 'twitter:image' ) as $k ) {
+					if ( ! empty( $meta[ $k ] ) ) {
+						$imgs[] = esc_url_raw( $meta[ $k ] );
+					}
+				}
+				return array(
+					'type'   => 'html',
+					'url'    => $url,
+					'title'  => sanitize_text_field( $meta['og:title'] ?? ( $meta['title'] ?? '' ) ),
+					'site'   => self::site_name( $url, (string) ( $meta['og:site_name'] ?? '' ) ),
+					'date'   => sanitize_text_field( $meta['article:published_time'] ?? '' ),
+					'text'   => $text,
+					'images' => array_values( array_unique( array_filter( $imgs ) ) ),
+					'videos' => array(),
+					'words'  => self::words( $text ),
+					'thin'   => false,
+					'via'    => 'Serper Scrape',
+				);
+			}
+			$errs[] = 'Serper: ' . ( is_wp_error( $res ) ? $res->get_error_message() : ( 200 === $code ? 'isi tipis' : 'HTTP ' . $code ) );
+		}
+		return new WP_Error( 'gwp_reader', implode( ' | ', $errs ) );
 	}
 
 	/**
@@ -158,7 +238,7 @@ class GWP_Url {
 				$final = $obj->url;
 			}
 		}
-		if ( 403 === $code || 503 === $code ) {
+		if ( 202 === $code || 403 === $code || 503 === $code ) {
 			return new WP_Error( 'gwp_url', 'Situs menolak diakses server (HTTP ' . $code . ', mungkin proteksi anti-bot). Simpan halaman sebagai PDF dari browser (Ctrl+P → Simpan sebagai PDF) lalu upload.' );
 		}
 		if ( $code < 200 || $code >= 300 ) {

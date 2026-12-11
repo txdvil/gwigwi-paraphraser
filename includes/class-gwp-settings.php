@@ -61,6 +61,7 @@ class GWP_Settings {
 			'queue_quiet'     => '',
 			'collage_color'   => '#e50012',
 			'brave_api_key'   => '',
+			'jina_api_key'    => '',
 			'serper_api_key'  => '',
 			'inbox_key'       => '',
 			'inbox_label'     => 'Press Release',
@@ -294,6 +295,11 @@ class GWP_Settings {
 		$out['brave_api_key']   = '' === $bk ? $old['brave_api_key'] : $bk;
 		if ( ! empty( $in['brave_api_key_clear'] ) ) {
 			$out['brave_api_key'] = '';
+		}
+		$jk                  = isset( $in['jina_api_key'] ) ? trim( sanitize_text_field( $in['jina_api_key'] ) ) : '';
+		$out['jina_api_key'] = '' === $jk ? (string) ( $old['jina_api_key'] ?? '' ) : $jk;
+		if ( ! empty( $in['jina_api_key_clear'] ) ) {
+			$out['jina_api_key'] = '';
 		}
 		if ( ! empty( $in['inbox_key_new'] ) ) {
 			$out['inbox_key'] = wp_generate_password( 40, false, false );
@@ -663,6 +669,16 @@ class GWP_Settings {
 								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[brave_api_key_clear]" value="1"> Hapus key</label>
 							<?php endif; ?>
 							<p class="description">Untuk gambar Brave dan riset web (dipakai bila API key Serper kosong). Daftar di <a href="https://api-dashboard.search.brave.com/" target="_blank" rel="noopener">api-dashboard.search.brave.com</a> (ada kredit gratis bulanan).</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_jina_key">API key Jina Reader <span class="description">(opsional)</span></label></th>
+						<td>
+							<input type="password" id="gwp_jina_key" name="<?php echo esc_attr( $n ); ?>[jina_api_key]" class="regular-text" autocomplete="new-password" placeholder="<?php echo ! empty( $o['jina_api_key'] ) ? esc_attr( 'Tersimpan (…' . substr( $o['jina_api_key'], -4 ) . ')' ) : 'jina_...'; ?>">
+							<?php if ( ! empty( $o['jina_api_key'] ) ) : ?>
+								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[jina_api_key_clear]" value="1"> Hapus key</label>
+							<?php endif; ?>
+							<p class="description">Bila situs rilis (mis. PR TIMES) memblokir server, halaman dibuka lewat <a href="https://jina.ai/reader" target="_blank" rel="noopener">Jina Reader</a> (browser di server Jina), lalu Serper Scrape bila ada API key Serper, baru AI. Tanpa key tetap jalan dengan batas gratis ±20 halaman/menit; key gratis dari jina.ai menaikkan batasnya.</p>
 						</td>
 					</tr>
 				</table>

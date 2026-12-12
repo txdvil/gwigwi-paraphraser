@@ -320,10 +320,19 @@ class GWP_Url {
 		// Buang bagian yang bukan isi.
 		$junk = '//script|//style|//noscript|//template|//svg|//form|//button|//nav|//footer|//aside|//header[not(ancestor::article)]'
 			. '|//*[contains(concat(" ",normalize-space(@class)," ")," menu ") or contains(@class,"navbar") or contains(@class,"breadcrumb") or contains(@class,"share") or contains(@class,"social") or contains(@class,"related") or contains(@class,"comment") or contains(@class,"cookie") or contains(@class,"newsletter") or contains(@class,"sidebar") or contains(@class,"advert") or contains(@id,"sidebar") or contains(@id,"footer") or contains(@id,"comments") or contains(@id,"cookie") or @role="navigation" or @aria-hidden="true"]';
+		// Jangan buang pembungkus halaman: <html>/<body> atau elemen yang memuat sebagian besar teks halaman
+		// (mis. ANN memberi <html> class "sidebar-mode-1", situs lain "content-sidebar-wrap").
+		$bodies   = $xp->query( '//body' );
+		$body_len = $bodies && $bodies->length ? mb_strlen( trim( $bodies->item( 0 )->textContent ) ) : 0;
 		foreach ( iterator_to_array( $xp->query( $junk ) ) as $n ) {
-			if ( $n->parentNode ) {
-				$n->parentNode->removeChild( $n );
+			if ( ! $n->parentNode || in_array( strtolower( $n->nodeName ), array( 'html', 'body', 'main', 'article' ), true ) ) {
+				continue;
 			}
+			if ( $body_len > 0 && ! in_array( strtolower( $n->nodeName ), array( 'script', 'style', 'noscript', 'template', 'svg', 'nav', 'footer', 'aside', 'form', 'button' ), true )
+				&& mb_strlen( trim( $n->textContent ) ) > 0.6 * $body_len && $n->getElementsByTagName( 'p' )->length >= 3 ) {
+				continue;
+			}
+			$n->parentNode->removeChild( $n );
 		}
 
 		$main = self::main_node( $xp );

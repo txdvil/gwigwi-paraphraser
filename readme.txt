@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.59.0
+Stable tag: 1.59.1
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.59.1 =
+* Perbaikan: isi halaman tidak terbaca pada situs yang memberi class seperti "sidebar-mode" pada <html>/<body> (mis. Anime News Network): penyaring bagian non-isi tidak lagi membuang pembungkus halaman atau elemen yang memuat sebagian besar teks.
 
 = 1.59.0 =
 * Baru: bila halaman rilis menolak server (anti-bot, mis. PR TIMES) atau isinya tidak terbaca, plugin membukanya lewat **Jina Reader** (browser di server Jina; isi + gambar terbaca seperti biasa), lalu **Serper Scrape** bila ada API key Serper, baru AI. Tanpa API key Jina tetap jalan (batas gratis ±20 halaman/menit); key opsional di tab Gambar.

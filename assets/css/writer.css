@@ -137,3 +137,7 @@
 .gwp-wr-batch { margin: 10px 0 !important; }
 .gwp-wr-from { font-size: 12px; color: #646970; margin: 2px 0 6px; }
 .gwp-seo-ideas-link { margin-left: 4px; align-self: center; }
+
+.gwp-wr-bg-note { margin-left: 14px; color: #646970; font-size: 12px; }
+.gwp-wr-new { display: inline-block; background: #00a32a; color: #fff; border-radius: 3px; padding: 0 6px; font-size: 11px; font-weight: 600; }
+.gwp-wr-ready { border-left-color: #00a32a; }

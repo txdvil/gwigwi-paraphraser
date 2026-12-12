@@ -51,7 +51,7 @@ class GWP_Admin_Menu {
 		self::$hooks['inbox'] = add_menu_page( $title, $title . $badge, self::CAP, self::TOP, array( __CLASS__, 'render_inbox' ), 'dashicons-edit-page', '25.7' );
 		add_submenu_page( self::TOP, 'Kotak Masuk', 'Kotak Masuk' . $badge, self::CAP, self::TOP, array( __CLASS__, 'render_inbox' ) );
 		add_submenu_page( self::TOP, 'Tulis dari Rilis', 'Tulis dari Rilis', self::CAP, 'post-new.php' );
-		self::$hooks['ideas'] = add_submenu_page( self::TOP, 'Ide Artikel', 'Ide Artikel', self::CAP, 'gwp-ideas', array( 'GWP_Writer', 'render' ) );
+		self::$hooks['ideas'] = add_submenu_page( self::TOP, 'Ide Artikel', 'Ide Artikel' . ( class_exists( 'GWP_Ready' ) ? GWP_Ready::badge() : '' ), self::CAP, 'gwp-ideas', array( 'GWP_Writer', 'render' ) );
 		self::$hooks['planner'] = add_submenu_page( self::TOP, 'Content Planner', 'Content Planner', self::CAP, 'gwp-planner', array( 'GWP_Planner', 'render' ) );
 		self::$hooks['seo']   = add_submenu_page( self::TOP, 'Peluang SEO', 'Peluang SEO', self::CAP, 'gwp-seo', array( 'GWP_Gsc', 'render' ) );
 		self::$hooks['report'] = add_submenu_page( self::TOP, 'Laporan SEO', 'Laporan SEO', self::CAP, 'gwp-report', array( 'GWP_Report', 'render' ) );

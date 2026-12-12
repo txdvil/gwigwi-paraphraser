@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.59.1
+Stable tag: 1.60.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,14 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.60.0 =
+* Baru: tab **Draft siap** di Ide Artikel: draft dari Ide Artikel / Content Planner yang selesai ditulis di latar belakang (dengan jumlah penanda [CEK]/[TAMBAHKAN], gambar unggulan, tombol Buka draft & Pratinjau). Draft keluar dari daftar setelah diterbitkan.
+* Baru: pemberitahuan saat draft siap di halaman admin mana pun (pop-up kanan bawah lewat WordPress Heartbeat), notifikasi browser (opsional, tombol "Aktifkan notifikasi browser"), dan angka di menu Ide Artikel.
+* Keterangan bahwa outline & draft berjalan di server dan halaman boleh ditutup.
+* Draft lebih sedikit penanda [CEK] dan tanpa kalimat "perlu diverifikasi/belum tersedia": detail yang tidak ada di sumber dilewati, [CEK] maks. 3 klaim penting; AI dilarang menyebut proses riset di teks atau judul.
+* Draft tentang anime kini memakai data CPT Anime (Autonime) sebagai fakta terverifikasi: judul Inggris, mulai tayang, episode, skor, genre/studio, sinopsis.
+* Listicle anime tidak lagi mewajibkan studio/episode/platform untuk tiap item bila datanya tidak ada.
 
 = 1.59.1 =
 * Perbaikan: isi halaman tidak terbaca pada situs yang memberi class seperti "sidebar-mode" pada <html>/<body> (mis. Anime News Network): penyaring bagian non-isi tidak lagi membuang pembungkus halaman atau elemen yang memuat sebagian besar teks.

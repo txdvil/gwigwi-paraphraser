@@ -3,7 +3,8 @@
 	'use strict';
 
 	var items = [];
-	var filter = 'all';
+	var ready = []; // draft yang sudah selesai ditulis (tab "Draft siap")
+	var filter = /[?&]tab=ready\b/.test(location.search) ? 'ready' : 'all';
 	var polling = {}; // id ide → job
 
 	function post(action, data) {
@@ -58,11 +59,13 @@
 	}
 
 	var STATUS_LABEL = { idea: 'Ide', outlined: 'Outline siap', drafted: 'Draft dibuat' };
-	var BUSY_LABEL = { outline: 'Riset web & menyusun outline…', draft: 'Menulis draft…' };
+	var BUSY_LABEL = { outline: 'Riset web & menyusun outline… (berjalan di server)', draft: 'Menulis draft… (berjalan di server, boleh tinggalkan halaman ini)' };
 
 	function load() {
 		return post('gwp_wr_list').then(function (d) {
 			items = d.items || [];
+			ready = d.ready || [];
+			readyCount(d.unseen);
 			render();
 			// Proses yang masih berjalan (mis. setelah halaman dimuat ulang): pantau daftarnya.
 			if (items.some(function (x) { return x.busy && !polling[x.id]; })) {
@@ -143,8 +146,53 @@
 		if (!batchBar.scrolled) { batchBar.scrolled = true; $b[0].scrollIntoView({ block: 'start' }); }
 	}
 
+	function readyCount(unseen) {
+		var n = ready.length;
+		$('.gwp-wr-ready-n').html(n ? '(' + n + (unseen ? ', <strong>' + unseen + ' baru</strong>' : '') + ')' : '');
+		if (window.GWPReadyShow) { window.GWPReadyShow([], unseen || 0); }
+	}
+
+	function markSeen() {
+		if (!window.GWPReady || !ready.some(function (r) { return !r.seen; })) { return; }
+		$.post(GWPW.ajax, { action: 'gwp_ready_seen', nonce: window.GWPReady.nonce }).done(function (r) {
+			ready.forEach(function (x) { x.seen = true; });
+			readyCount(r && r.data ? r.data.unseen : 0);
+		});
+	}
+
+	function renderReady($l) {
+		$('#gwp_wr_match').text('');
+		if (!ready.length) {
+			$l.append('<p class="description">Belum ada draft yang menunggu. Draft dari Ide Artikel dan Content Planner muncul di sini setelah selesai ditulis, dan hilang dari daftar ini setelah diterbitkan.</p>');
+			return;
+		}
+		ready.forEach(function (r) {
+			var $c = $('<div class="gwp-wr-card gwp-wr-ready">');
+			var head = '<span class="gwp-wr-fmt">' + (r.status === 'draft' ? 'Draft' : esc(r.status)) + '</span> ' +
+				(r.seen ? '' : '<span class="gwp-wr-new">Baru</span> ') +
+				'<span class="description">selesai ' + esc(r.time) + ' · ' + esc(r.ago) + '</span>';
+			$c.append('<div class="gwp-wr-head">' + head + '</div>');
+			var $row = $('<div style="display:flex;gap:12px;align-items:flex-start;margin-top:6px">');
+			if (r.thumb) { $row.append('<img src="' + esc(r.thumb) + '" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:4px">'); }
+			var info = '<div><strong style="font-size:15px">' + esc(r.title) + '</strong>';
+			var flags = [];
+			if (r.cek) { flags.push(r.cek + ' penanda [CEK]'); }
+			if (r.todo) { flags.push(r.todo + ' penanda [TAMBAHKAN]'); }
+			if (!r.thumb) { flags.push('belum ada gambar unggulan'); }
+			if (flags.length) { info += '<div style="color:#996800;margin-top:4px">⚠ ' + esc(flags.join(' · ')) + '</div>'; }
+			if (r.note) { info += '<div class="description" style="margin-top:4px">' + esc(r.note) + '</div>'; }
+			info += '<p style="margin:8px 0 0"><a class="button button-primary" href="' + esc(r.edit_url) + '">Buka draft</a> ' +
+				(r.view_url ? '<a class="button" target="_blank" href="' + esc(r.view_url) + '">Pratinjau</a>' : '') + '</p></div>';
+			$row.append(info);
+			$c.append($row);
+			$l.append($c);
+		});
+		markSeen();
+	}
+
 	function render() {
 		var $l = $('#gwp_wr_list').empty();
+		if (filter === 'ready') { renderReady($l); return; }
 		batchBar();
 		var list = items.filter(function (x) { return (!batch || x.batch === batch) && (filter === 'all' || x.status === filter) && metricOk(x); });
 		list = sortList(list);
@@ -275,6 +323,12 @@
 			});
 		}).then(function (r) {
 			delete polling[id];
+			if (op === 'draft' && r.edit_url && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+				try {
+					var n = new Notification('Draft siap', { body: r.title || '', tag: 'gwp-ready-' + (r.post_id || '') });
+					n.onclick = function () { window.focus(); window.location.href = r.edit_url; };
+				} catch (e) {}
+			}
 			if (op === 'draft' && r.edit_url) {
 				status('✓ Draft "' + esc(r.title || '') + '" dibuat dan dihapus dari daftar ide: ' + r.cek + ' penanda [CEK], ' + r.todo + ' penanda [TAMBAHKAN]. Tambahkan gambar unggulan sebelum terbit. <a class="button button-small" href="' + esc(r.edit_url) + '" target="_blank">Buka draft</a>' + (r.note ? ' ' + esc(r.note) : ''), 'ok');
 				window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -288,6 +342,17 @@
 	}
 
 	$(function () {
+		if (filter === 'ready') {
+			$('.gwp-wr-filter button').removeClass('is-active').filter('[data-f="ready"]').addClass('is-active');
+		}
+		if ('Notification' in window && Notification.permission === 'default') {
+			$('#gwp_wr_notify').show().on('click', function () {
+				var $b = $(this);
+				Notification.requestPermission().then(function (p) {
+					$b.replaceWith(p === 'granted' ? '<span class="description">Notifikasi browser aktif.</span>' : '<span class="description">Notifikasi browser ditolak; pemberitahuan tetap muncul di halaman admin.</span>');
+				});
+			});
+		}
 		load();
 
 		$('#gwp_wr_go').on('click', function () {

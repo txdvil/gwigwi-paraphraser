@@ -164,7 +164,10 @@ class GWP_Writer {
 			<div class="gwp-wr-filter">
 				<button type="button" class="button-link is-active" data-f="all">Semua</button> ·
 				<button type="button" class="button-link" data-f="idea">Ide</button> ·
-				<button type="button" class="button-link" data-f="outlined">Outline siap</button>
+				<button type="button" class="button-link" data-f="outlined">Outline siap</button> ·
+				<button type="button" class="button-link" data-f="ready">Draft siap <span class="gwp-wr-ready-n"></span></button>
+				<span class="gwp-wr-bg-note">⏳ Outline &amp; draft diproses di server: halaman ini boleh ditutup, Anda diberi tahu di halaman admin mana pun saat draft siap.
+					<button type="button" class="button-link" id="gwp_wr_notify" style="display:none">Aktifkan notifikasi browser</button></span>
 			</div>
 			<div class="gwp-wr-metric">
 				<strong>Saring data Search Console:</strong>
@@ -207,7 +210,11 @@ class GWP_Writer {
 
 	public static function ajax_list() {
 		self::guard();
-		wp_send_json_success( array( 'items' => self::rows() ) );
+		wp_send_json_success( array(
+			'items'  => self::rows(),
+			'ready'  => class_exists( 'GWP_Ready' ) ? GWP_Ready::rows() : array(),
+			'unseen' => class_exists( 'GWP_Ready' ) ? GWP_Ready::unseen() : 0,
+		) );
 	}
 
 	/** Data untuk tampilan (tanpa catatan riset yang panjang). */
@@ -716,8 +723,8 @@ class GWP_Writer {
 		$no_web = is_wp_error( $res );
 		if ( $no_web ) {
 			// Pencarian web tidak tersedia (kuota/billing/fitur mati): outline tetap dibuat dari pengetahuan AI, fakta ditandai [CEK].
-			GWP_AI::$note = trim( GWP_AI::$note . ' ⚠ Riset web gagal, outline dibuat tanpa pencarian web: semua angka, tanggal, dan harga ditandai [CEK]. Penyebab: ' . mb_strimwidth( $res->get_error_message(), 0, 260, '…' ) );
-			$res = array( 'text' => '(Tidak ada riset web. Susun dari pengetahuan umum yang mapan; tandai setiap angka, tanggal, harga, nama resmi, atau klaim yang bisa berubah dengan [CEK: …].)', 'sources' => array() );
+			GWP_AI::$note = trim( GWP_AI::$note . ' ⚠ Riset web gagal, outline dibuat tanpa pencarian web: detail yang tidak pasti dilewati atau ditandai [CEK]. Penyebab: ' . mb_strimwidth( $res->get_error_message(), 0, 260, '…' ) );
+			$res = array( 'text' => '(Tidak ada riset web. Susun dari pengetahuan umum yang mapan; lewati detail spesifik yang tidak pasti, dan beri [CEK: …] hanya pada beberapa klaim penting yang harus ada.)', 'sources' => array() );
 		}
 		$notes   = mb_substr( $res['text'], 0, 14000 );
 		$sources = array();
@@ -731,7 +738,7 @@ class GWP_Writer {
 		$system = "Anda editor SEO media online {$brand}. Susun OUTLINE artikel dalam {$lang} dari catatan riset.\nATURAN:\n- "
 			. implode( "\n- ", array(
 				self::format_guide( $fmt, false ),
-				$no_web ? 'TIDAK ADA riset web: pakai hanya pengetahuan umum yang mapan dan jangan mengarang detail spesifik; tulis setiap angka, tanggal, harga, nama resmi, atau fakta yang bisa berubah dengan penanda [CEK: …].' : 'Gunakan hanya fakta yang ada di catatan riset. Item/poin yang tidak didukung catatan jangan dimasukkan.',
+				$no_web ? 'TIDAK ADA riset web: pakai hanya pengetahuan umum yang mapan. Detail spesifik yang tidak kamu yakini (angka, tanggal, harga, jadwal) LEWATI saja; beri [CEK: …] hanya pada maks. 5 klaim penting yang memang harus ada.' : 'Gunakan hanya fakta yang ada di catatan riset. Item/poin yang tidak didukung catatan jangan dimasukkan.',
 				'title: boleh memperbaiki judul agar lebih menarik dan sesuai isi (maks. ±65 karakter). Untuk listicle, jumlah item di judul harus sama dengan jumlah section item.',
 				'sections: tiap section punya heading (H2) dan 2–5 points singkat berisi fakta/isi yang akan ditulis (bukan kalimat panjang).',
 				'faq: 0–5 pertanyaan yang benar-benar dicari pembaca tentang topik ini (kandidat; penulis memilih memakai bagian FAQ atau tidak saat menulis draft). Kosongkan bila tidak ada pertanyaan yang wajar.',
@@ -828,7 +835,8 @@ class GWP_Writer {
 				? 'FAQ: tulis bagian FAQ di akhir sebelum penutup (H2 "FAQ", tiap pertanyaan H3, jawaban 2–3 kalimat). Pakai 3–5 pertanyaan dari outline yang benar-benar wajar ditanyakan pembaca; jangan mengulang isi artikel kata per kata.'
 				: 'JANGAN menulis bagian FAQ atau tanya-jawab, abaikan bagian "FAQ (opsional)" di outline. Pertanyaan penting cukup dijawab di dalam isi artikel.',
 			'Ikuti OUTLINE (urutan dan heading boleh dihaluskan bahasanya). Abaikan baris outline yang tidak didukung catatan riset.',
-			'AKURASI: gunakan hanya fakta dari CATATAN RISET. Jangan mengarang angka, tanggal, harga, nama, atau kutipan. Bila perlu menyebut fakta yang tidak ada di catatan, atau fakta yang mudah berubah (harga, jadwal, aturan), tandai dengan [CEK: klaim].',
+			'AKURASI: gunakan hanya fakta dari CATATAN RISET dan DATA DATABASE ANIME (bila ada; data itu sudah terverifikasi, pakai tanpa [CEK]). Jangan mengarang angka, tanggal, harga, nama, atau kutipan. Detail yang tidak ada di sumber itu LEWATI saja — jangan menulis bahwa datanya tidak ada. Penanda [CEK: klaim] hanya untuk klaim penting yang wajib ada tapi belum didukung sumber, maks. 3 per artikel.',
+			'SUARA PEMBACA: artikel ditulis untuk pembaca, bukan laporan riset. DILARANG menyebut proses riset, verifikasi, atau kelengkapan data di teks maupun judul — mis. "perlu diverifikasi", "perlu dicek", "belum tersedia dalam hasil riset", "berdasarkan hasil riset", "data belum lengkap", "bukan jaminan". Tulis dengan yakin tentang hal yang didukung sumber, dan diam tentang yang tidak.',
 			'PENGALAMAN PRIBADI: artikel ini akan dilengkapi penulis. Sisipkan 1–2 penanda <p><strong>[TAMBAHKAN: …]</strong></p> di tempat yang paling cocok untuk pengalaman, foto, atau opini pribadi penulis (mis. "[TAMBAHKAN: pengalaman kamu memakai JR Pass]"). Jangan mengaku punya pengalaman yang tidak ada.',
 			'Tulis untuk manusia: pembuka 2–3 kalimat yang langsung menjawab maksud pencarian, paragraf pendek (2–4 kalimat), bahasa natural, tanpa basa-basi dan tanpa kalimat klise AI.',
 			'focus_keyword muncul alami di paragraf pertama dan di salah satu subjudul. Jangan diulang berlebihan.',
@@ -859,6 +867,10 @@ class GWP_Writer {
 		$brief .= self::gsc_brief( $r );
 		$brief .= "\nOUTLINE:\n{$r['outline']}\n";
 		$brief .= "\nCATATAN RISET (sumber fakta):\n{$r['notes']}\n";
+		$db_anime = self::anime_facts( (string) $r['title'] . "\n" . (string) $r['outline'] );
+		if ( $db_anime ) {
+			$brief .= "\nDATA DATABASE ANIME (fakta terverifikasi dari halaman anime di situs; pakai tanpa [CEK]):\n" . $db_anime . "\n";
+		}
 		$brief .= $links ? "\nARTIKEL TERKAIT DI SITUS (untuk link internal):\n" . implode( "\n", array_map( function ( $l ) {
 			return '- ' . $l['title'] . ' | ' . $l['url'];
 		}, $links ) ) . "\n" : '';
@@ -995,6 +1007,9 @@ class GWP_Writer {
 		// Ide sudah menjadi draft: hapus dari daftar, catat kata kuncinya agar tidak diusulkan lagi.
 		self::mark_done( $r, (int) $pid );
 		self::remove( $a['id'] );
+		if ( class_exists( 'GWP_Ready' ) ) {
+			GWP_Ready::add( (int) $pid, $title, $cek, $todo, GWP_AI::$note );
+		}
 		return array(
 			'title'    => $title,
 			'note'     => trim( GWP_AI::$note . ( $img_note ? ' ' . $img_note : '' ) . ( $anime_notes ? ' Anime: ' . implode( ' ', $anime_notes ) : '' ) ),
@@ -1004,6 +1019,41 @@ class GWP_Writer {
 			'cek'      => $cek,
 			'todo'     => $todo,
 		);
+	}
+
+	/** Fakta anime dari CPT Anime (Autonime) untuk anime yang disebut di judul/outline. */
+	private static function anime_facts( $text ) {
+		if ( ! class_exists( 'GWP_Anime' ) || ! GWP_Anime::available() ) {
+			return '';
+		}
+		$lines = array();
+		foreach ( GWP_Anime::catalog( 400 ) as $a ) {
+			if ( count( $lines ) >= 15 ) {
+				break;
+			}
+			if ( ! GWP_Anime::matches( $a, $text ) ) {
+				continue;
+			}
+			$bits = array();
+			if ( $a['english'] ) {
+				$bits[] = 'Inggris: ' . $a['english'];
+			}
+			foreach ( array( 'start' => 'mulai tayang ', 'eps' => 'episode ', 'rating' => 'skor ' ) as $k => $lbl ) {
+				if ( '' !== (string) $a[ $k ] ) {
+					$bits[] = $lbl . $a[ $k ];
+				}
+			}
+			foreach ( $a['terms'] as $tx => $names ) {
+				$bits[] = $tx . ': ' . implode( ', ', $names );
+			}
+			$syn = wp_strip_all_tags( (string) get_post_field( 'post_content', $a['id'] ) );
+			$syn = trim( preg_replace( '/\s+/u', ' ', strip_shortcodes( $syn ) ) );
+			if ( mb_strlen( $syn ) > 40 ) {
+				$bits[] = 'sinopsis: ' . mb_strimwidth( $syn, 0, 450, '…' );
+			}
+			$lines[] = '- ' . $a['title'] . ( $bits ? ' | ' . implode( ' | ', $bits ) : '' );
+		}
+		return implode( "\n", $lines );
 	}
 
 	/* ---------- Gambar draft ---------- */
@@ -1193,7 +1243,7 @@ class GWP_Writer {
 
 	public static function format_guide( $fmt, $faq = true ) {
 		$g = array(
-			'listicle_anime' => 'Format LISTICLE ANIME: pembuka singkat (2–3 kalimat), lalu SETIAP anime ditulis persis dengan urutan ini: (1) subjudul <h3>bernomor "1. Judul Anime"</h3>; (2) satu paragraf tersendiri yang hanya berisi penanda <p>[[ANIME: judul romaji resmi seperti di AniList | judul Inggris resmi]]</p> (contoh: <p>[[ANIME: Mato Seihei no Slave 2nd Season | Chained Soldier Season 2]]</p>; kosongkan bagian setelah | bila tidak ada judul Inggris) — sistem menggantinya dengan kartu anime dan gambar, jadi JANGAN menulis gambar atau tag <img>; (3) 1–3 paragraf deskripsi: studio, tahun/musim tayang, jumlah episode, genre, platform streaming legal, dan kenapa layak masuk daftar. Setiap item harus satu judul anime (atau satu season tertentu) yang benar-benar ada. Jangan memakai <h2> untuk item. Akhiri dengan penutup singkat atau ajakan berkomentar.',
+			'listicle_anime' => 'Format LISTICLE ANIME: pembuka singkat (2–3 kalimat), lalu SETIAP anime ditulis persis dengan urutan ini: (1) subjudul <h3>bernomor "1. Judul Anime"</h3>; (2) satu paragraf tersendiri yang hanya berisi penanda <p>[[ANIME: judul romaji resmi seperti di AniList | judul Inggris resmi]]</p> (contoh: <p>[[ANIME: Mato Seihei no Slave 2nd Season | Chained Soldier Season 2]]</p>; kosongkan bagian setelah | bila tidak ada judul Inggris) — sistem menggantinya dengan kartu anime dan gambar, jadi JANGAN menulis gambar atau tag <img>; (3) 1–3 paragraf deskripsi: premis singkat dan kenapa layak masuk daftar (kaitannya dengan tema artikel), ditambah studio, tahun/musim tayang, jumlah episode, genre, atau platform streaming legal HANYA bila ada di DATA DATABASE ANIME atau catatan riset — yang tidak ada dilewati tanpa komentar. Setiap item harus satu judul anime (atau satu season tertentu) yang benar-benar ada. Jangan memakai <h2> untuk item. Akhiri dengan penutup singkat atau ajakan berkomentar.',
 			'listicle'     => 'Format LISTICLE: pembuka singkat (2–3 kalimat), lalu setiap item menjadi subjudul H2 bernomor ("1. Nama Item"), 1–3 paragraf per item berisi apa itu, kenapa layak masuk daftar, dan info penting (mis. studio/genre/jumlah episode/harga/lokasi/platform). Akhiri dengan penutup singkat atau ajakan berkomentar.',
 			'tips'         => 'Format TIPS & TRIK: pembuka yang menyebut masalah/kebutuhan pembaca, lalu setiap tips menjadi H2 bernomor dengan langkah konkret (boleh <ol>), tambahkan bagian "Kesalahan yang sering terjadi" bila relevan, dan penutup ringkas.',
 			'panduan'      => 'Format PANDUAN EVERGREEN: pembuka yang menjelaskan apa yang akan dipelajari, H2 per topik utama (H3 bila perlu) berurutan logis dari dasar ke lanjut, bagian FAQ (H2 "FAQ" lalu tiap pertanyaan H3 dengan jawaban singkat) di akhir, lalu kesimpulan.',

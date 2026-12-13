@@ -130,6 +130,7 @@ class GWP_Metabox {
 			'defaultCat' => (int) get_option( 'default_category' ),
 			'opinionHeading' => GWP_Settings::opinion_auto() ? '' : GWP_Settings::opinion_heading(),
 			'brand'          => GWP_Settings::brand(),
+			'titleAlts'      => ( isset( $GLOBALS['post'] ) && $GLOBALS['post'] instanceof WP_Post && get_post_meta( $GLOBALS['post']->ID, '_gwp_server_saved', true ) ) ? array_values( (array) get_post_meta( $GLOBALS['post']->ID, '_gwp_title_alts', true ) ) : array(),
 			'icon'       => get_site_icon_url( 192 ),
 			'tzOffset'   => (int) wp_timezone()->getOffset( new DateTime( 'now' ) ),
 			'embedKey'   => GWP_YouTube::embed_key(),

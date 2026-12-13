@@ -35,7 +35,7 @@
 	function runJob(task, data, label) {
 		var d = $.Deferred();
 		var started = Date.now();
-		var maxMs = 8 * 60 * 1000;
+		var maxMs = 17 * 60 * 1000; // server sendiri melapor error setelah ±16 menit
 		var misses = 0;
 
 		post('gwp_start', $.extend({ task: task }, data)).then(function (r) {
@@ -46,7 +46,7 @@
 						if (p.status === 'running') {
 							if (label) { status(label + ' (' + Math.round((Date.now() - started) / 1000) + ' detik)', 'busy'); }
 							if (Date.now() - started > maxMs) {
-								d.reject({ message: 'Proses terlalu lama (>8 menit). Coba lagi atau pilih artikel lebih pendek.' });
+								d.reject({ message: 'Proses terlalu lama (>17 menit). Coba lagi atau pilih artikel lebih pendek.' });
 								return;
 							}
 							tick();
@@ -959,6 +959,10 @@
 		$('#title-prompt-text').addClass('screen-reader-text');
 	}
 
+	$(function () {
+		if (GWP.titleAlts && GWP.titleAlts.length && $('#title').val()) { titleAlts($('#title').val(), GWP.titleAlts); }
+	});
+
 	// Judul alternatif dari AI: klik untuk memakai; judul semula tetap bisa dipilih lagi.
 	function titleAlts(main, alts) {
 		$('#gwp_title_alts').remove();
@@ -1186,6 +1190,7 @@
 		}
 
 		status('Selesai. Judul, konten, excerpt, tag, ' + (state.catNames && state.catNames.length ? 'kategori (' + state.catNames.join(', ') + '), ' : '') + 'dan meta SEO sudah diisi. Periksa dulu sebelum terbit.', 'ok');
+		if (d.server_saved) { status('Hasil juga sudah tersimpan sebagai draft di server — aman bila koneksi putus.', 'ok'); }
 		Notify.send(true, 'Artikel siap diperiksa', (d.title || 'Parafrase selesai') + (d.embargo_info && d.embargo_info.future ? '\n⚠ EMBARGO: ' + d.embargo_info.label : '') + (d.auto_draft ? '\nDraft sedang disimpan.' : ''));
 		var afterImages = initImages(d);
 		if (d.auto_draft && $('#save-post').length) {

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.61.0
+Stable tag: 1.61.1
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.61.1 =
+* Baru: hasil parafrase **langsung disimpan sebagai draft oleh server** begitu selesai (judul, isi + video, ringkasan, slug, tag, kategori, focus keyword & meta description), jadi tetap jadi walau internet putus atau tab ditutup. Muncul di tab **Draft siap** (Ide Artikel) dengan pemberitahuan di halaman admin bila browser tidak sempat menerima hasilnya. Hanya untuk post baru/draft kosong — tidak menimpa tulisan yang sudah ada. Pilihan judul alternatif ikut tersimpan.
+* Perbaikan "Proses tidak ditemukan atau sudah kedaluwarsa": hasil parafrase tidak lagi dihapus saat pertama kali diambil, jadi bila jawaban gagal sampai ke browser (jaringan putus, laptop tidur, tab di latar) polling berikutnya tetap mendapat hasilnya.
+* Bila proses di server terhenti (fatal error / batas waktu PHP), editor langsung menampilkan penyebabnya, tidak menunggu lalu "tidak ditemukan". Batas waktu proses dinaikkan ke 15 menit.
 
 = 1.61.0 =
 * Judul lebih menggigit: aturan judul baru (dua bagian fakta + kait, detail paling unik sebagai umpan, pertanyaan/angka/kutipan, kata kerja aktif, 55–90 karakter) tetap jujur — kait wajib dijawab di awal artikel. Dipakai di parafrase, draft YouTube, Ide Artikel, dan Content Planner.

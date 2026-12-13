@@ -130,9 +130,20 @@ class GWP_Ajax {
 		self::respond_and_continue( array( 'success' => true, 'data' => array( 'job' => $job ) ) );
 
 		// --- Mulai sini browser sudah menerima jawaban; proses lanjut di server. ---
+		@set_time_limit( 900 ); // phpcs:ignore — parafrase + baca halaman + gambar bisa beberapa menit
+		$finished = false;
+		$uid      = get_current_user_id();
+		// Proses terhenti di tengah jalan (fatal error / batas waktu PHP): catat sebagai error, jangan "running" selamanya.
+		register_shutdown_function( function () use ( &$finished, $job, $uid ) {
+			if ( $finished ) {
+				return;
+			}
+			$e   = error_get_last();
+			$msg = 'Proses di server terhenti sebelum selesai' . ( $e && in_array( $e['type'], array( E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR ), true ) ? ' (' . mb_strimwidth( $e['message'], 0, 200, '…' ) . ')' : ' (kemungkinan batas waktu PHP/server)' ) . '. Coba ulangi.';
+			set_transient( 'gwp_job_' . $job, array( 'status' => 'error', 'message' => $msg, 'user' => $uid ), HOUR_IN_SECONDS );
+		} );
 		try {
 			if ( 'fetch_url' === $task ) {
-				@set_time_limit( 300 ); // phpcs:ignore
 				$result = GWP_Url::fetch_full( $fetch_url, ! empty( $_POST['no_ai'] ) ); // phpcs:ignore
 			} else {
 				$result = 'notes' === $task ? self::do_notes() : self::do_generate();
@@ -141,11 +152,19 @@ class GWP_Ajax {
 			$result = new WP_Error( 'gwp_fatal', 'Kesalahan server: ' . $e->getMessage() );
 		}
 
+		// Simpan hasil parafrase langsung sebagai draft di server, agar tetap jadi walau browser terputus.
+		if ( 'generate' === $task && is_array( $result ) ) {
+			$saved = self::server_save( (int) ( $_POST['post_id'] ?? 0 ), $result ); // phpcs:ignore
+			if ( $saved ) {
+				$result['server_saved'] = $saved;
+			}
+		}
 		$state = is_wp_error( $result )
 			? array( 'status' => 'error', 'message' => $result->get_error_message() )
 			: array( 'status' => 'done', 'data' => $result );
 		$state['user'] = get_current_user_id();
 		set_transient( 'gwp_job_' . $job, $state, HOUR_IN_SECONDS );
+		$finished = true;
 		exit;
 	}
 
@@ -160,9 +179,17 @@ class GWP_Ajax {
 			wp_send_json_error( array( 'message' => 'Proses tidak ditemukan atau sudah kedaluwarsa. Coba ulangi.' ) );
 		}
 		if ( 'running' === $state['status'] ) {
-			wp_send_json_success( array( 'status' => 'running', 'elapsed' => time() - (int) $state['started'] ) );
+			$elapsed = time() - (int) $state['started'];
+			if ( $elapsed > 16 * MINUTE_IN_SECONDS ) { // proses dibunuh server tanpa sempat mencatat error
+				wp_send_json_success( array( 'status' => 'error', 'message' => 'Proses di server berhenti tanpa hasil (lebih dari 15 menit). Kemungkinan dihentikan batas waktu PHP/server. Coba ulangi.' ) );
+			}
+			wp_send_json_success( array( 'status' => 'running', 'elapsed' => $elapsed ) );
 		}
-		delete_transient( 'gwp_job_' . $job );
+		if ( 'done' === $state['status'] && ! empty( $state['data']['server_saved'] ) && class_exists( 'GWP_Ready' ) ) {
+			GWP_Ready::mark_seen( array( (int) $state['data']['server_saved'] ) ); // browser menerima hasil: tak perlu notifikasi
+		}
+		// Hasil TIDAK dihapus saat diambil: bila jawaban ini gagal sampai ke browser (jaringan putus, laptop tidur),
+		// polling berikutnya tetap mendapat hasil yang sama. Transient habis sendiri setelah 1 jam.
 		if ( 'error' === $state['status'] ) {
 			wp_send_json_success( array( 'status' => 'error', 'message' => $state['message'] ) );
 		}
@@ -336,6 +363,97 @@ class GWP_Ajax {
 			'image_alt: mengandung focus_keyword persis.',
 			'slug: URL pendek 3–6 kata, huruf kecil dipisah tanda hubung, tanpa aksen, mengandung focus_keyword (mis. "buku-seni-pokemon-30-tahun"). Tanpa kata sambung yang tidak perlu.',
 		);
+	}
+
+	/**
+	 * Tulis hasil parafrase ke post yang sedang dibuka di editor sebagai draft.
+	 * Hanya untuk post baru (auto-draft) atau draft yang isinya masih kosong, agar tidak menimpa tulisan yang sudah ada.
+	 *
+	 * @return int ID post bila disimpan, 0 bila tidak.
+	 */
+	public static function server_save( $post_id, $d ) {
+		$post = $post_id ? get_post( $post_id ) : null;
+		if ( ! $post || ! current_user_can( 'edit_post', $post_id ) ) {
+			return 0;
+		}
+		$empty = '' === trim( wp_strip_all_tags( (string) $post->post_content ) );
+		if ( ! ( 'auto-draft' === $post->post_status || ( 'draft' === $post->post_status && $empty ) ) ) {
+			return 0;
+		}
+		$content = self::embed_videos( (string) $d['content'], (array) ( $d['video_ids'] ?? array() ), (string) ( $d['opinion_heading'] ?? '' ) );
+		$arr     = array(
+			'ID'           => $post_id,
+			'post_title'   => (string) $d['title'],
+			'post_content' => $content,
+			'post_excerpt' => (string) ( $d['excerpt'] ?? '' ),
+			'post_status'  => 'draft',
+		);
+		if ( ! empty( $d['slug'] ) ) {
+			$arr['post_name'] = sanitize_title( $d['slug'] );
+		}
+		$r = wp_update_post( wp_slash( $arr ), true );
+		if ( is_wp_error( $r ) ) {
+			return 0;
+		}
+		if ( ! empty( $d['tags'] ) ) {
+			wp_set_post_tags( $post_id, (array) $d['tags'], false );
+		}
+		if ( ! empty( $d['category_ids'] ) ) {
+			wp_set_post_categories( $post_id, array_map( 'intval', (array) $d['category_ids'] ), false );
+		}
+		if ( class_exists( 'GWP_Writer' ) ) {
+			GWP_Writer::seo_meta( $post_id, (string) ( $d['focus_keyword'] ?? '' ), (string) ( $d['meta_description'] ?? '' ) );
+		}
+		if ( ! empty( $d['title_alts'] ) ) {
+			update_post_meta( $post_id, '_gwp_title_alts', array_values( (array) $d['title_alts'] ) );
+		}
+		if ( ! empty( $d['source'] ) ) {
+			update_post_meta( $post_id, '_gwp_source', sanitize_text_field( (string) $d['source'] ) );
+		}
+		update_post_meta( $post_id, '_gwp_server_saved', time() );
+		if ( class_exists( 'GWP_Ready' ) ) {
+			$note = 'Disimpan otomatis di server. Periksa gambar unggulan' . ( ! empty( $d['embargo_info']['future'] ) ? ', dan EMBARGO: ' . $d['embargo_info']['label'] . ' — jangan terbit sebelum waktunya' : '' ) . '.';
+			GWP_Ready::add( $post_id, (string) $d['title'], substr_count( $content, '[CEK' ), substr_count( $content, '[TAMBAHKAN' ), $note );
+		}
+		return $post_id;
+	}
+
+	/** Versi server dari embedVideos() di editor: [VIDEO:id] dan video sumber jadi URL YouTube (embed otomatis WordPress). */
+	public static function embed_videos( $html, $ids, $heading = '' ) {
+		$used = array();
+		$line = function ( $id ) {
+			return '<p>https://www.youtube.com/watch?v=' . $id . '</p>';
+		};
+		$html = preg_replace_callback( '~<p>\s*\[VIDEO:([A-Za-z0-9_-]{11})\]\s*</p>~', function ( $m ) use ( &$used, $line ) {
+			if ( isset( $used[ $m[1] ] ) ) {
+				return '';
+			}
+			$used[ $m[1] ] = true;
+			return $line( $m[1] );
+		}, $html );
+		$html = preg_replace_callback( '~\[VIDEO:([A-Za-z0-9_-]{11})\]~', function ( $m ) use ( &$used, $line ) {
+			if ( isset( $used[ $m[1] ] ) ) {
+				return '';
+			}
+			$used[ $m[1] ] = true;
+			return '</p>' . $line( $m[1] ) . '<p>';
+		}, $html );
+		$html = preg_replace( '~<p>\s*</p>~', '', $html );
+		$rest = array();
+		foreach ( $ids as $id ) {
+			if ( preg_match( '~^[A-Za-z0-9_-]{11}$~', (string) $id ) && ! isset( $used[ $id ] ) ) {
+				$rest[] = $line( $id );
+			}
+		}
+		if ( ! $rest ) {
+			return $html;
+		}
+		$rest = implode( "\n", $rest );
+		$at   = $heading ? strpos( $html, '<h2>' . $heading ) : false;
+		if ( false === $at ) {
+			$at = strrpos( $html, '<p><em>Sumber' );
+		}
+		return false === $at ? $html . "\n" . $rest : substr( $html, 0, $at ) . $rest . "\n" . substr( $html, $at );
 	}
 
 	/** Judul alternatif yang valid (beda dari judul utama, tidak dobel). */

@@ -310,16 +310,46 @@ class GWP_Ajax {
 
 	/* ---------- SEO on-page (aturan Rank Math / Yoast) ---------- */
 
+	/**
+	 * Aturan judul yang memancing klik tanpa menipu. Disusun dari pola judul media hiburan/pop culture Indonesia
+	 * (Kompas Hype, CNN Indonesia Hiburan, IDN Times Hype, KapanLagi, Tribunnews Seleb, Gamebrott, Desember 2026).
+	 */
+	public static function headline_rules() {
+		return 'ATURAN JUDUL (mengalahkan larangan "clickbait" di gaya bahasa; yang dilarang hanya judul MENIPU):'
+			. "\n  • Judul harus membuat orang penasaran dan ingin membuka artikel, bukan sekadar label pengumuman. Hindari pola datar \"<Nama> Hadir/Rilis/Tayang/Ungkap <hal>\" atau \"<Topik>: <A> dan <B>\" tanpa kait."
+			. "\n  • Pakai struktur dua bagian dipisah koma bila cocok: [fakta utama paling menarik], [kait] — kait berupa detail mengejutkan/spesifik (angka, nama besar, harga, \"ternyata\", \"justru\", \"pertama kali\"), alasan yang ditahan (\"Ini Alasannya\", \"Ini Bedanya\", \"Ada Apa?\", \"Kenapa?\"), dampak ke pembaca (\"Bisa Dibeli dari Indonesia?\", \"Cek Jadwalnya\", \"Apakah Device-mu Kuat?\"), atau reaksi (\"Fans Heboh\", \"Netizen Terbelah\", \"Bikin Nostalgia\")."
+			. "\n  • Pilih SATU detail paling unik dari sumber sebagai umpan (nama tamu kejutan, harga fantastis, jumlah, rekor, kolaborasi tak terduga, konflik, kutipan tajam). Kutipan narasumber yang menarik boleh jadi judul: \"Nama: kutipan singkat\"."
+			. "\n  • Boleh bentuk pertanyaan atau angka listicle (\"5 Fakta …\", \"7 Hal yang …\") bila isi mendukung. Konteks waktu/acara di depan boleh: \"Jelang …, …\", \"Usai …, …\"."
+			. "\n  • Kata kerja aktif dan emosional secukupnya: terungkap, bocorkan, akhirnya, resmi, kembali, diburu, ramai disorot, bikin penasaran. Maksimal satu tanda seru, tanpa HURUF KAPITAL semua, tanpa emoji."
+			. "\n  • JUJUR: setiap klaim dan kait di judul harus dijawab di artikel (terutama di 2–3 paragraf awal). Jangan menyiratkan hal yang tidak terjadi, jangan membesar-besarkan (\"heboh\" hanya bila memang ada reaksi), jangan menyembunyikan fakta pokok yang membuat judul jadi menyesatkan."
+			. "\n  • Panjang 55–90 karakter. Nama/franchise utama tetap muncul di judul agar mudah dicari.";
+	}
+
 	/** Aturan focus keyword yang dinilai Rank Math & Yoast: kata yang PERSIS sama di judul, meta, URL, awal konten, subjudul. */
 	public static function seo_rules() {
 		return array(
 			'focus_keyword (TENTUKAN PALING DULU): 2–4 kata dalam bahasa artikel yang paling mungkin diketik orang di Google untuk topik ini (biasanya nama produk/judul/franchise + kata kuncinya, misalnya "buku seni Pokémon" atau "jadwal tayang Frieren season 2"). Setelah dipilih, tulis frasa itu PERSIS SAMA (ejaan, urutan kata, dan karakter khusus seperti é) di semua tempat berikut — plugin SEO mencocokkan frasa persis, sinonim atau terjemahan tidak dihitung.',
-			'title: mengandung focus_keyword persis, sebaiknya di AWAL judul; maksimal ±60 karakter; boleh memuat angka bila wajar; tanpa clickbait.',
+			'title: ikuti ATURAN JUDUL; mengandung focus_keyword persis, sebisa mungkin dalam ±60 karakter pertama (tidak wajib di awal kalimat).',
+			'title_alts: 3 judul alternatif dengan pola kait BERBEDA dari title dan satu sama lain (mis. satu berbentuk pertanyaan, satu memakai angka/detail spesifik, satu memakai kutipan atau dampak ke pembaca), semuanya mengikuti ATURAN JUDUL dan mengandung focus_keyword.',
 			'meta_description: 140–155 karakter, mengandung focus_keyword persis di kalimat pertama.',
 			'content_html: focus_keyword persis muncul di KALIMAT PERTAMA paragraf pertama, di minimal satu subjudul <h2>/<h3>, dan total ±3–6 kali tersebar alami (kepadatan ±1%). Jangan dijejalkan.',
 			'image_alt: mengandung focus_keyword persis.',
 			'slug: URL pendek 3–6 kata, huruf kecil dipisah tanda hubung, tanpa aksen, mengandung focus_keyword (mis. "buku-seni-pokemon-30-tahun"). Tanpa kata sambung yang tidak perlu.',
 		);
+	}
+
+	/** Judul alternatif yang valid (beda dari judul utama, tidak dobel). */
+	public static function title_alts( $res ) {
+		$main = mb_strtolower( trim( (string) ( $res['title'] ?? '' ) ) );
+		$out  = array();
+		foreach ( (array) ( $res['title_alts'] ?? array() ) as $t ) {
+			$t = trim( sanitize_text_field( (string) $t ) );
+			$k = mb_strtolower( $t );
+			if ( '' !== $t && $k !== $main && ! isset( $out[ $k ] ) && mb_strlen( $t ) <= 120 ) {
+				$out[ $k ] = $t;
+			}
+		}
+		return array_slice( array_values( $out ), 0, 4 );
 	}
 
 	/** Normalisasi untuk mencocokkan frasa seperti plugin SEO: huruf kecil, tanpa aksen, spasi tunggal. */
@@ -367,7 +397,7 @@ class GWP_Ajax {
 		if ( ! $miss ) {
 			return $res;
 		}
-		$system = 'Kamu editor SEO. Perbaiki teks agar mengandung FRASA KUNCI persis (ejaan, urutan kata, dan karakter sama persis, tanpa sinonim). Pertahankan makna, fakta, gaya, dan bahasa (' . ( 'id' === $language ? 'Bahasa Indonesia' : 'English' ) . '). title maks. ±60 karakter dengan frasa kunci sebaiknya di awal; meta_description 140–155 karakter dengan frasa kunci di kalimat pertama; first_paragraph tetap HTML satu paragraf <p>…</p> (link <a> di dalamnya dipertahankan) dengan frasa kunci di kalimat pertama.';
+		$system = 'Kamu editor SEO. Perbaiki teks agar mengandung FRASA KUNCI persis (ejaan, urutan kata, dan karakter sama persis, tanpa sinonim). Pertahankan makna, fakta, gaya, dan bahasa (' . ( 'id' === $language ? 'Bahasa Indonesia' : 'English' ) . '). title: sisipkan frasa kunci dengan perubahan sekecil mungkin dan PERTAHANKAN kait/pola judul aslinya (jangan diubah jadi judul datar), panjang 55–90 karakter; meta_description 140–155 karakter dengan frasa kunci di kalimat pertama; first_paragraph tetap HTML satu paragraf <p>…</p> (link <a> di dalamnya dipertahankan) dengan frasa kunci di kalimat pertama.';
 		$input  = "FRASA KUNCI: {$kw}\n\ntitle: " . ( $res['title'] ?? '' ) . "\n\nmeta_description: " . ( $res['meta_description'] ?? '' ) . "\n\nfirst_paragraph: " . ( $has_p ? $pm[0] : '' );
 		$schema = array(
 			'type'             => 'OBJECT',
@@ -505,7 +535,7 @@ class GWP_Ajax {
 			"image_query: 2–6 kata BAHASA INGGRIS untuk mencari foto yang relevan (nama produk/judul/franchise resmi + jenis gambar, misalnya 'Nintendo Switch 2 console' atau 'Gundam GQuuuuuuX key visual'). image_alt: deskripsi singkat gambar dalam bahasa artikel untuk teks alt, mengandung focus_keyword bila wajar.",
 			"excerpt: 1–2 kalimat ringkasan. tags: 3–8 tag singkat (nama produk, franchise, perusahaan, kategori).",
 		);
-		$rules = array_merge( $rules, self::seo_rules() );
+		$rules = array_merge( $rules, array( self::headline_rules() ), self::seo_rules() );
 		$ai_opinion = ! $opinion && $o['opinion_ai'] && ! empty( $_POST['ai_opinion'] ); // phpcs:ignore
 		if ( $o['opinion_slots'] ) {
 			$rules[] = $ai_opinion || $opinion
@@ -601,6 +631,7 @@ class GWP_Ajax {
 			'type'       => 'OBJECT',
 			'properties' => array(
 				'title'            => array( 'type' => 'STRING' ),
+				'title_alts'       => array( 'type' => 'ARRAY', 'items' => array( 'type' => 'STRING' ) ),
 				'content_html'     => array( 'type' => 'STRING' ),
 				'excerpt'          => array( 'type' => 'STRING' ),
 				'meta_description' => array( 'type' => 'STRING' ),
@@ -616,8 +647,8 @@ class GWP_Ajax {
 				'source_is_press_release' => array( 'type' => 'BOOLEAN' ),
 				'slug'             => array( 'type' => 'STRING' ),
 			),
-			'required'         => array( 'focus_keyword', 'title', 'slug', 'content_html', 'excerpt', 'meta_description', 'tags', 'image_query', 'image_alt', 'embargo', 'category_ids' ),
-			'propertyOrdering' => array( 'focus_keyword', 'title', 'slug', 'content_html', 'excerpt', 'meta_description', 'tags', 'image_query', 'image_alt', 'embargo', 'category_ids' ),
+			'required'         => array( 'focus_keyword', 'title', 'title_alts', 'slug', 'content_html', 'excerpt', 'meta_description', 'tags', 'image_query', 'image_alt', 'embargo', 'category_ids' ),
+			'propertyOrdering' => array( 'focus_keyword', 'title', 'title_alts', 'slug', 'content_html', 'excerpt', 'meta_description', 'tags', 'image_query', 'image_alt', 'embargo', 'category_ids' ),
 		);
 
 		// Log pemakaian: parafrase ulang untuk post yang sama, atau dokumen PDF/DOCX yang dikirim utuh.
@@ -690,6 +721,7 @@ class GWP_Ajax {
 
 		return array(
 			'title'            => sanitize_text_field( $res['title'] ?? '' ),
+			'title_alts'       => self::title_alts( $res ),
 			'content'          => $content,
 			'excerpt'          => sanitize_textarea_field( $res['excerpt'] ?? '' ),
 			'meta_description' => sanitize_text_field( $res['meta_description'] ?? '' ),

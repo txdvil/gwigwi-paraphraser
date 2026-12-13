@@ -739,7 +739,8 @@ class GWP_Writer {
 			. implode( "\n- ", array(
 				self::format_guide( $fmt, false ),
 				$no_web ? 'TIDAK ADA riset web: pakai hanya pengetahuan umum yang mapan. Detail spesifik yang tidak kamu yakini (angka, tanggal, harga, jadwal) LEWATI saja; beri [CEK: …] hanya pada maks. 5 klaim penting yang memang harus ada.' : 'Gunakan hanya fakta yang ada di catatan riset. Item/poin yang tidak didukung catatan jangan dimasukkan.',
-				'title: boleh memperbaiki judul agar lebih menarik dan sesuai isi (maks. ±65 karakter). Untuk listicle, jumlah item di judul harus sama dengan jumlah section item.',
+				'title: boleh memperbaiki judul agar lebih menarik dan sesuai isi (ikuti ATURAN JUDUL). Untuk listicle, jumlah item di judul harus sama dengan jumlah section item.',
+				GWP_Ajax::headline_rules(),
 				'sections: tiap section punya heading (H2) dan 2–5 points singkat berisi fakta/isi yang akan ditulis (bukan kalimat panjang).',
 				'faq: 0–5 pertanyaan yang benar-benar dicari pembaca tentang topik ini (kandidat; penulis memilih memakai bagian FAQ atau tidak saat menulis draft). Kosongkan bila tidak ada pertanyaan yang wajar.',
 			) ) . ( 'listicle_anime' === $fmt ? "\n- LISTICLE ANIME: satu section per anime; heading \"N. Judul Anime\"; poin pertama persis \"Romaji: <judul romaji resmi AniList> | Inggris: <judul Inggris resmi>\". Jangan menulis penanda [[ANIME]] di outline." : '' );
@@ -842,7 +843,8 @@ class GWP_Writer {
 			'focus_keyword muncul alami di paragraf pertama dan di salah satu subjudul. Jangan diulang berlebihan.',
 			'LINK INTERNAL: bila relevan, tautkan 2–4 artikel dari daftar ARTIKEL TERKAIT DI SITUS memakai <a href="URL persis dari daftar">teks jangkar alami</a>. Teks jangkar WAJIB memuat nama (tokoh, grup, judul, produk) yang juga tertulis di judul artikel tujuan, dan kalimatnya harus membahas hal yang sama dengan artikel itu; jangan menautkan sebuah nama ke artikel tentang orang/hal lain. Link yang tidak memenuhi ini dihapus sistem. Jangan membuat URL lain dan jangan menulis link ke situs luar (referensi ditambahkan otomatis oleh sistem).',
 			'Format content_html hanya memakai tag: <p>, <h2>, <h3>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote>, <a>' . ( 'perbandingan' === $fmt ? ', <table>, <thead>, <tbody>, <tr>, <th>, <td>' : '' ) . '. Jangan menulis <h1> dan jangan mengulang judul di konten.',
-			'title: maks. ±65 karakter, mengandung focus_keyword bila wajar. excerpt: 1–2 kalimat. meta_description: 140–155 karakter, mengandung focus_keyword.',
+			GWP_Ajax::headline_rules(),
+			'title: ikuti ATURAN JUDUL, mengandung focus_keyword bila wajar. excerpt: 1–2 kalimat. meta_description: 140–155 karakter, mengandung focus_keyword.',
 			'tags: 3–8 tag singkat. UTAMAKAN tag yang sudah ada di situs dengan ejaan persis sama.',
 			'category_ids: pilih 1–2 ID kategori yang PALING sesuai, HANYA dari daftar kategori situs. Jangan mengarang ID.',
 		);

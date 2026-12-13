@@ -959,6 +959,27 @@
 		$('#title-prompt-text').addClass('screen-reader-text');
 	}
 
+	// Judul alternatif dari AI: klik untuk memakai; judul semula tetap bisa dipilih lagi.
+	function titleAlts(main, alts) {
+		$('#gwp_title_alts').remove();
+		alts = (alts || []).filter(Boolean);
+		if (!alts.length || !$('#titlewrap').length) { return; }
+		var all = [main].concat(alts);
+		var $box = $('<div id="gwp_title_alts" style="margin:6px 0 10px;font-size:13px;line-height:2"><strong>Pilihan judul:</strong> </div>');
+		all.forEach(function (t, i) {
+			var $b = $('<button type="button" class="button button-small" style="margin:0 6px 4px 0;white-space:normal;text-align:left;height:auto;line-height:1.5;padding:3px 8px">')
+				.text(t + ' (' + t.length + ')').attr('data-t', t).toggleClass('button-primary', i === 0);
+			$box.append($b);
+		});
+		$box.on('click', 'button', function () {
+			setTitle($(this).attr('data-t'));
+			$box.find('button').removeClass('button-primary');
+			$(this).addClass('button-primary');
+		});
+		$box.append('<span class="description" style="display:block">Angka = jumlah karakter. Pastikan judul yang dipilih tetap memuat focus keyword.</span>');
+		$('#titlewrap').after($box);
+	}
+
 	// Centang kategori pilihan AI di kotak Kategori (kategori bawaan "Uncategorized" dilepas).
 	function setCategories(ids, names) {
 		if (!ids || !ids.length) { return; }
@@ -1129,6 +1150,7 @@
 		d.content = embedVideos(d.content, d.video_ids && d.video_ids.length ? d.video_ids : state.videos, d.ai_opinion ? d.opinion_heading : '');
 		d.content = markCek(d.content);
 		setTitle(d.title);
+		titleAlts(d.title, d.title_alts);
 		setContent(d.content, mode);
 		if ($('#excerpt').length && d.excerpt) { $('#excerpt').val(d.excerpt); }
 		state.catNames = [];

@@ -41,7 +41,7 @@ class GWP_Settings {
 			'opinion_heading_mode' => 'auto', // auto = subjudul dibuat AI dari isi paragrafnya; fixed = judul tetap.
 			'site_niche'      => '',
 			'trends_geo'      => 'ID',
-			'style_prompt'    => "Kamu adalah penulis untuk {media}, media online Indonesia tentang {niche}.\n- Gaya bahasa santai tapi informatif, seperti ngobrol dengan pembaca yang paham topik ini.\n- Pakai istilah yang umum dipakai komunitasnya tanpa berlebihan.\n- Paragraf pendek (2-4 kalimat), gunakan subjudul H2/H3 bila artikel cukup panjang.\n- Jangan clickbait dan jangan melebih-lebihkan.",
+			'style_prompt'    => "Kamu adalah penulis untuk {media}, media online Indonesia tentang {niche}.\n- Gaya bahasa santai tapi informatif, seperti ngobrol dengan pembaca yang paham topik ini.\n- Pakai istilah yang umum dipakai komunitasnya tanpa berlebihan.\n- Paragraf pendek (2-4 kalimat), gunakan subjudul H2/H3 bila artikel cukup panjang.\n- Judul dibuat memancing rasa penasaran, tapi isi harus menepatinya; jangan melebih-lebihkan fakta.",
 			'temperature'     => 0.7,
 			'opinion_ai'      => 1,
 			'image_auto'      => 1,
@@ -164,7 +164,10 @@ class GWP_Settings {
 
 	/** Prompt gaya dengan {media} diganti nama media. */
 	public static function style_prompt() {
-		return str_replace( array( '{media}', '{niche}' ), array( self::brand(), self::niche() ), (string) self::get( 'style_prompt' ) );
+		$p = (string) self::get( 'style_prompt' );
+		// Baris bawaan lama melarang clickbait sepenuhnya sehingga judul jadi datar; ganti dengan versi baru (aturan judul ada di GWP_Ajax::headline_rules).
+		$p = str_replace( '- Jangan clickbait dan jangan melebih-lebihkan.', '- Judul dibuat memancing rasa penasaran, tapi isi harus menepatinya; jangan melebih-lebihkan fakta.', $p );
+		return str_replace( array( '{media}', '{niche}' ), array( self::brand(), self::niche() ), $p );
 	}
 
 	public static function init() {

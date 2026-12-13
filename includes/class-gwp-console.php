@@ -193,7 +193,8 @@ class GWP_Console {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#E11D48">
+<meta name="theme-color" content="#F6F7F9">
+<script>(function(){var t='auto';try{t=localStorage.getItem('gwpc_theme')||'auto';}catch(e){}document.documentElement.setAttribute('data-theme',t);if(t==='dark'||(t==='auto'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)){document.querySelector('meta[name=theme-color]').setAttribute('content','#0F1115');}})();</script>
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Console · <?php echo esc_html( self::host() ); ?></title>

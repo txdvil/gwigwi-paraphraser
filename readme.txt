@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.62.1
+Stable tag: 1.62.2
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.62.2 =
+* Console: pilihan tampilan **Auto / Light / Dark** (di menu nama situs dan di halaman Sites). Auto mengikuti mode gelap HP; pilihan disimpan di HP itu.
 
 = 1.62.1 =
 * Console: daftar situs ikut terbawa saat pindah ke Console situs lain (dan tetap terbawa melewati halaman login), jadi bisa kembali ke situs awal tanpa mengisi daftar lagi di tiap situs.

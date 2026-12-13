@@ -80,6 +80,22 @@
 		return x.url + (x.url.indexOf('?') < 0 ? '?' : '&') + 'gwpc_sites=' + encodeURIComponent(allHosts().join(','));
 	}
 
+	/* Tampilan: auto (ikut HP) / light / dark, disimpan di HP ini. */
+	function theme() { try { return localStorage.getItem('gwpc_theme') || 'auto'; } catch (e) { return 'auto'; } }
+	function applyTheme(t) {
+		document.documentElement.setAttribute('data-theme', t);
+		var dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+		var m = document.querySelector('meta[name=theme-color]');
+		if (m) { m.setAttribute('content', dark ? '#0F1115' : '#F6F7F9'); }
+	}
+	function setTheme(t) { try { localStorage.setItem('gwpc_theme', t); } catch (e) {} applyTheme(t); }
+	function themeSeg() {
+		var cur = theme();
+		return '<div class="seg theme-seg" role="group" aria-label="Appearance">' + [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(function (x) {
+			return '<button class="chip ' + (cur === x[0] ? 'on' : '') + '" data-act="theme" data-val="' + x[0] + '" aria-pressed="' + (cur === x[0]) + '">' + x[1] + '</button>';
+		}).join('') + '</div>';
+	}
+
 	/* Logo situs: Site Icon situs ini; untuk situs lain favicon-nya (WordPress mengarahkan /favicon.ico ke Site Icon). */
 	function siteDot(host, logo) {
 		var letter = esc(String(host || '?').charAt(0).toUpperCase());
@@ -89,7 +105,7 @@
 	}
 
 	function siteBtn() {
-		return '<button class="site-btn" data-act="sites">' + siteDot(C.host, C.logo) + esc(C.host) + icon('down', '#4B5563') + '</button>';
+		return '<button class="site-btn" data-act="sites">' + siteDot(C.host, C.logo) + esc(C.host) + icon('down') + '</button>';
 	}
 
 	function tabs(on, badge) {
@@ -367,8 +383,8 @@
 		}).join('') + '</div>' : '<div class="notice warn">No image yet. Add one in the editor.</div>') + '</div>';
 
 		body += '<div class="card list" style="gap:8px"><div class="row" style="align-items:center"><span class="label" style="flex:1">Article · ' + d.words + ' words</span>'
-			+ '<a class="btn small" href="' + esc(d.edit) + '" style="flex:none">Edit text</a></div><div class="small" style="color:#374151">' + esc(d.excerpt) + '</div>'
-			+ '<a class="small" href="' + esc(d.preview) + '" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">Preview on site ' + icon('ext') + '</a></div>';
+			+ '<a class="btn small" href="' + esc(d.edit) + '" style="flex:none">Edit text</a></div><div class="small" style="color:var(--ink2)">' + esc(d.excerpt) + '</div>'
+			+ '<a class="small" href="' + esc(d.preview) + '" target="_blank" rel="noopener" style="color:var(--accent-text);font-weight:600">Preview on site ' + icon('ext') + '</a></div>';
 
 		var mlen = (d.meta || '').length;
 		body += '<div class="card list" style="gap:8px"><div class="label">SEO</div>'
@@ -429,7 +445,7 @@
 		}).join('') + '</div></div>';
 	}
 	function fSelect(f, k, opts) {
-		return '<select data-form="' + f + '" data-k="' + k + '" style="max-width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 8px">' + Object.keys(opts).map(function (v) {
+		return '<select data-form="' + f + '" data-k="' + k + '" style="max-width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:0 8px">' + Object.keys(opts).map(function (v) {
 			return '<option value="' + esc(v) + '"' + (String(forms[f][k]) === v ? ' selected' : '') + '>' + esc(opts[v]) + '</option>';
 		}).join('') + '</select>';
 	}
@@ -607,7 +623,7 @@
 				+ '<div class="small muted">The AI searches the web for facts, then builds an outline you can edit before the draft is written.</div>';
 			bar = '<button class="btn primary" data-act="idea-outline">' + icon('spark', '#fff') + 'Research &amp; outline</button>';
 		}
-		screen(backTop('Idea', '#ideas', '<button class="icon-btn bare" data-act="idea-del" aria-label="Delete idea"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4B5563" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>'), body,
+		screen(backTop('Idea', '#ideas', '<button class="icon-btn bare" data-act="idea-del" aria-label="Delete idea"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>'), body,
 			bar ? '<div class="actionbar"><div class="actionbar-inner">' + bar + '</div></div>' : '');
 	}
 
@@ -716,7 +732,7 @@
 		return '<div class="card item"><div class="item-top"><span class="tag ' + typeCls(it.type) + '">' + esc((C.types || {})[it.type] || it.type) + '</span><span class="tag t-rss">' + esc((C.formats || {})[it.format] || it.format) + '</span><span class="from">' + esc(SRC[it.source] || it.source) + '</span></div>'
 			+ '<div class="item-title">' + esc(it.title) + '</div>'
 			+ ((it.kw || cat) ? '<div class="small muted">' + (it.kw ? 'Keyword: ' + esc(it.kw) : '') + (it.kw && cat ? ' · ' : '') + esc(cat) + '</div>' : '')
-			+ (it.reason ? '<div class="small" style="color:#374151">' + esc(it.reason) + '</div>' : '')
+			+ (it.reason ? '<div class="small" style="color:var(--ink2)">' + esc(it.reason) + '</div>' : '')
 			+ (evidence(it) ? '<div>' + evidence(it) + '</div>' : '')
 			+ (act ? '<div class="row" style="align-items:center;flex-wrap:wrap">' + act + '</div>' : '') + '</div>';
 	}
@@ -775,11 +791,12 @@
 
 	function viewSites() {
 		var list = (C.sites || []).map(function (x) {
-			return '<a class="card post-row" href="' + esc(siteUrl(x)) + '">' + siteDot(x.host) + '<div class="t" style="flex:1">' + esc(x.host) + '</div>' + icon('ext', '#4B5563') + '</a>';
+			return '<a class="card post-row" href="' + esc(siteUrl(x)) + '">' + siteDot(x.host) + '<div class="t" style="flex:1">' + esc(x.host) + '</div>' + icon('ext') + '</a>';
 		}).join('');
 		screen('<h1>Sites</h1>',
 			'<div class="card post-row">' + siteDot(C.host, C.logo) + '<div style="flex:1"><div class="t">' + esc(C.host) + '</div><div class="small muted">This site · v' + esc(C.version) + '</div></div><a class="btn small" href="' + esc(C.admin) + '" style="flex:none">WP Admin</a></div>'
 			+ (list ? '<div class="list">' + list + '</div>' : '')
+			+ '<div class="list" style="gap:8px"><span class="label">Appearance</span>' + themeSeg() + '</div>'
 			+ '<label class="list" style="gap:8px"><span class="label">Other sites with this plugin</span><textarea id="s_sites" placeholder="ryokotomo.com&#10;todaykpop.com" style="min-height:90px">' + esc((C.sites || []).map(function (x) { return x.host; }).join('\n')) + '</textarea></label>'
 			+ '<button class="btn" data-act="save-sites">Save list</button>'
 			+ '<div class="small muted">Each site has its own Console (log in once per site). Install each one from Chrome’s menu → Add to Home screen, then they show up in Android’s Share menu too.</div>'
@@ -793,7 +810,8 @@
 		bg.innerHTML = '<div class="sheet" role="dialog" aria-label="Switch site"><div class="label">Switch site</div>'
 			+ '<a href="#home">' + siteDot(C.host, C.logo) + esc(C.host) + ' <span class="tag t-ok">current</span></a>'
 			+ (C.sites || []).map(function (x) { return '<a href="' + esc(siteUrl(x)) + '">' + siteDot(x.host) + esc(x.host) + '</a>'; }).join('')
-			+ '<a href="#sites" class="muted">Manage sites…</a></div>';
+			+ '<a href="#sites" class="muted">Manage sites…</a>'
+			+ '<div class="label" style="margin-top:6px">Appearance</div>' + themeSeg() + '</div>';
 		bg.addEventListener('click', function (e) { if (e.target === bg || e.target.closest('a')) { bg.remove(); } });
 		document.body.appendChild(bg);
 	}
@@ -844,6 +862,11 @@
 		}
 		var act = el.getAttribute('data-act');
 		if (handleIdeaAct(act, el)) { return; }
+		if (act === 'theme') {
+			setTheme(el.getAttribute('data-val'));
+			el.parentNode.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c === el); c.setAttribute('aria-pressed', c === el); });
+			return;
+		}
 		if (act === 'sites') { siteSheet(); } else if (act === 'reload') {
 			if (currentView() === 'inbox') { cache.inbox = null; viewInbox(); loadInbox(); } else { loadSummary(); }
 		} else if (act === 'skip') {
@@ -887,6 +910,12 @@
 	});
 
 	window.addEventListener('hashchange', route);
+	applyTheme(theme());
+	if (window.matchMedia) {
+		var mq = matchMedia('(prefers-color-scheme: dark)');
+		var onMq = function () { if (theme() === 'auto') { applyTheme('auto'); } };
+		if (mq.addEventListener) { mq.addEventListener('change', onMq); } else if (mq.addListener) { mq.addListener(onMq); }
+	}
 	window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; if (currentView() === 'home') { viewHome(); } });
 	document.addEventListener('visibilitychange', function () { if (!document.hidden && currentView() === 'home') { loadSummary(); } });
 

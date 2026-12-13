@@ -183,7 +183,7 @@ class GWP_Ajax {
 			if ( $elapsed > 16 * MINUTE_IN_SECONDS ) { // proses dibunuh server tanpa sempat mencatat error
 				wp_send_json_success( array( 'status' => 'error', 'message' => 'Proses di server berhenti tanpa hasil (lebih dari 15 menit). Kemungkinan dihentikan batas waktu PHP/server. Coba ulangi.' ) );
 			}
-			wp_send_json_success( array( 'status' => 'running', 'elapsed' => $elapsed ) );
+			wp_send_json_success( array( 'status' => 'running', 'elapsed' => $elapsed, 'step' => (string) ( $state['step'] ?? '' ) ) );
 		}
 		if ( 'done' === $state['status'] && ! empty( $state['data']['server_saved'] ) && class_exists( 'GWP_Ready' ) ) {
 			GWP_Ready::mark_seen( array( (int) $state['data']['server_saved'] ) ); // browser menerima hasil: tak perlu notifikasi

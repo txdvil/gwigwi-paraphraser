@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.61.1
+Stable tag: 1.62.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,14 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.62.0 =
+* Baru: **GwiGwi Console** — aplikasi HP (PWA) di https://situs-anda/gwp-console/ untuk mengurus situs tanpa dashboard WordPress. Buka di Chrome Android lalu menu ⋮ → *Tambahkan ke layar utama*.
+* Inbox: rilis Gmail, RSS, dan video YouTube sendiri dalam bentuk kartu (Skip / Paraphrase). Parafrase berjalan penuh di server: lampiran & link cloud diunduh, DOCX dibaca di server, PDF dibaca dengan pdftotext bila ada di server (bila tidak, PDF dikirim utuh ke AI), dokumen panjang diringkas per bagian, artikel ditulis, gambar dipasang (lampiran email → gambar halaman sumber → pencarian gambar), lalu disimpan sebagai draft. Aplikasi boleh ditutup di tengah jalan.
+* Review & Publish: pilih judul (judul alternatif AI), featured image, ubah tag, cek SEO, peringatan [CEK]/[TAMBAHKAN] dan EMBARGO, lalu Simpan draft / Jadwalkan (antrian terbit) / Terbitkan.
+* Ide Artikel & Content Planner di HP: cari ide (Search Console, Trends, riset web, database anime), riset & outline, edit outline, tulis draft; buat rencana 7 hari, kirim ke Ide Artikel, pantau progres per hari.
+* Menu Bagikan Android: link dari Chrome/Gmail/YouTube bisa langsung dibagikan ke Console untuk diparafrase. Daftar situs lain (ryokotomo, todaykpop, …) untuk berpindah situs.
+* Catatan: PDF hasil scan atau PDF kedua dalam satu rilis, dan gambar di dalam PDF/DOCX, masih perlu diproses dari editor di komputer.
 
 = 1.61.1 =
 * Baru: hasil parafrase **langsung disimpan sebagai draft oleh server** begitu selesai (judul, isi + video, ringkasan, slug, tag, kategori, focus keyword & meta description), jadi tetap jadi walau internet putus atau tab ditutup. Muncul di tab **Draft siap** (Ide Artikel) dengan pemberitahuan di halaman admin bila browser tidak sempat menerima hasilnya. Hanya untuk post baru/draft kosong — tidak menimpa tulisan yang sudah ada. Pilihan judul alternatif ikut tersimpan.

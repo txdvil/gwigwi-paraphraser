@@ -1614,6 +1614,34 @@ class GWP_Inbox {
 		return $out;
 	}
 
+	/* ---------- Untuk GWP Console (aplikasi HP) ---------- */
+
+	/** Ringkasan rilis yang belum diproses, terbaru di atas. */
+	public static function console_items( $limit = 60 ) {
+		self::enforce_cap();
+		return array_map( array( __CLASS__, 'summary' ), array_slice( self::new_items( $limit ), 0, $limit ) );
+	}
+
+	/** Detail lengkap satu rilis (isi email ikut), atau null. */
+	public static function console_detail( $id ) {
+		$p = get_post( (int) $id );
+		return ( $p && self::CPT === $p->post_type ) ? self::summary( $p, true ) : null;
+	}
+
+	/** Lokasi file lampiran di server: {path, name, ext} atau null bila sudah dihapus. */
+	public static function console_file( $id, $idx ) {
+		$files = self::meta_list( (int) $id, '_gwp_files' );
+		if ( ! isset( $files[ $idx ] ) ) {
+			return null;
+		}
+		$base = realpath( self::base_dir() );
+		$path = realpath( self::base_dir() . '/' . $files[ $idx ]['path'] );
+		if ( ! $base || ! $path || 0 !== strpos( $path, $base ) || ! is_file( $path ) ) {
+			return null;
+		}
+		return array( 'path' => $path, 'name' => (string) $files[ $idx ]['name'], 'ext' => (string) $files[ $idx ]['ext'] );
+	}
+
 	public static function ajax_list() {
 		self::guard();
 		if ( class_exists( 'GWP_Rss' ) ) {

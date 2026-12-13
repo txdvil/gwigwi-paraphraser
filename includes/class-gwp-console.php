@@ -83,7 +83,14 @@ class GWP_Console {
 			exit;
 		}
 		if ( ! is_user_logged_in() ) {
-			wp_safe_redirect( wp_login_url( self::url() ) );
+			// Bawa parameter (daftar situs, link yang dibagikan) melewati halaman login.
+			$args = array();
+			foreach ( array( 'gwpc_sites', 'title', 'text', 'url' ) as $k ) {
+				if ( isset( $_GET[ $k ] ) && '' !== $_GET[ $k ] ) { // phpcs:ignore
+					$args[ $k ] = rawurlencode( sanitize_textarea_field( wp_unslash( $_GET[ $k ] ) ) ); // phpcs:ignore
+				}
+			}
+			wp_safe_redirect( wp_login_url( add_query_arg( $args, self::url() ) ) );
 			exit;
 		}
 		if ( ! current_user_can( self::CAP ) ) {
@@ -108,10 +115,7 @@ class GWP_Console {
 			'display'          => 'standalone',
 			'background_color' => '#F6F7F9',
 			'theme_color'      => '#E11D48',
-			'icons'            => array(
-				array( 'src' => GWP_URL . 'assets/console/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable' ),
-				array( 'src' => GWP_URL . 'assets/console/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any maskable' ),
-			),
+			'icons'            => self::icons(),
 			// Muncul di menu "Bagikan" Android: link dari Chrome, Gmail, YouTube langsung masuk ke Console.
 			'share_target'     => array(
 				'action' => $path,
@@ -119,6 +123,29 @@ class GWP_Console {
 				'params' => array( 'title' => 'title', 'text' => 'text', 'url' => 'url' ),
 			),
 		);
+	}
+
+	/** Ikon aplikasi = Site Icon (favicon) situs ini; ikon bawaan Console bila belum diatur. */
+	private static function icons() {
+		$i192 = get_site_icon_url( 192 );
+		$i512 = get_site_icon_url( 512 );
+		if ( $i192 || $i512 ) {
+			$out = array();
+			foreach ( array( '192' => $i192 ? $i192 : $i512, '512' => $i512 ? $i512 : $i192 ) as $size => $src ) {
+				$type  = wp_check_filetype( (string) wp_parse_url( $src, PHP_URL_PATH ) );
+				$out[] = array( 'src' => $src, 'sizes' => $size . 'x' . $size, 'type' => $type['type'] ? $type['type'] : 'image/png', 'purpose' => 'any' );
+			}
+			return $out;
+		}
+		return array(
+			array( 'src' => GWP_URL . 'assets/console/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable' ),
+			array( 'src' => GWP_URL . 'assets/console/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any maskable' ),
+		);
+	}
+
+	private static function logo( $size = 192 ) {
+		$u = get_site_icon_url( $size );
+		return $u ? $u : GWP_URL . 'assets/console/icon-192.png';
 	}
 
 	private static function render() {
@@ -132,6 +159,7 @@ class GWP_Console {
 			'ajax'    => admin_url( 'admin-ajax.php' ),
 			'nonce'   => wp_create_nonce( 'gwp_nonce' ),
 			'host'    => self::host(),
+			'logo'    => (string) get_site_icon_url( 64 ),
 			'name'    => get_bloginfo( 'name' ),
 			'user'    => $user->first_name ? $user->first_name : $user->display_name,
 			'admin'   => admin_url(),
@@ -139,6 +167,8 @@ class GWP_Console {
 			'scope'   => wp_parse_url( self::url(), PHP_URL_PATH ),
 			'home'    => self::url(),
 			'sites'   => self::sites(),
+			// Daftar situs yang dibawa dari Console situs lain (?gwpc_sites=a.com,b.com).
+			'incoming' => isset( $_GET['gwpc_sites'] ) ? array_slice( array_filter( array_map( 'trim', explode( ',', sanitize_text_field( wp_unslash( $_GET['gwpc_sites'] ) ) ) ) ), 0, 10 ) : array(), // phpcs:ignore
 			'share'   => $share,
 			'tone'    => $o['tone'],
 			'length'  => $o['length'],
@@ -168,8 +198,8 @@ class GWP_Console {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Console · <?php echo esc_html( self::host() ); ?></title>
 <link rel="manifest" href="<?php echo esc_url( self::url( 'manifest.webmanifest' ) ); ?>">
-<link rel="icon" href="<?php echo esc_url( GWP_URL . 'assets/console/icon-192.png' ); ?>">
-<link rel="apple-touch-icon" href="<?php echo esc_url( GWP_URL . 'assets/console/icon-192.png' ); ?>">
+<link rel="icon" href="<?php echo esc_url( self::logo( 32 ) ); ?>">
+<link rel="apple-touch-icon" href="<?php echo esc_url( self::logo( 180 ) ); ?>">
 <link rel="stylesheet" href="<?php echo esc_url( GWP_URL . 'assets/console/console.css?ver=' . $v ); ?>">
 </head>
 <body>

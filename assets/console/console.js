@@ -72,8 +72,24 @@
 	function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
 	function go(hash) { if (location.hash === hash) { route(); } else { location.hash = hash; } }
 
+	/* Link ke Console situs lain: bawa daftar semua situs supaya di sana tidak kosong. */
+	function allHosts() {
+		return [C.host].concat((C.sites || []).map(function (x) { return x.host; }));
+	}
+	function siteUrl(x) {
+		return x.url + (x.url.indexOf('?') < 0 ? '?' : '&') + 'gwpc_sites=' + encodeURIComponent(allHosts().join(','));
+	}
+
+	/* Logo situs: Site Icon situs ini; untuk situs lain favicon-nya (WordPress mengarahkan /favicon.ico ke Site Icon). */
+	function siteDot(host, logo) {
+		var letter = esc(String(host || '?').charAt(0).toUpperCase());
+		var src = logo !== undefined ? logo : 'https://' + host + '/favicon.ico';
+		if (!src) { return '<span class="site-dot">' + letter + '</span>'; }
+		return '<span class="site-dot has-logo"><img src="' + esc(src) + '" alt="" onerror="this.parentNode.classList.remove(\'has-logo\');this.parentNode.textContent=\'' + letter + '\'"></span>';
+	}
+
 	function siteBtn() {
-		return '<button class="site-btn" data-act="sites"><span class="site-dot">' + esc((C.host || '?').charAt(0).toUpperCase()) + '</span>' + esc(C.host) + icon('down', '#4B5563') + '</button>';
+		return '<button class="site-btn" data-act="sites">' + siteDot(C.host, C.logo) + esc(C.host) + icon('down', '#4B5563') + '</button>';
 	}
 
 	function tabs(on, badge) {
@@ -134,7 +150,7 @@
 		} else {
 			body += loading();
 		}
-		var others = (C.sites || []).map(function (x) { return '<a class="site-pill" href="' + esc(x.url) + '">' + esc(x.host) + '</a>'; }).join('');
+		var others = (C.sites || []).map(function (x) { return '<a class="site-pill" href="' + esc(siteUrl(x)) + '">' + siteDot(x.host) + esc(x.host) + '</a>'; }).join('');
 		body += '<div class="grid2"><a class="btn" href="#ideas">' + icon('ideas') + 'Ideas</a><a class="btn" href="#plan">' + icon('plan') + 'Planner</a></div>';
 		if (others) { body += '<div><div class="label" style="margin-bottom:8px">Other sites</div><div class="sites">' + others + '</div></div>'; }
 
@@ -210,7 +226,7 @@
 		var html = '';
 		if (showSites) {
 			html += '<div class="list" style="gap:8px"><div class="label">Publish to</div><div class="chips"><button class="chip on" aria-pressed="true">' + esc(C.host) + '</button>'
-				+ (C.sites || []).map(function (x) { return '<button class="chip" data-act="other-site" data-url="' + esc(x.url) + '">' + esc(x.host) + '</button>'; }).join('')
+				+ (C.sites || []).map(function (x) { return '<button class="chip" data-act="other-site" data-url="' + esc(siteUrl(x)) + '">' + esc(x.host) + '</button>'; }).join('')
 				+ '</div>' + (src === 'inbox' ? '' : '<div class="small muted">Picking another site opens its Console with this source.</div>') + '</div>';
 		}
 		html += '<div class="list" style="gap:8px"><div class="label">Style</div>' + seg('tone', tones) + '</div>'
@@ -759,10 +775,10 @@
 
 	function viewSites() {
 		var list = (C.sites || []).map(function (x) {
-			return '<a class="card post-row" href="' + esc(x.url) + '"><span class="site-dot">' + esc(x.host.charAt(0).toUpperCase()) + '</span><div class="t" style="flex:1">' + esc(x.host) + '</div>' + icon('ext', '#4B5563') + '</a>';
+			return '<a class="card post-row" href="' + esc(siteUrl(x)) + '">' + siteDot(x.host) + '<div class="t" style="flex:1">' + esc(x.host) + '</div>' + icon('ext', '#4B5563') + '</a>';
 		}).join('');
 		screen('<h1>Sites</h1>',
-			'<div class="card post-row"><span class="site-dot">' + esc(C.host.charAt(0).toUpperCase()) + '</span><div style="flex:1"><div class="t">' + esc(C.host) + '</div><div class="small muted">This site · v' + esc(C.version) + '</div></div><a class="btn small" href="' + esc(C.admin) + '" style="flex:none">WP Admin</a></div>'
+			'<div class="card post-row">' + siteDot(C.host, C.logo) + '<div style="flex:1"><div class="t">' + esc(C.host) + '</div><div class="small muted">This site · v' + esc(C.version) + '</div></div><a class="btn small" href="' + esc(C.admin) + '" style="flex:none">WP Admin</a></div>'
 			+ (list ? '<div class="list">' + list + '</div>' : '')
 			+ '<label class="list" style="gap:8px"><span class="label">Other sites with this plugin</span><textarea id="s_sites" placeholder="ryokotomo.com&#10;todaykpop.com" style="min-height:90px">' + esc((C.sites || []).map(function (x) { return x.host; }).join('\n')) + '</textarea></label>'
 			+ '<button class="btn" data-act="save-sites">Save list</button>'
@@ -775,8 +791,8 @@
 		var bg = document.createElement('div');
 		bg.className = 'sheet-bg';
 		bg.innerHTML = '<div class="sheet" role="dialog" aria-label="Switch site"><div class="label">Switch site</div>'
-			+ '<a href="#home"><span class="site-dot">' + esc(C.host.charAt(0).toUpperCase()) + '</span>' + esc(C.host) + ' <span class="tag t-ok">current</span></a>'
-			+ (C.sites || []).map(function (x) { return '<a href="' + esc(x.url) + '"><span class="site-dot">' + esc(x.host.charAt(0).toUpperCase()) + '</span>' + esc(x.host) + '</a>'; }).join('')
+			+ '<a href="#home">' + siteDot(C.host, C.logo) + esc(C.host) + ' <span class="tag t-ok">current</span></a>'
+			+ (C.sites || []).map(function (x) { return '<a href="' + esc(siteUrl(x)) + '">' + siteDot(x.host) + esc(x.host) + '</a>'; }).join('')
 			+ '<a href="#sites" class="muted">Manage sites…</a></div>';
 		bg.addEventListener('click', function (e) { if (e.target === bg || e.target.closest('a')) { bg.remove(); } });
 		document.body.appendChild(bg);
@@ -878,6 +894,22 @@
 		navigator.serviceWorker.register(C.sw, { scope: C.scope }).catch(function () {});
 	}
 	C.icon = (document.querySelector('link[rel=icon]') || {}).href;
+
+	// Datang dari Console situs lain: gabungkan daftar situsnya (tanpa situs ini sendiri) lalu simpan.
+	if (C.incoming && C.incoming.length) {
+		var have = (C.sites || []).map(function (x) { return x.host; });
+		var merged = have.slice();
+		C.incoming.forEach(function (h) {
+			h = String(h).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+			if (h && h !== C.host && merged.indexOf(h) < 0) { merged.push(h); }
+		});
+		if (merged.length !== have.length) {
+			api('gwp_c_sites', { sites: JSON.stringify(merged) }).then(function (l) { C.sites = l; if (currentView() === 'home') { viewHome(); } }, function () {});
+		}
+		var cu = new URL(location.href);
+		cu.searchParams.delete('gwpc_sites');
+		history.replaceState(null, '', cu.pathname + cu.search + location.hash);
+	}
 
 	// Dibuka dari menu "Bagikan" Android: link biasanya ada di "text", bukan "url".
 	var sh = C.share || {};

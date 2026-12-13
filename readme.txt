@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.62.0
+Stable tag: 1.62.1
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.62.1 =
+* Console: daftar situs ikut terbawa saat pindah ke Console situs lain (dan tetap terbawa melewati halaman login), jadi bisa kembali ke situs awal tanpa mengisi daftar lagi di tiap situs.
+* Console: logo aplikasi dan logo di daftar situs memakai Site Icon (favicon) masing-masing website. Bila Site Icon belum diatur, memakai ikon bawaan Console.
 
 = 1.62.0 =
 * Baru: **GwiGwi Console** — aplikasi HP (PWA) di https://situs-anda/gwp-console/ untuk mengurus situs tanpa dashboard WordPress. Buka di Chrome Android lalu menu ⋮ → *Tambahkan ke layar utama*.

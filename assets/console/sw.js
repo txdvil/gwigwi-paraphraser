@@ -19,8 +19,12 @@ self.addEventListener('fetch', function (e) {
 
 self.addEventListener('notificationclick', function (e) {
 	e.notification.close();
+	var url = (e.notification.data && e.notification.data.url) || self.registration.scope;
 	e.waitUntil(self.clients.matchAll({ type: 'window' }).then(function (list) {
-		if (list.length) { return list[0].focus(); }
-		return self.clients.openWindow(self.registration.scope);
+		if (list.length) {
+			var c = list[0];
+			return (c.navigate ? c.navigate(url) : Promise.resolve(c)).then(function (w) { return (w || c).focus(); });
+		}
+		return self.clients.openWindow(url);
 	}));
 });

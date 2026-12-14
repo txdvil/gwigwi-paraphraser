@@ -53,6 +53,7 @@
 			clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 			refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
 			ext: '<path d="M14 4h6v6"/><path d="M10 14L20 4"/><path d="M20 14v6H4V4h6"/>',
+			tune: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
 			ideas: '<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
 			plan: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'
 		}[name] || '';
@@ -66,6 +67,16 @@
 		t.textContent = msg;
 		document.body.appendChild(t);
 		setTimeout(function () { t.remove(); }, 3500);
+	}
+
+	function toastAction(msg, label, href) {
+		var t = document.createElement('div');
+		t.className = 'toast toast-action';
+		t.setAttribute('role', 'status');
+		t.innerHTML = '<span>' + esc(msg) + '</span><a href="' + esc(href) + '">' + esc(label) + '</a>';
+		t.querySelector('a').addEventListener('click', function () { t.remove(); });
+		document.body.appendChild(t);
+		setTimeout(function () { t.remove(); }, 9000);
 	}
 
 	function clearTimers() { timers.forEach(clearTimeout); timers = []; }
@@ -194,29 +205,144 @@
 
 	/* ---------- Inbox ---------- */
 
-	var inboxFilter = 'all';
+	var inboxFilter = 'all', inboxFeed = '';
 
 	function viewInbox() {
 		var items = cache.inbox;
+		var running = bgItems();
+		var runIds = running.map(function (r) { return String(r.id); });
+		var all = (items || []).filter(function (x) { return runIds.indexOf(String(x.id)) < 0; });
 		var counts = { all: 0, email: 0, rss: 0, youtube: 0 };
-		(items || []).forEach(function (x) { counts.all++; counts[x.kind] = (counts[x.kind] || 0) + 1; });
+		running.concat(all).forEach(function (x) { counts.all++; counts[x.kind] = (counts[x.kind] || 0) + 1; });
 		var chips = [['all', 'All'], ['email', 'Gmail'], ['rss', 'RSS'], ['youtube', 'YouTube']].map(function (c) {
 			return '<button class="chip ' + (inboxFilter === c[0] ? 'on' : '') + '" data-filter="' + c[0] + '">' + c[1] + ' ' + (items ? counts[c[0]] || 0 : '') + '</button>';
 		}).join('');
 		var body = '<div class="chips">' + chips + '</div>';
+
+		// Filter per feed RSS: baris kedua berisi nama tiap feed.
+		if (inboxFilter === 'rss' && items) {
+			var feeds = {};
+			running.concat(all).forEach(function (x) { if (x.kind === 'rss') { feeds[x.from] = (feeds[x.from] || 0) + 1; } });
+			var names = Object.keys(feeds).sort(function (a, b) { return feeds[b] - feeds[a] || a.localeCompare(b); });
+			if (inboxFeed && !feeds[inboxFeed]) { inboxFeed = ''; }
+			if (names.length > 1) {
+				body += '<div class="chips feeds"><button class="chip ' + (!inboxFeed ? 'on' : '') + '" data-feed="">All feeds</button>' + names.map(function (n) {
+					return '<button class="chip ' + (inboxFeed === n ? 'on' : '') + '" data-feed="' + esc(n) + '">' + esc(n) + ' ' + feeds[n] + '</button>';
+				}).join('') + '</div>';
+			}
+		}
+		var match = function (x) {
+			if (inboxFilter !== 'all' && x.kind !== inboxFilter) { return false; }
+			return !(inboxFilter === 'rss' && inboxFeed && x.from !== inboxFeed);
+		};
+
 		if (!items) {
-			body += loading();
+			body += running.filter(match).map(cardHtml).join('') + loading();
 		} else {
-			var list = items.filter(function (x) { return inboxFilter === 'all' || x.kind === inboxFilter; });
-			body += list.length ? '<div class="list">' + list.map(function (x) {
-				return '<div class="card item" data-id="' + esc(x.id) + '"><div class="item-top">' + kindTag(x.kind) + '<span class="from">' + esc(x.from) + '</span><span>' + esc(x.date) + '</span></div>'
-					+ '<div class="item-title">' + esc(x.title) + '</div>'
-					+ (x.meta ? '<div class="small muted">' + esc(x.meta) + '</div>' : '')
-					+ '<div class="row"><button class="btn small" data-act="skip" data-id="' + esc(x.id) + '">Skip</button>'
-					+ '<a class="btn small primary grow" href="#process/' + encodeURIComponent(x.id) + '">' + icon('spark', '#fff') + (x.kind === 'youtube' ? 'Make article' : 'Paraphrase') + '</a></div></div>';
-			}).join('') + '</div>' : '<div class="empty">Nothing here. New press releases from Gmail, RSS and your YouTube videos show up automatically.</div>';
+			var list = running.filter(match).concat(all.filter(match));
+			body += list.length ? '<div class="list">' + list.map(cardHtml).join('') + '</div>' : '<div class="empty">Nothing here. New press releases from Gmail, RSS and your YouTube videos show up automatically.</div>';
 		}
 		screen('<h1>Inbox</h1><button class="icon-btn" data-act="reload" aria-label="Refresh">' + icon('refresh') + '</button>', body, tabs('inbox', items ? counts.all : 0));
+	}
+
+	function cardHtml(x) {
+		var top = '<div class="item-top">' + kindTag(x.kind) + '<span class="from">' + esc(x.from) + '</span><span>' + esc(x.date || '') + '</span></div>'
+			+ '<div class="item-title">' + esc(x.title) + '</div>';
+		if (x.job) {
+			// Sedang diproses di latar: tombol Paraphrase berubah jadi ikon proses.
+			return '<div class="card item running">' + top
+				+ '<div class="row" style="align-items:center"><span class="icon-btn spin-btn" role="img" aria-label="Processing">' + icon('spark') + '</span>'
+				+ '<div class="small muted" style="flex:1">' + esc(x.step || 'Processing in the background…') + '</div></div></div>';
+		}
+		return '<div class="card item" data-id="' + esc(x.id) + '">' + top
+			+ (x.meta ? '<div class="small muted">' + esc(x.meta) + '</div>' : '')
+			+ '<div class="row"><button class="btn small" data-act="skip" data-id="' + esc(x.id) + '">Skip</button>'
+			+ (x.kind === 'youtube' ? '' : '<a class="icon-btn" href="#process/' + encodeURIComponent(x.id) + '" aria-label="Paraphrase with options" style="width:40px;height:40px;border-radius:10px">' + icon('tune') + '</a>')
+			+ '<button class="btn small primary grow" data-act="bg-start" data-id="' + esc(x.id) + '">' + icon('spark', '#fff') + (x.kind === 'youtube' ? 'Make article' : 'Paraphrase') + '</button></div></div>';
+	}
+
+	/* ---------- Proses di latar (Inbox) ---------- */
+
+	var BGKEY = 'gwpc_bg_' + C.host;
+	var bg = (function () { try { return JSON.parse(localStorage.getItem(BGKEY) || '{}') || {}; } catch (e) { return {}; } })();
+	var bgTimer = null, bgMiss = {};
+	function bgSave() { try { localStorage.setItem(BGKEY, JSON.stringify(bg)); } catch (e) {} }
+	function bgItems() { return Object.keys(bg).map(function (j) { var x = bg[j]; x.job = j; return x; }); }
+
+	function bgStart(btn) {
+		var id = btn.getAttribute('data-id');
+		var it = (cache.inbox || []).filter(function (x) { return String(x.id) === String(id); })[0];
+		if (!it) { return; }
+		// Izin notifikasi diminta saat ketukan pertama (harus dari ketukan pengguna).
+		if ('Notification' in window && Notification.permission === 'default') { Notification.requestPermission(); }
+		btn.disabled = true;
+		btn.innerHTML = '<span class="spin-inline">' + icon('spark', '#fff') + '</span>';
+		api('gwp_c_process', { src: 'inbox', id: id, tone: C.tone, length: C.length, ai_opinion: C.opinion ? 1 : '' }).then(function (r) {
+			if (r.youtube) {
+				cache.inbox = cache.inbox.filter(function (x) { return String(x.id) !== String(id); });
+				toast('Queued — Gemini is watching the video. The draft appears under Posts.');
+				if (currentView() === 'inbox') { viewInbox(); }
+				return;
+			}
+			bg[r.job] = { id: it.id, kind: it.kind, title: it.title, from: it.from, date: it.date, t: Date.now() };
+			bgSave();
+			if (currentView() === 'inbox') { viewInbox(); }
+			bgWatch();
+		}, function (e) {
+			btn.disabled = false;
+			btn.innerHTML = icon('spark', '#fff') + 'Paraphrase';
+			toast(e.message);
+		});
+	}
+
+	function bgWatch() {
+		if (bgTimer || !Object.keys(bg).length) { return; }
+		bgTimer = setTimeout(bgTick, 4000);
+	}
+
+	function bgTick() {
+		bgTimer = null;
+		var jobs = Object.keys(bg);
+		Promise.all(jobs.map(function (j) {
+			return api('gwp_poll', { job: j }).then(function (p) {
+				bgMiss[j] = 0;
+				if (p.status === 'running') {
+					if (bg[j]) { bg[j].step = p.step; }
+				} else if (p.status === 'error') {
+					var t = bg[j] ? bg[j].title : '';
+					delete bg[j];
+					toast('Failed: ' + t + ' — ' + p.message);
+					cache.inbox = null; // item dikembalikan ke Inbox oleh server
+				} else {
+					var it = bg[j] || {};
+					delete bg[j];
+					if (cache.inbox) { cache.inbox = cache.inbox.filter(function (x) { return String(x.id) !== String(it.id); }); }
+					draftReady(p.data, it.title);
+				}
+			}, function (e) {
+				// Job hilang (kedaluwarsa) atau koneksi putus berkali-kali: lepas dari daftar.
+				bgMiss[j] = (bgMiss[j] || 0) + 1;
+				if (/tidak ditemukan|kedaluwarsa/i.test(e.message) || bgMiss[j] > 8) {
+					var lost = (bg[j] || {}).title || 'a job';
+					delete bg[j];
+					toast('Lost track of "' + lost + '". Check Posts in a few minutes.');
+				}
+			});
+		})).then(function () {
+			bgSave();
+			if (currentView() === 'inbox') {
+				if (cache.inbox === null) { loadInbox(); } else { viewInbox(); }
+			}
+			bgWatch();
+		});
+	}
+
+	function draftReady(d, fallback) {
+		var title = (d && d.title) || fallback || 'Draft';
+		if (d && d.warn && d.warn.length) { try { sessionStorage.setItem('gwpc_warn_' + d.post_id, JSON.stringify(d.warn)); } catch (e) {} }
+		toastAction('Draft ready: ' + title, 'Review', '#review/' + (d ? d.post_id : ''));
+		notify('Draft ready', title, d ? d.post_id : 0);
+		if (currentView() === 'home') { loadSummary(); }
 	}
 
 	function loadInbox() {
@@ -335,7 +461,7 @@
 					} else if (p.status === 'error') {
 						screen(backTop('Paraphrasing', '#home'), errorBox(p.message) + '<a class="btn" href="#inbox">Back to Inbox</a>');
 					} else {
-						notify('Draft ready', p.data.title);
+						notify('Draft ready', p.data.title, p.data.post_id);
 						if (p.data.warn && p.data.warn.length) { sessionStorage.setItem('gwpc_warn_' + p.data.post_id, JSON.stringify(p.data.warn)); }
 						go('#review/' + p.data.post_id);
 					}
@@ -346,9 +472,15 @@
 		})();
 	}
 
-	function notify(title, body) {
+	/* Notifikasi sistem (saat aplikasi di latar); di layar sudah ada toast. Ketuk notifikasi → layar Review. */
+	function notify(title, body, pid) {
 		if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) { return; }
-		navigator.serviceWorker && navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(title, { body: body, icon: C.icon }); });
+		var url = C.home + (pid ? '#review/' + pid : '#posts');
+		if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+			navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(title, { body: body, icon: C.icon, badge: C.icon, tag: 'gwpc-' + (pid || Date.now()), data: { url: url } }); });
+		} else {
+			try { var n = new Notification(title, { body: body, icon: C.icon }); n.onclick = function () { window.focus(); location.href = url; }; } catch (e) {}
+		}
 	}
 
 	/* ---------- Review & publish ---------- */
@@ -643,7 +775,7 @@
 			if (currentView() === 'idea' && idea === x) { renderIdea(); }
 			pollJob('gwp_wr_poll', C.nonceW, r.job).then(function (d) {
 				if (op === 'draft' && d && d.post_id) {
-					notify('Draft ready', d.title);
+					notify('Draft ready', d.title, d.post_id);
 					if (currentView() === 'idea' && idea && idea.id === x.id) { go('#review/' + d.post_id); } else { toast('Draft ready: ' + d.title); }
 					return;
 				}
@@ -832,9 +964,10 @@
 	}
 
 	document.addEventListener('click', function (e) {
-		var el = e.target.closest('[data-act],[data-filter],[data-opt],[data-title],[data-img],[data-f],[data-form]');
+		var el = e.target.closest('[data-act],[data-filter],[data-feed],[data-opt],[data-title],[data-img],[data-f],[data-form]');
 		if (!el) { return; }
-		if (el.hasAttribute('data-filter')) { inboxFilter = el.getAttribute('data-filter'); viewInbox(); return; }
+		if (el.hasAttribute('data-filter')) { inboxFilter = el.getAttribute('data-filter'); inboxFeed = ''; viewInbox(); return; }
+		if (el.hasAttribute('data-feed')) { inboxFeed = el.getAttribute('data-feed'); viewInbox(); return; }
 		if (el.hasAttribute('data-f')) { ideaFilter = el.getAttribute('data-f'); renderIdeas(); return; }
 		if (el.hasAttribute('data-form')) {
 			var form = el.getAttribute('data-form');
@@ -877,7 +1010,7 @@
 				cache.inbox = cache.inbox.filter(function (x) { return String(x.id) !== String(id); });
 				viewInbox();
 			}, function (er) { card.style.opacity = ''; toast(er.message); });
-		} else if (act === 'start') { startJob(el); } else if (act === 'save') { save(el, false); } else if (act === 'other-site') {
+		} else if (act === 'bg-start') { bgStart(el); } else if (act === 'start') { startJob(el); } else if (act === 'save') { save(el, false); } else if (act === 'other-site') {
 			var u = new URL(el.getAttribute('data-url'));
 			var nu = document.getElementById('n_url'), nt = document.getElementById('n_text');
 			if (nu && nu.value.trim()) { u.searchParams.set('url', nu.value.trim()); }
@@ -949,4 +1082,6 @@
 		history.replaceState(null, '', C.home + '#new');
 	}
 	route();
+	bgWatch(); // lanjutkan memantau proses yang berjalan sebelum aplikasi ditutup
+	document.addEventListener('visibilitychange', function () { if (!document.hidden) { bgWatch(); } });
 })();

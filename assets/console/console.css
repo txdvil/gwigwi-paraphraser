@@ -142,3 +142,15 @@ nav.tabs .badge { position: absolute; top: 2px; left: 50%; margin-left: 6px; bac
 .toast { position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto; background: var(--chip-on-bg); color: var(--chip-on); padding: 12px 14px; border-radius: 12px; font-size: 14px; z-index: 30; }
 select { background: var(--card); color: var(--ink); }
 .theme-seg .chip { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin-btn { width: 40px; height: 40px; border-radius: 10px; color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); cursor: default; }
+.spin-btn svg, .spin-inline svg { animation: spin 1.2s linear infinite; }
+.spin-inline { display: inline-flex; }
+.card.running { border-color: var(--accent); }
+.chips.feeds .chip { height: 32px; font-size: 13px; padding: 0 12px; }
+.toast-action { display: flex; align-items: center; gap: 12px; }
+.toast-action span { flex: 1; min-width: 0; }
+.toast-action a { font-weight: 700; color: var(--accent-text); padding: 6px 4px; flex: none; }
+html[data-theme] .toast-action a { color: inherit; text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .spin-btn svg, .spin-inline svg, .progress i { animation: none; } }

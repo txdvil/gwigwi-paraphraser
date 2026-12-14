@@ -409,6 +409,9 @@ class GWP_Console {
 		} catch ( Throwable $e ) {
 			$result = new WP_Error( 'gwp_fatal', 'Kesalahan server: ' . $e->getMessage() );
 		}
+		if ( is_wp_error( $result ) && 'inbox' === $args['src'] ) {
+			delete_post_meta( $args['id'], '_gwp_opened' ); // gagal: kembalikan ke Inbox supaya bisa diulang
+		}
 		$state = is_wp_error( $result )
 			? array( 'status' => 'error', 'message' => $result->get_error_message() )
 			: array( 'status' => 'done', 'data' => $result );

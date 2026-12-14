@@ -286,12 +286,26 @@ class GWP_Console {
 				'id'    => (string) $it['id'],
 				'kind'  => $it['kind'],
 				'title' => html_entity_decode( (string) $it['subject'], ENT_QUOTES, 'UTF-8' ),
+				// Judul asli (Jepang/Korea/Mandarin) bila sudah diterjemahkan; cjk = belum diterjemahkan.
+				'orig'  => html_entity_decode( (string) $it['subject_orig'], ENT_QUOTES, 'UTF-8' ),
+				'cjk'   => 'rss' === $it['kind'] && '' === (string) $it['subject_orig'] && class_exists( 'GWP_Rss' ) && GWP_Rss::is_cjk( $it['subject'] ),
 				'from'  => 'rss' === $it['kind'] ? $it['from'] : preg_replace( '/\s*<[^>]+>$/', '', GWP_Inbox::clean_address( $it['from'] ) ),
 				'date'  => $it['date'],
 				'meta'  => implode( ' · ', $meta ),
 			);
 		}
-		wp_send_json_success( $out );
+		$tr = null;
+		if ( class_exists( 'GWP_Rss' ) ) {
+			$st = get_option( 'gwp_rss_tr_status', array() );
+			$tr = array(
+				'left'   => count( GWP_Rss::untranslated() ),
+				'failed' => count( GWP_Rss::untranslated( true ) ),
+				'mode'   => GWP_Rss::tr_mode(),
+				'error'  => (string) ( $st['error'] ?? '' ),
+			);
+			GWP_Rss::maybe_translate_later(); // mode "auto": jadwalkan di latar seperti Kotak Masuk desktop
+		}
+		wp_send_json_success( array( 'items' => $out, 'tr' => $tr ) );
 	}
 
 	public static function ajax_dismiss() {

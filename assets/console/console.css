@@ -154,3 +154,7 @@ select { background: var(--card); color: var(--ink); }
 .toast-action a { font-weight: 700; color: var(--accent-text); padding: 6px 4px; flex: none; }
 html[data-theme] .toast-action a { color: inherit; text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .spin-btn svg, .spin-inline svg, .progress i { animation: none; } }
+
+.tr-banner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tr-banner svg { flex: none; }
+.link-btn { border: none; background: none; padding: 6px 0; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }

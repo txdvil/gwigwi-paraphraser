@@ -53,6 +53,7 @@
 			clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 			refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
 			ext: '<path d="M14 4h6v6"/><path d="M10 14L20 4"/><path d="M20 14v6H4V4h6"/>',
+			globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>',
 			tune: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
 			ideas: '<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
 			plan: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'
@@ -231,6 +232,7 @@
 				}).join('') + '</div>';
 			}
 		}
+		body += trBanner();
 		var match = function (x) {
 			if (inboxFilter !== 'all' && x.kind !== inboxFilter) { return false; }
 			return !(inboxFilter === 'rss' && inboxFeed && x.from !== inboxFeed);
@@ -247,7 +249,8 @@
 
 	function cardHtml(x) {
 		var top = '<div class="item-top">' + kindTag(x.kind) + '<span class="from">' + esc(x.from) + '</span><span>' + esc(x.date || '') + '</span></div>'
-			+ '<div class="item-title">' + esc(x.title) + '</div>';
+			+ '<div class="item-title">' + esc(x.title) + '</div>'
+			+ (x.orig ? '<div class="small muted" lang="ja">' + esc(x.orig) + '</div>' : '');
 		if (x.job) {
 			// Sedang diproses di latar: tombol Paraphrase berubah jadi ikon proses.
 			return '<div class="card item running">' + top
@@ -256,9 +259,60 @@
 		}
 		return '<div class="card item" data-id="' + esc(x.id) + '">' + top
 			+ (x.meta ? '<div class="small muted">' + esc(x.meta) + '</div>' : '')
+			+ (x.cjk ? '<button class="btn small" data-act="tr-one" data-id="' + esc(x.id) + '" style="align-self:flex-start">' + icon('globe') + 'Translate title</button>' : '')
 			+ '<div class="row"><button class="btn small" data-act="skip" data-id="' + esc(x.id) + '">Skip</button>'
 			+ (x.kind === 'youtube' ? '' : '<a class="icon-btn" href="#process/' + encodeURIComponent(x.id) + '" aria-label="Paraphrase with options" style="width:40px;height:40px;border-radius:10px">' + icon('tune') + '</a>')
 			+ '<button class="btn small primary grow" data-act="bg-start" data-id="' + esc(x.id) + '">' + icon('spark', '#fff') + (x.kind === 'youtube' ? 'Make article' : 'Paraphrase') + '</button></div></div>';
+	}
+
+	/* ---------- Terjemahan judul RSS (Jepang/Korea/Mandarin → Inggris), sama seperti Kotak Masuk desktop ---------- */
+
+	var trBusy = false, trRounds = 0, trAuto = false, trMsg = '';
+
+	function trBanner() {
+		var t = cache.tr;
+		if (!t) { return ''; }
+		if (trBusy) { return '<div class="notice ok tr-banner">' + icon('globe') + ' Translating foreign titles… ' + esc(trMsg) + '</div>'; }
+		var h = '';
+		if (t.left > 0) {
+			h += '<div class="notice warn tr-banner">' + icon('globe') + ' ' + t.left + ' foreign title' + (t.left > 1 ? 's' : '') + ' not translated yet. <button class="link-btn" data-act="tr-all">Translate all</button></div>';
+		}
+		if (t.failed > 0) {
+			h += '<div class="notice err tr-banner">' + t.failed + ' title' + (t.failed > 1 ? 's' : '') + ' couldn’t be translated' + (t.error ? ' (' + esc(t.error) + ')' : '') + '. <button class="link-btn" data-act="tr-retry">Retry</button></div>';
+		}
+		return h;
+	}
+
+	function trRun(reset) {
+		if (trBusy || trRounds > 40) { return; }
+		trBusy = true;
+		trRounds++;
+		if (currentView() === 'inbox') { viewInbox(); }
+		var left = (cache.tr && cache.tr.left) || 60;
+		var n = reset ? 1 : Math.max(1, Math.min(3, Math.ceil(left / 20)));
+		var reqs = [];
+		for (var i = 0; i < n; i++) {
+			reqs.push(api('gwp_rss_translate_now', reset ? { reset: 1 } : { slot: i }).then(function (r) { return r; }, function (e) { return { err: e.message }; }));
+		}
+		Promise.all(reqs).then(function (res) {
+			trBusy = false;
+			var ok = res.filter(function (r) { return !r.err; });
+			if (!ok.length) { toast('Translation failed: ' + res[0].err); return; }
+			var done = 0, remaining = null;
+			ok.forEach(function (r) { done += r.done || 0; remaining = remaining === null ? r.remaining : Math.min(remaining, r.remaining); });
+			if (cache.tr) { cache.tr.left = remaining; cache.tr.failed = ok[0].failed; cache.tr.error = ok[0].error; }
+			if (remaining > 0 && done > 0) { trMsg = '(' + remaining + ' left)'; trRun(false); } else { trMsg = ''; loadInbox(); }
+		});
+	}
+
+	function trOne(btn) {
+		btn.disabled = true;
+		btn.textContent = 'Translating…';
+		api('gwp_rss_translate_now', { id: btn.getAttribute('data-id') }).then(function (r) {
+			if (r.done) { loadInbox(); return; }
+			btn.disabled = false;
+			btn.textContent = 'Failed' + (r.error ? ': ' + r.error : '') + ' — retry';
+		}, function (e) { btn.disabled = false; btn.textContent = 'Failed — retry'; toast(e.message); });
 	}
 
 	/* ---------- Proses di latar (Inbox) ---------- */
@@ -347,7 +401,9 @@
 
 	function loadInbox() {
 		return api('gwp_c_inbox').then(function (l) {
-			cache.inbox = l;
+			cache.inbox = l.items || l;
+			cache.tr = l.tr || null;
+			if (cache.tr && cache.tr.left > 0 && cache.tr.mode === 'open' && !trAuto) { trAuto = true; trRun(false); } // seperti Kotak Masuk desktop
 			if (currentView() === 'inbox') { viewInbox(); }
 		}, function (e) { toast(e.message); });
 	}
@@ -1001,7 +1057,7 @@
 			return;
 		}
 		if (act === 'sites') { siteSheet(); } else if (act === 'reload') {
-			if (currentView() === 'inbox') { cache.inbox = null; viewInbox(); loadInbox(); } else { loadSummary(); }
+			if (currentView() === 'inbox') { cache.inbox = null; trAuto = false; trRounds = 0; viewInbox(); loadInbox(); } else { loadSummary(); }
 		} else if (act === 'skip') {
 			var id = el.getAttribute('data-id');
 			var card = el.closest('.card');
@@ -1010,7 +1066,7 @@
 				cache.inbox = cache.inbox.filter(function (x) { return String(x.id) !== String(id); });
 				viewInbox();
 			}, function (er) { card.style.opacity = ''; toast(er.message); });
-		} else if (act === 'bg-start') { bgStart(el); } else if (act === 'start') { startJob(el); } else if (act === 'save') { save(el, false); } else if (act === 'other-site') {
+		} else if (act === 'tr-all') { trRounds = 0; trRun(false); } else if (act === 'tr-retry') { trRounds = 0; trRun(true); } else if (act === 'tr-one') { trOne(el); } else if (act === 'bg-start') { bgStart(el); } else if (act === 'start') { startJob(el); } else if (act === 'save') { save(el, false); } else if (act === 'other-site') {
 			var u = new URL(el.getAttribute('data-url'));
 			var nu = document.getElementById('n_url'), nt = document.getElementById('n_text');
 			if (nu && nu.value.trim()) { u.searchParams.set('url', nu.value.trim()); }

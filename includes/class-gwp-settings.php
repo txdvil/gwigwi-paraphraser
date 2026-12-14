@@ -62,6 +62,7 @@ class GWP_Settings {
 			'collage_color'   => '#e50012',
 			'brave_api_key'   => '',
 			'jina_api_key'    => '',
+			'supadata_api_key' => '',
 			'serper_api_key'  => '',
 			'inbox_key'       => '',
 			'inbox_label'     => 'Press Release',
@@ -76,6 +77,7 @@ class GWP_Settings {
 			'yt_channel_id'   => '',
 			'yt_shorts'       => 1,
 			'yt_fps'          => 0.5,
+			'yt_read'         => 'caption',
 			'usd_idr'         => 16500,
 			'price_gemini_in'     => 0.30,
 			'price_gemini_out'    => 2.50,
@@ -325,6 +327,12 @@ class GWP_Settings {
 		$out['yt_shorts']  = empty( $in['yt_shorts'] ) ? 0 : 1;
 		$fps               = isset( $in['yt_fps'] ) ? (float) $in['yt_fps'] : (float) ( $old['yt_fps'] ?? $d['yt_fps'] );
 		$out['yt_fps']     = in_array( $fps, array( 1.0, 0.5, 0.25 ), true ) ? $fps : 0.5;
+		$out['yt_read']    = in_array( $in['yt_read'] ?? '', array( 'caption', 'caption_gemini', 'gemini' ), true ) ? $in['yt_read'] : (string) ( $old['yt_read'] ?? $d['yt_read'] );
+		$sk                = isset( $in['supadata_api_key'] ) ? trim( sanitize_text_field( $in['supadata_api_key'] ) ) : '';
+		$out['supadata_api_key'] = '' === $sk ? (string) ( $old['supadata_api_key'] ?? '' ) : $sk;
+		if ( ! empty( $in['supadata_api_key_clear'] ) ) {
+			$out['supadata_api_key'] = '';
+		}
 		foreach ( array( 'usd_idr', 'price_gemini_in', 'price_gemini_out', 'price_gemini_search', 'price_claude_in', 'price_claude_out', 'price_claude_search', 'price_claude_helper_in', 'price_claude_helper_out', 'price_gemini_helper_in', 'price_gemini_helper_out', 'price_router_in', 'price_router_out' ) as $pk ) {
 			$pv          = isset( $in[ $pk ] ) ? (float) str_replace( ',', '.', (string) $in[ $pk ] ) : (float) ( $old[ $pk ] ?? $d[ $pk ] );
 			$out[ $pk ] = $pv >= 0 ? $pv : $d[ $pk ];
@@ -741,9 +749,9 @@ class GWP_Settings {
 				</div>
 				<div class="gwp-tab" data-tab="youtube">
 				<h2 id="gwp-youtube">Sumber YouTube</h2>
-				<p>Video baru di channel YouTube dibuatkan <strong>draft artikel otomatis</strong>: Gemini "menonton" videonya, lalu penulis AI (<?php echo esc_html( 'claude' === $o['provider'] ? 'Claude' : 'Gemini' ); ?>) menulis artikel lengkap dengan embed video, kategori, tag, focus keyword Yoast, dan thumbnail sebagai featured image. Draft tidak pernah terbit otomatis.</p>
-				<?php if ( ! $o['api_key'] ) : ?>
-					<div class="notice notice-warning inline"><p>Fitur ini membutuhkan <strong>API key Gemini</strong> (bagian Gemini API di atas) untuk menonton video, walaupun penyedia AI utama Anda Claude.</p></div>
+				<p>Video baru di channel YouTube dibuatkan <strong>draft artikel otomatis</strong>: <?php echo 'gemini' === GWP_YouTube::read_mode() ? 'Gemini "menonton" videonya' : 'caption (subtitle) video dibaca dan disusun jadi catatan oleh AI utama'; ?>, lalu penulis AI (<?php echo esc_html( 'claude' === $o['provider'] ? 'Claude' : 'Gemini' ); ?>) menulis artikel lengkap dengan embed video, kategori, tag, focus keyword Yoast, dan thumbnail sebagai featured image. Draft tidak pernah terbit otomatis.</p>
+				<?php if ( ! $o['api_key'] && 'caption' !== GWP_YouTube::read_mode() ) : ?>
+					<div class="notice notice-warning inline"><p>Cara membaca video yang dipilih memakai <strong>Gemini</strong>, tetapi API key Gemini belum diisi. Pilih <em>Caption YouTube</em> atau isi API key Gemini.</p></div>
 				<?php endif; ?>
 				<table class="form-table" role="presentation">
 					<tr>
@@ -762,11 +770,26 @@ class GWP_Settings {
 							<?php endif; ?></td>
 					</tr>
 					<tr>
+						<th scope="row">Cara membaca video</th>
+						<td>
+							<?php self::select( $n . '[yt_read]', GWP_YouTube::read_mode(), array( 'caption' => 'Caption YouTube — disarankan', 'caption_gemini' => 'Caption YouTube; bila tidak ada, Gemini menonton video', 'gemini' => 'Gemini menonton video (cara lama)' ) ); ?>
+							<p class="description"><strong>Caption YouTube:</strong> plugin mengambil caption video (buatan sendiri atau otomatis YouTube, bahasa situs diutamakan), lalu AI utama (<?php echo esc_html( 'claude' === $o['provider'] ? 'Claude' : 'Gemini' ); ?>) menyusunnya jadi catatan dan membetulkan salah eja nama produk dengan bantuan judul &amp; deskripsi. Murah dan tidak butuh Gemini. Teks yang hanya tampil di layar (tanpa diucapkan) tidak terbaca, jadi tulis spesifikasi/harga penting di deskripsi video. Caption otomatis video baru belum ada beberapa saat setelah unggah: plugin mengecek lagi tiap jam (maks. 6 kali).</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_supadata_key">API key Supadata <span class="description">(opsional)</span></label></th>
+						<td><input type="password" id="gwp_supadata_key" name="<?php echo esc_attr( $n ); ?>[supadata_api_key]" value="" class="regular-text" autocomplete="new-password" placeholder="<?php echo $o['supadata_api_key'] ? esc_attr( '••••••••' . substr( $o['supadata_api_key'], -4 ) ) : 'Kosong = hanya dari YouTube langsung'; ?>">
+							<?php if ( $o['supadata_api_key'] ) : ?>
+								<label style="margin-left:8px"><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[supadata_api_key_clear]" value="1"> Hapus key</label>
+							<?php endif; ?>
+							<p class="description">Cadangan bila YouTube menolak server (IP VPS kadang diminta "login / bukan bot"). Caption diambil lewat <a href="https://supadata.ai" target="_blank" rel="noopener">Supadata</a> (ada kuota gratis); hanya caption yang sudah ada, tanpa transkrip AI berbayar. Ikut tersinkron antar situs.</p></td>
+					</tr>
+					<tr>
 						<th scope="row">Opsi</th>
 						<td>
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[yt_shorts]" value="1" <?php checked( $o['yt_shorts'] ); ?>> Video <strong>Shorts</strong> juga dibuatkan artikel (versi ringkas)</label><br>
 							<label>Mode hemat video <?php self::select( $n . '[yt_fps]', (string) (float) $o['yt_fps'], array( '1' => 'Standar (1 frame/detik)', '0.5' => 'Hemat (1 frame/2 detik) — disarankan', '0.25' => 'Sangat hemat (1 frame/4 detik)' ) ); ?></label>
-							<span class="description">Suara tetap didengar utuh; hanya gambar yang dicuplik lebih jarang. Hemat ±35%, sangat hemat ±50% token video.</span><br>
+							<span class="description">Hanya bila Gemini dipakai. Suara tetap didengar utuh; hanya gambar yang dicuplik lebih jarang. Hemat ±35%, sangat hemat ±50% token video.</span><br>
 							<label>Panjang artikel video biasa <?php self::select( $n . '[yt_length]', $o['yt_length'], array( 'pendek' => 'Pendek (350–450 kata)', 'sedang' => 'Sedang (600–800 kata)', 'panjang' => 'Panjang (1000–1300 kata)' ) ); ?></label><br>
 							<label>Penulis draft <?php wp_dropdown_users( array( 'name' => $n . '[yt_author]', 'selected' => (int) $o['yt_author'] ? (int) $o['yt_author'] : get_current_user_id(), 'capability' => array( 'edit_posts' ) ) ); ?></label>
 							<p class="description">Bahasa, gaya tulisan, dan baris sumber mengikuti tab Tulisan &amp; Perilaku.</p>

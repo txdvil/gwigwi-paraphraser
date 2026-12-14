@@ -7,7 +7,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Sumber YouTube: pantau RSS channel, lalu buat draft artikel dari video baru.
  *
  * Alur per video (dipecah jadi 2 langkah cron agar tidak kena batas waktu PHP):
- *   1. Gemini menonton video (URL publik YouTube) → catatan lengkap isi video.
+ *   1. Baca isi video → catatan lengkap. Bawaan: caption YouTube (GWP_Captions) → AI utama menyusun catatan.
+ *      Pilihan lain (Pengaturan → YouTube → Cara membaca video): Gemini "menonton" video (cara lama),
+ *      atau caption dengan Gemini sebagai cadangan bila caption tidak tersedia.
  *   2. Penulis AI (Claude/Gemini sesuai Pengaturan) → artikel, tag, kategori, Yoast.
  *      Draft dibuat + embed video + thumbnail sebagai featured image.
  */
@@ -21,6 +23,7 @@ class GWP_YouTube {
 	const SEG_FROM = 1200; // video > 20 menit diproses per bagian
 	const SEG_LEN  = 900;  // 15 menit per bagian
 	const SEG_MAX  = 8;    // batas bagian bila durasi tidak diketahui (2 jam)
+	const CAP_TRIES = 6;   // berapa kali menunggu caption otomatis (tiap 1 jam)
 
 	public static function init() {
 		add_action( 'gwp_yt_check', array( __CLASS__, 'check' ) );
@@ -367,7 +370,7 @@ class GWP_YouTube {
 			update_option( 'gwp_yt_ignored', array_values( array_diff( $ign, array( $id ) ) ), false );
 		}
 		delete_transient( 'gwp_yt_parts_' . $id );
-		$rec = self::put( $id, array( 'state' => 'queued', 'tries' => 0, 'error' => '', 'manual' => 1, 'seg' => 0, 'force_seg' => 0, 'progress' => '' ) );
+		$rec = self::put( $id, array( 'state' => 'queued', 'tries' => 0, 'error' => '', 'manual' => 1, 'seg' => 0, 'force_seg' => 0, 'progress' => '', 'use_gemini' => 0, 'cap_wait' => 0 ) );
 		wp_clear_scheduled_hook( 'gwp_yt_step1', array( $id ) );
 		wp_clear_scheduled_hook( 'gwp_yt_step2', array( $id ) );
 		wp_schedule_single_event( time(), 'gwp_yt_step1', array( $id ) );
@@ -379,9 +382,12 @@ class GWP_YouTube {
 		$rec   = self::get( $id );
 		$tries = (int) ( $rec['tries'] ?? 0 ) + 1;
 		$msg   = is_wp_error( $err ) ? $err->get_error_message() : (string) $err;
-		if ( $tries < self::TRIES ) {
-			self::put( $id, array( 'state' => 'queued', 'tries' => $tries, 'error' => $msg . ' (dicoba lagi otomatis)' ) );
-			wp_schedule_single_event( time() + 15 * MINUTE_IN_SECONDS * $tries, $step, array( $id ) );
+		// Caption otomatis YouTube belum jadi (video baru): tunggu dan cek lagi tiap jam, maks. 6 kali.
+		$wait  = is_wp_error( $err ) && 'gwp_cap_none' === $err->get_error_code();
+		$max   = $wait ? self::CAP_TRIES : self::TRIES;
+		if ( $tries < $max ) {
+			self::put( $id, array( 'state' => 'queued', 'tries' => $tries, 'error' => $msg . ( $wait ? ' Dicek lagi dalam 1 jam (' . $tries . '/' . $max . ').' : ' (dicoba lagi otomatis)' ) ) );
+			wp_schedule_single_event( time() + ( $wait ? HOUR_IN_SECONDS : 15 * MINUTE_IN_SECONDS * $tries ), $step, array( $id ) );
 		} else {
 			self::put( $id, array( 'state' => 'failed', 'tries' => $tries, 'error' => $msg ) );
 		}
@@ -574,7 +580,7 @@ class GWP_YouTube {
 		}
 	}
 
-	/* ================= Langkah 1: Gemini menonton video ================= */
+	/* ================= Langkah 1 ================= */
 
 	public static function step1( $id ) {
 		$rec = self::get( $id );
@@ -592,6 +598,25 @@ class GWP_YouTube {
 			$rec['short'] = self::is_short( $id );
 			self::put( $id, array( 'short' => $rec['short'], 'short_checked' => 1 ) );
 		}
+
+		// Bawaan: baca caption YouTube, lalu AI utama menyusun catatan.
+		$mode = self::read_mode();
+		if ( 'gemini' !== $mode && empty( $rec['use_gemini'] ) ) {
+			self::put( $id, array( 'reading' => 'caption', 'progress' => '' ) );
+			$notes = self::from_captions( $rec );
+			if ( ! is_wp_error( $notes ) ) {
+				self::finish_step1( $id, $notes );
+				return;
+			}
+			$no_cap = 0 === strpos( (string) $notes->get_error_code(), 'gwp_cap' ); // gagal mengambil caption (bukan gagal AI)
+			if ( ! ( 'caption_gemini' === $mode && $no_cap && GWP_Settings::get( 'api_key' ) ) ) {
+				self::fail( $id, 'gwp_yt_step1', $notes );
+				return;
+			}
+			$rec['use_gemini'] = 1;
+			self::put( $id, array( 'use_gemini' => 1, 'error' => 'Caption tidak bisa dipakai (' . $notes->get_error_message() . '), video dibaca dengan Gemini.' ) );
+		}
+		self::put( $id, array( 'reading' => 'gemini', 'via' => 'Gemini menonton video' ) );
 
 		// Durasi video (YouTube Data API) → video panjang diproses per bagian 15 menit.
 		if ( ! isset( $rec['dur'] ) ) {
@@ -642,11 +667,93 @@ class GWP_YouTube {
 			$notes = self::merge_parts( $parts );
 			delete_transient( 'gwp_yt_parts_' . $id );
 		}
+		self::finish_step1( $id, $notes );
+	}
+
+	/** Catatan video siap → lanjut ke langkah 2 (menulis artikel). */
+	private static function finish_step1( $id, $notes ) {
 		set_transient( 'gwp_yt_notes_' . $id, $notes, 2 * DAY_IN_SECONDS );
 		self::put( $id, array( 'seg' => 0, 'progress' => '' ) );
 		self::put( $id, array( 'state' => 'step2', 'tries' => 0, 'error' => '' ) );
 		wp_schedule_single_event( time(), 'gwp_yt_step2', array( $id ) );
 		spawn_cron();
+	}
+
+	/** caption (bawaan) | caption_gemini | gemini */
+	public static function read_mode() {
+		$m = (string) GWP_Settings::get( 'yt_read' );
+		return in_array( $m, array( 'caption', 'caption_gemini', 'gemini' ), true ) ? $m : 'caption';
+	}
+
+	/* ================= Langkah 1 (bawaan): caption → catatan ================= */
+
+	/**
+	 * Ambil caption video, lalu minta AI utama menyusunnya menjadi catatan (format sama dengan hasil Gemini).
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function from_captions( $rec ) {
+		$lang = 'en' === GWP_Settings::get( 'language' ) ? 'en' : 'id';
+		$cap  = GWP_Captions::fetch( $rec['id'], $lang );
+		if ( is_wp_error( $cap ) ) {
+			return $cap;
+		}
+		$paras = GWP_Captions::paragraphs( $cap['segments'] );
+		$words = str_word_count( implode( ' ', wp_list_pluck( $cap['segments'], 1 ) ) );
+		if ( $words < 15 ) {
+			return new WP_Error( 'gwp_cap_none', 'Caption video hampir kosong (' . $words . ' kata), mungkin video tanpa narasi.' );
+		}
+		self::put( $rec['id'], array( 'via' => $cap['label'] . ', ±' . number_format_i18n( $words ) . ' kata' ) );
+
+		$chunks = GWP_Captions::chunks( $paras );
+		$total  = count( $chunks );
+		$parts  = array();
+		foreach ( $chunks as $i => $c ) {
+			$range = array( (int) $c[0], (int) ceil( $c[1] ), $i + 1, $total );
+			if ( $total > 1 ) {
+				self::put( $rec['id'], array( 'progress' => sprintf( 'bagian %d dari %d', $i + 1, $total ) ) );
+			}
+			$n = self::caption_notes( $rec, $c[2], $cap, $total > 1 ? $range : null );
+			if ( is_wp_error( $n ) ) {
+				return $n;
+			}
+			$parts[ $i ] = array( 'range' => $range, 'notes' => $n );
+		}
+		return 1 === $total ? $parts[0]['notes'] : self::merge_parts( $parts );
+	}
+
+	/** Satu panggilan AI: transkrip (bertanda waktu) → catatan terstruktur. */
+	private static function caption_notes( $rec, $transcript, $cap, $range = null ) {
+		$system = 'Kamu asisten redaksi ' . GWP_Settings::brand() . '. Kamu menerima transkrip (caption) video YouTube milik ' . GWP_Settings::brand() . ' sendiri. Ubah menjadi catatan lengkap untuk penulis artikel. '
+			. 'Pertahankan PERSIS semua nama produk, judul, harga, tanggal, spesifikasi, angka, dan pernyataan penting. Catat kesan, pengujian, penilaian, kelebihan, kekurangan, dan kesimpulan pembawa acara apa adanya. '
+			. 'Caption otomatis sering salah dengar: perbaiki ejaan nama produk/merek/istilah teknis dan angka HANYA bila jelas dari judul, deskripsi, atau konteks transkrip; bila ragu, tulis sesuai transkrip. '
+			. 'Jangan menambah informasi yang tidak ada di transkrip atau deskripsi. Abaikan ajakan subscribe/like, sapaan pembuka, dan sponsor yang tidak berhubungan dengan topik.';
+		$prompt = "Judul video: {$rec['title']}\n"
+			. ( ! empty( $rec['short'] ) ? "Ini video Shorts (pendek, vertikal).\n" : '' )
+			. ( $rec['description'] ? "Deskripsi video:\n{$rec['description']}\n" : '' )
+			. 'Sumber transkrip: ' . $cap['label'] . ". Penanda [m:ss] = waktu di video.\n"
+			. ( $range ? sprintf( "\nPENTING: ini bagian %d dari %d transkrip (menit %d–%d). Catat isi bagian ini saja; jangan menebak isi bagian lain.\n", $range[2], $range[3], (int) floor( $range[0] / 60 ), (int) ceil( $range[1] / 60 ) ) : '' )
+			. "\nTRANSKRIP:\n" . $transcript
+			. "\n\nIsi field:\n- topic: inti video dalam satu kalimat.\n- language: bahasa yang dipakai di video.\n- notes: catatan lengkap berurutan sesuai alur video (poin-poin; untuk video panjang boleh sampai ±2.500 kata). Sertakan kutipan pendek yang khas dalam tanda petik.\n- verdict: kesimpulan/penilaian pembawa acara bila ada, kosongkan bila tidak ada.\n- entities: nama produk, merek, judul, tokoh yang disebut (ejaan yang benar).";
+		$schema = array(
+			'type'       => 'OBJECT',
+			'properties' => array(
+				'topic'    => array( 'type' => 'STRING' ),
+				'language' => array( 'type' => 'STRING' ),
+				'notes'    => array( 'type' => 'STRING' ),
+				'verdict'  => array( 'type' => 'STRING' ),
+				'entities' => array( 'type' => 'ARRAY', 'items' => array( 'type' => 'STRING' ) ),
+			),
+			'required'   => array( 'topic', 'notes', 'verdict', 'entities' ),
+		);
+		$res = GWP_AI::generate_json( array( array( 'text' => $prompt ) ), $system, $schema, 0.2 );
+		if ( is_wp_error( $res ) ) {
+			return new WP_Error( 'gwp_yt', 'AI gagal menyusun catatan dari caption: ' . $res->get_error_message() );
+		}
+		if ( strlen( trim( (string) ( $res['notes'] ?? '' ) ) ) < 40 ) {
+			return new WP_Error( 'gwp_yt', 'Catatan dari caption terlalu sedikit.' );
+		}
+		return $res;
 	}
 
 	/**
@@ -845,7 +952,8 @@ class GWP_YouTube {
 		if ( $tags ) {
 			$brief .= "\nTAG YANG SUDAH ADA DI SITUS:\n" . implode( ', ', $tags ) . "\n";
 		}
-		$brief .= "\nCATATAN ISI VIDEO (dari menonton video):\nTopik: " . ( $notes['topic'] ?? '' ) . "\n\n" . ( $notes['notes'] ?? '' );
+		$from   = 'gemini' === ( $rec['reading'] ?? '' ) ? 'dari menonton video' : 'disusun dari caption/narasi video; teks yang hanya tampil di layar tidak tercatat';
+		$brief .= "\nCATATAN ISI VIDEO ({$from}):\nTopik: " . ( $notes['topic'] ?? '' ) . "\n\n" . ( $notes['notes'] ?? '' );
 		if ( ! empty( $notes['verdict'] ) ) {
 			$brief .= "\n\nKesimpulan di video: " . $notes['verdict'];
 		}
@@ -1052,11 +1160,11 @@ class GWP_YouTube {
 			case 'queued':
 				return array( 'Dalam antrean', '#996800' );
 			case 'step1':
-				return array( 'Menonton video…' . ( ! empty( $r['progress'] ) ? ' (' . $r['progress'] . ')' : '' ), '#2271b1' );
+				return array( ( 'gemini' === ( $r['reading'] ?? '' ) ? 'Menonton video…' : 'Membaca caption…' ) . ( ! empty( $r['progress'] ) ? ' (' . $r['progress'] . ')' : '' ), '#2271b1' );
 			case 'step2':
 				return array( 'Menulis artikel…', '#2271b1' );
 			case 'done':
-				return array( 'Draft siap', '#008a20' );
+				return array( 'Draft siap' . ( ! empty( $r['via'] ) ? ' · ' . $r['via'] : '' ), '#008a20' );
 			case 'failed':
 				return array( 'Gagal', '#d63638' );
 			case 'exists':

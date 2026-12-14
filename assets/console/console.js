@@ -334,7 +334,7 @@
 		api('gwp_c_process', { src: 'inbox', id: id, tone: C.tone, length: C.length, ai_opinion: C.opinion ? 1 : '' }).then(function (r) {
 			if (r.youtube) {
 				cache.inbox = cache.inbox.filter(function (x) { return String(x.id) !== String(id); });
-				toast('Queued — Gemini is watching the video. The draft appears under Posts.');
+				toast('Queued — the video is being read and written up. The draft appears under Posts.');
 				if (currentView() === 'inbox') { viewInbox(); }
 				return;
 			}
@@ -448,7 +448,7 @@
 		if (it.kind === 'youtube') {
 			screen(backTop('Make article', '#inbox'),
 				'<div class="card item"><div class="item-top">' + kindTag('youtube') + '<span class="from">' + esc(it.from) + '</span></div><div class="item-title">' + esc(it.title) + '</div></div>'
-				+ '<div class="notice ok">Gemini watches the video and writes the draft in the background (uses the YouTube settings in the plugin). It appears under Posts when done.</div>',
+				+ '<div class="notice ok">The video captions are read and the draft is written in the background (uses the YouTube settings in the plugin). It appears under Posts when done.</div>',
 				'<div class="actionbar"><div class="actionbar-inner"><button class="btn primary" data-act="start" data-src="inbox" data-id="' + esc(it.id) + '">' + icon('spark', '#fff') + 'Make article</button></div></div>');
 			return;
 		}

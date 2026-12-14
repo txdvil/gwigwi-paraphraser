@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.62.4
+Stable tag: 1.63.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,14 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.63.0 =
+* Sumber YouTube kini **membaca caption (subtitle) video**, tidak lagi wajib Gemini "menonton" video. Caption diambil langsung dari YouTube (caption buatan sendiri atau otomatis; bahasa situs diutamakan), dirapikan jadi transkrip bertanda waktu, lalu AI utama (Claude lewat router) menyusunnya jadi catatan sambil membetulkan salah eja nama produk/merek dengan bantuan judul & deskripsi video. Setelah itu artikel ditulis seperti biasa.
+* Pengaturan baru **Cara membaca video** (tab YouTube): *Caption YouTube* (bawaan), *Caption; bila tidak ada, Gemini menonton video*, atau *Gemini menonton video* (cara lama).
+* Video baru yang caption otomatisnya belum jadi tidak langsung gagal: dicek lagi tiap jam, maks. 6 kali.
+* Opsional: **API key Supadata** sebagai cadangan bila YouTube menolak server (IP VPS diminta "login / bukan bot"). Hanya mengambil caption yang sudah ada. Key ikut sinkron antar situs.
+* Status video menampilkan "Membaca caption…" dan sumber catatan pada "Draft siap" (mis. caption YouTube (id, otomatis), ±1.800 kata).
+* Catatan: teks yang hanya tampil di layar tanpa diucapkan tidak ikut terbaca dari caption; tulis spesifikasi/harga penting di deskripsi video.
 
 = 1.62.4 =
 * Console Inbox: judul RSS berbahasa Jepang/Korea/Mandarin kini diterjemahkan (ke Inggris) seperti di Kotak Masuk desktop, mengikuti setelan mode terjemahan RSS: mode "saat Kotak Masuk dibuka" menerjemahkan otomatis saat Inbox di Console dibuka; mode manual menampilkan tombol "Translate all" dan "Translate title" per item; judul yang gagal bisa diulang. Judul asli ditampilkan kecil di bawah judul terjemahan.

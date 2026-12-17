@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.63.0
+Stable tag: 1.64.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.64.0 =
+* Ide Artikel: tombol "Riset → draft otomatis". Ide masuk antrian; server melakukan riset web, menyusun outline, lalu langsung menulis draft di latar belakang, satu per satu. Halaman boleh ditutup; draft yang selesai muncul di "Draft siap". Ide yang outline-nya sudah ada bisa diantrekan dengan "Antrekan draft". Ada label urutan antrian dan tombol "Batal antri". Antrian dilanjutkan otomatis lewat WP-Cron bila proses terhenti.
+* Perbaikan: menjalankan dua ide atau lebih bersamaan kini aman. Sebelumnya proses yang selesai belakangan menimpa daftar ide dengan salinan lamanya, sehingga hasil proses lain hilang. Akibatnya hanya satu yang berhasil, atau kartu tetap "Menulis draft…" padahal draft sudah jadi. Penyimpanan ide kini memakai kunci dan selalu membaca data terbaru. Kartu "hantu" yang drafnya sudah ada dibersihkan otomatis.
 
 = 1.63.0 =
 * Sumber YouTube kini **membaca caption (subtitle) video**, tidak lagi wajib Gemini "menonton" video. Caption diambil langsung dari YouTube (caption buatan sendiri atau otomatis; bahasa situs diutamakan), dirapikan jadi transkrip bertanda waktu, lalu AI utama (Claude lewat router) menyusunnya jadi catatan sambil membetulkan salah eja nama produk/merek dengan bantuan judul & deskripsi video. Setelah itu artikel ditulis seperti biasa.

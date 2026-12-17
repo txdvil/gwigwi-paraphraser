@@ -59,7 +59,7 @@
 	}
 
 	var STATUS_LABEL = { idea: 'Ide', outlined: 'Outline siap', drafted: 'Draft dibuat' };
-	var BUSY_LABEL = { outline: 'Riset web & menyusun outline… (berjalan di server)', draft: 'Menulis draft… (berjalan di server, boleh tinggalkan halaman ini)' };
+	var BUSY_LABEL = { outline: 'Riset web & menyusun outline… (berjalan di server, boleh tinggalkan halaman ini)', draft: 'Menulis draft… (berjalan di server, boleh tinggalkan halaman ini)', queued: 'Dalam antrian' };
 
 	function load() {
 		return post('gwp_wr_list').then(function (d) {
@@ -266,10 +266,13 @@
 
 		var $act = $('<div class="gwp-wr-actions">');
 		if (busy) {
-			$act.append('<span class="spinner is-active"></span><span class="gwp-wr-busy">' + esc(BUSY_LABEL[it.busy] || polling[it.id] || 'Memproses…') + '</span>');
+			var bl = it.busy === 'queued' ? '⏳ Dalam antrian' + (it.qpos ? ' (urutan ' + it.qpos + ')' : '') + ' — riset & draft berjalan otomatis di server' : (BUSY_LABEL[it.busy] || polling[it.id] || 'Memproses…');
+			$act.append((it.busy === 'queued' ? '' : '<span class="spinner is-active"></span>') + '<span class="gwp-wr-busy">' + esc(bl) + '</span>');
+			if (it.busy === 'queued') { $act.append(' <button type="button" class="button-link gwp-wr-unqueue">Batal antri</button>'); }
 		} else if (it.status === 'idea') {
 			$act.append('<input type="text" class="gwp-wr-extra" placeholder="Catatan untuk AI (opsional), mis. fokus untuk pemula">');
-			$act.append('<button type="button" class="button button-primary gwp-wr-outline">Riset &amp; buat outline</button>');
+			$act.append('<button type="button" class="button button-primary gwp-wr-auto" title="Riset web, outline, lalu langsung tulis draft di latar belakang. Boleh tinggalkan halaman ini; beberapa ide diproses bergiliran.">Riset → draft otomatis</button>');
+			$act.append('<button type="button" class="button gwp-wr-outline">Riset &amp; buat outline</button>');
 		}
 		if (it.status === 'outlined' || (it.status === 'drafted' && it.outline)) {
 			var $det = $('<details class="gwp-wr-outline-box">').prop('open', it.status === 'outlined');
@@ -290,6 +293,7 @@
 			$act.append($('<label class="gwp-wr-faq-l" title="Tanya-jawab di akhir artikel. Bisa membantu SEO, tapi sering terasa dibuat-buat.">').append($('<input type="checkbox" class="gwp-wr-faq">').prop('checked', !!it.faq)).append(' Sertakan FAQ'));
 			$act.append('<input type="text" class="gwp-wr-extra" placeholder="Instruksi tambahan (opsional)">');
 			$act.append('<button type="button" class="button button-primary gwp-wr-draft">Tulis draft</button>');
+			$act.append('<button type="button" class="button gwp-wr-auto" title="Masukkan ke antrian; draft ditulis di latar belakang">Antrekan draft</button>');
 			$act.append('<button type="button" class="button gwp-wr-outline">Riset ulang</button>');
 		}
 		if (it.status === 'drafted' && it.edit_url) {
@@ -413,6 +417,24 @@
 			var id = $c.data('id');
 			if ($(this).text() === 'Riset ulang' && !window.confirm('Riset ulang akan mengganti outline dan sumber yang sekarang. Lanjutkan?')) { return; }
 			startStep(id, 'outline', $c.find('.gwp-wr-extra').val());
+		}).on('click', '.gwp-wr-auto', function () {
+			var $c = $(this).closest('.gwp-wr-card');
+			var id = $c.data('id');
+			var it = find(id);
+			var title = $.trim($c.find('.gwp-wr-title-in').val() || '');
+			var data = { 'ids[]': [id] };
+			data['extra[' + id + ']'] = $c.find('.gwp-wr-extra').val() || '';
+			if ($c.find('.gwp-wr-length').length) { data.length = $c.find('.gwp-wr-length').val(); }
+			var pre = [];
+			if (title && it && title !== it.title) { pre.push(post('gwp_wr_save', { id: id, title: title })); }
+			if ($c.find('.gwp-wr-outline-text').length) { pre.push(post('gwp_wr_save', { id: id, outline: $c.find('.gwp-wr-outline-text').val() })); }
+			$(this).prop('disabled', true);
+			$.when.apply($, pre).then(function () { return post('gwp_wr_auto', data); }).then(function () {
+				status('⏳ Masuk antrian. Riset & draft berjalan di server satu per satu; halaman ini boleh ditutup. Draft yang selesai muncul di "Draft siap".', 'ok');
+				return load();
+			}, function (e) { status(esc(e.message), 'error'); load(); });
+		}).on('click', '.gwp-wr-unqueue', function () {
+			post('gwp_wr_unqueue', { id: $(this).closest('.gwp-wr-card').data('id') }).then(load);
 		}).on('click', '.gwp-wr-draft', function () {
 			var $c = $(this).closest('.gwp-wr-card');
 			startStep($c.data('id'), 'draft', $c.find('.gwp-wr-extra').val());

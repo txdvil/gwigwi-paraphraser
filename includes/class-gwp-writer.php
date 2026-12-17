@@ -44,12 +44,17 @@ class GWP_Writer {
 		add_action( 'wp_ajax_gwp_wr_list', array( __CLASS__, 'ajax_list' ) );
 		add_action( 'wp_ajax_gwp_wr_save', array( __CLASS__, 'ajax_save' ) );
 		add_action( 'wp_ajax_gwp_wr_delete', array( __CLASS__, 'ajax_delete' ) );
+		add_action( 'wp_ajax_gwp_wr_auto', array( __CLASS__, 'ajax_auto' ) );
+		add_action( 'wp_ajax_gwp_wr_unqueue', array( __CLASS__, 'ajax_unqueue' ) );
+		add_action( 'gwp_wr_worker', array( __CLASS__, 'worker' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 	}
 
 	/* ---------- Penyimpanan ---------- */
 
+	/** Baca daftar ide langsung dari database (proses latar belakang berjalan lama; cache bisa basi). */
 	public static function all() {
+		wp_cache_delete( self::OPT, 'options' );
 		$a = get_option( self::OPT, array() );
 		return is_array( $a ) ? $a : array();
 	}
@@ -59,18 +64,51 @@ class GWP_Writer {
 		return $a[ $id ] ?? null;
 	}
 
-	public static function put( $id, $data ) {
-		$a        = self::all();
-		$a[ $id ] = array_merge( $a[ $id ] ?? array(), $data );
-		uasort( $a, function ( $x, $y ) {
-			return ( $y['created'] ?? 0 ) <=> ( $x['created'] ?? 0 );
-		} );
-		if ( count( $a ) > self::KEEP ) {
-			// Buang yang paling lama, utamakan ide yang belum dipakai.
-			$a = array_slice( $a, 0, self::KEEP, true );
+	/**
+	 * Ubah daftar ide secara aman walau beberapa proses berjalan bersamaan: kunci → baca terbaru → ubah → simpan.
+	 * Dulu tiap proses menyimpan salinan lamanya, sehingga hasil proses lain (outline/draft) tertimpa.
+	 */
+	public static function mutate( $fn ) {
+		$lock = 'gwp_ideas_lock';
+		for ( $i = 0; $i < 100; $i++ ) {
+			if ( add_option( $lock, time(), '', 'no' ) ) {
+				break;
+			}
+			wp_cache_delete( $lock, 'options' );
+			$t = (int) get_option( $lock );
+			if ( $t && time() - $t > 30 ) { // kunci yatim (proses mati)
+				delete_option( $lock );
+				continue;
+			}
+			usleep( 100000 );
 		}
-		update_option( self::OPT, $a, false );
-		return $a[ $id ];
+		try {
+			$a   = self::all();
+			$ret = $fn( $a );
+			uasort( $a, function ( $x, $y ) {
+				return ( $y['created'] ?? 0 ) <=> ( $x['created'] ?? 0 );
+			} );
+			if ( count( $a ) > self::KEEP ) {
+				$a = array_slice( $a, 0, self::KEEP, true );
+			}
+			update_option( self::OPT, $a, false );
+		} finally {
+			delete_option( $lock );
+		}
+		return $ret;
+	}
+
+	public static function put( $id, $data ) {
+		return self::mutate( function ( &$a ) use ( $id, $data ) {
+			$a[ $id ] = array_merge( $a[ $id ] ?? array(), $data );
+			return $a[ $id ];
+		} );
+	}
+
+	public static function remove( $id ) {
+		self::mutate( function ( &$a ) use ( $id ) {
+			unset( $a[ $id ] );
+		} );
 	}
 
 	/** Kata kunci ide yang sudah menjadi draft (agar Search Console/AI tidak mengusulkannya lagi). */
@@ -87,11 +125,6 @@ class GWP_Writer {
 		update_option( 'gwp_ideas_done', array_slice( $d, -500, null, true ), false );
 	}
 
-	public static function remove( $id ) {
-		$a = self::all();
-		unset( $a[ $id ] );
-		update_option( self::OPT, $a, false );
-	}
 
 	/* ---------- Halaman ---------- */
 
@@ -229,7 +262,36 @@ class GWP_Writer {
 				self::mark_done( $r, (int) ( $r['post_id'] ?? 0 ) );
 				unset( $all[ $id ] );
 			}
-			update_option( self::OPT, $all, false );
+			self::mutate( function ( &$a ) use ( $old ) {
+				foreach ( array_keys( $old ) as $oid ) {
+					unset( $a[ $oid ] );
+				}
+			} );
+		}
+		// Ide yang sudah jadi draft tapi masih tersisa (tertimpa proses lain di versi lama): hapus.
+		$done_map = self::done();
+		$ghost    = array();
+		foreach ( $all as $gid => $gr ) {
+			$k   = mb_strtolower( trim( (string) ( $gr['title'] ?? '' ) ) );
+			$pid = (int) ( $done_map[ $k ] ?? 0 );
+			if ( $pid && get_post( $pid ) && empty( $gr['post_id'] ) && 'trash' !== get_post_status( $pid ) ) {
+				$ghost[] = $gid;
+			}
+		}
+		if ( $ghost ) {
+			self::mutate( function ( &$a ) use ( $ghost ) {
+				foreach ( $ghost as $gid ) {
+					unset( $a[ $gid ] );
+				}
+			} );
+			$all = array_diff_key( $all, array_flip( $ghost ) );
+		}
+		$qpos = array_flip( array_keys( self::queue( $all ) ) );
+		foreach ( $qpos as $k => $v ) {
+			$qpos[ $k ] = $v + 1;
+		}
+		if ( $qpos ) {
+			self::kick( true );
 		}
 		foreach ( $all as $id => $r ) {
 			$busy = ! empty( $r['busy'] ) && ( time() - (int) ( $r['busy_since'] ?? 0 ) ) < self::STALE;
@@ -252,7 +314,8 @@ class GWP_Writer {
 				'faq'      => ! empty( $r['faq'] ),
 				'batch'    => (string) ( $r['batch'] ?? '' ),
 				'from'     => ! empty( $r['from_pid'] ) ? array( 'title' => html_entity_decode( get_the_title( (int) $r['from_pid'] ), ENT_QUOTES, 'UTF-8' ), 'url' => get_permalink( (int) $r['from_pid'] ) ) : null,
-				'busy'     => $busy ? (string) $r['busy'] : '',
+				'busy'     => $busy ? (string) $r['busy'] : ( ! empty( $r['queued'] ) ? 'queued' : '' ),
+				'qpos'     => ! empty( $r['queued'] ) ? (int) ( $qpos[ $id ] ?? 0 ) : 0,
 				'error'    => $r['error'] ?? '',
 				'note'     => $r['note'] ?? '',
 				'created'  => wp_date( 'j M Y H:i', (int) ( $r['created'] ?? time() ) ),
@@ -410,6 +473,142 @@ class GWP_Writer {
 		set_transient( 'gwp_wrjob_' . $job, $state, HOUR_IN_SECONDS );
 		$finished = true;
 		exit;
+	}
+
+	/* ---------- Antrian otomatis: riset → outline → draft di latar belakang ---------- */
+
+	/** Ide dalam antrian, urut waktu masuk. @return array id => ide */
+	public static function queue( $all = null ) {
+		$all = null === $all ? self::all() : $all;
+		$q   = array_filter( $all, function ( $r ) {
+			return ! empty( $r['queued'] );
+		} );
+		uasort( $q, function ( $x, $y ) {
+			return (int) $x['queued'] <=> (int) $y['queued'];
+		} );
+		return $q;
+	}
+
+	private static function worker_alive() {
+		wp_cache_delete( 'gwp_wr_worker', 'options' );
+		$t = (int) get_option( 'gwp_wr_worker' );
+		return $t && ( time() - $t ) < self::STALE;
+	}
+
+	/** Pastikan ada pekerja untuk antrian: lewat WP-Cron (tidak bergantung halaman tetap terbuka). */
+	public static function kick( $only_if_dead = false ) {
+		if ( self::worker_alive() || ! self::queue() ) {
+			return;
+		}
+		if ( ! wp_next_scheduled( 'gwp_wr_worker' ) ) {
+			wp_schedule_single_event( time(), 'gwp_wr_worker' );
+		}
+		spawn_cron();
+	}
+
+	/** Masukkan ide ke antrian otomatis (riset + outline bila belum, lalu tulis draft). */
+	public static function ajax_auto() {
+		self::guard();
+		if ( ! GWP_AI::has_key() ) {
+			wp_send_json_error( array( 'message' => 'API key AI belum diisi.' ) );
+		}
+		$ids   = array_filter( array_map( 'sanitize_key', (array) ( $_POST['ids'] ?? array() ) ) ); // phpcs:ignore
+		$extra = (array) ( $_POST['extra'] ?? array() ); // phpcs:ignore
+		$len   = in_array( $_POST['length'] ?? '', array( 'pendek', 'sedang', 'panjang' ), true ) ? sanitize_key( $_POST['length'] ) : ''; // phpcs:ignore
+		$n     = self::mutate( function ( &$a ) use ( $ids, $extra, $len ) {
+			$n = 0;
+			$t = time();
+			foreach ( $ids as $i => $id ) {
+				if ( empty( $a[ $id ] ) || ! empty( $a[ $id ]['queued'] ) || ( ! empty( $a[ $id ]['busy'] ) && $t - (int) ( $a[ $id ]['busy_since'] ?? 0 ) < self::STALE ) ) {
+					continue;
+				}
+				$a[ $id ]['queued']     = $t + $i; // urutan sesuai klik
+				$a[ $id ]['error']      = '';
+				$a[ $id ]['auto_extra'] = mb_substr( sanitize_textarea_field( wp_unslash( (string) ( $extra[ $id ] ?? '' ) ) ), 0, 1000 );
+				if ( $len ) {
+					$a[ $id ]['length'] = $len;
+				}
+				$n++;
+			}
+			return $n;
+		} );
+		if ( self::worker_alive() ) {
+			wp_send_json_success( array( 'queued' => $n ) );
+		}
+		// Belum ada pekerja: jawab browser, lalu proses antrian di permintaan ini juga.
+		GWP_Ajax::respond_and_continue( array( 'success' => true, 'data' => array( 'queued' => $n ) ) );
+		self::worker();
+		exit;
+	}
+
+	public static function ajax_unqueue() {
+		self::guard();
+		$id = sanitize_key( self::param( 'id' ) );
+		self::mutate( function ( &$a ) use ( $id ) {
+			if ( isset( $a[ $id ] ) ) {
+				unset( $a[ $id ]['queued'] );
+			}
+		} );
+		wp_send_json_success();
+	}
+
+	/** Proses antrian satu per satu sampai habis (satu pekerja saja pada satu waktu). */
+	public static function worker() {
+		if ( ! add_option( 'gwp_wr_worker', time(), '', 'no' ) ) {
+			if ( self::worker_alive() ) {
+				return; // pekerja lain sedang jalan
+			}
+			update_option( 'gwp_wr_worker', time(), false ); // pekerja lama mati: ambil alih
+		}
+		ignore_user_abort( true );
+		$done = false;
+		register_shutdown_function( function () use ( &$done ) {
+			if ( ! $done ) {
+				delete_option( 'gwp_wr_worker' );
+				// Proses terhenti (batas waktu PHP): lanjutkan sisa antrian lewat WP-Cron.
+				if ( GWP_Writer::queue() ) {
+					wp_schedule_single_event( time() + 30, 'gwp_wr_worker' );
+				}
+			}
+		} );
+		for ( $round = 0; $round < 50; $round++ ) {
+			$q = self::queue();
+			if ( ! $q ) {
+				break;
+			}
+			$id = key( $q );
+			$r  = current( $q );
+			update_option( 'gwp_wr_worker', time(), false );
+			if ( function_exists( 'set_time_limit' ) ) {
+				@set_time_limit( 900 ); // phpcs:ignore
+			}
+			$extra = (string) ( $r['auto_extra'] ?? '' );
+			$res   = true;
+			try {
+				if ( empty( $r['outline'] ) || empty( $r['notes'] ) ) {
+					self::put( $id, array( 'busy' => 'outline', 'busy_since' => time(), 'error' => '' ) );
+					GWP_AI::$note = '';
+					$res = self::do_outline( array( 'id' => $id, 'extra' => $extra ) );
+				}
+				if ( ! is_wp_error( $res ) && self::get( $id ) ) {
+					update_option( 'gwp_wr_worker', time(), false );
+					self::put( $id, array( 'busy' => 'draft', 'busy_since' => time() ) );
+					GWP_AI::$note = '';
+					$res = self::do_draft( array( 'id' => $id, 'extra' => $extra ) );
+				}
+			} catch ( Throwable $e ) {
+				$res = new WP_Error( 'gwp_fatal', 'Kesalahan server: ' . $e->getMessage() );
+			}
+			if ( self::get( $id ) ) { // berhasil jadi draft = ide sudah dihapus dari daftar
+				$upd = array( 'busy' => '', 'busy_since' => 0, 'queued' => 0 );
+				if ( is_wp_error( $res ) ) {
+					$upd['error'] = $res->get_error_message();
+				}
+				self::put( $id, $upd );
+			}
+		}
+		$done = true;
+		delete_option( 'gwp_wr_worker' );
 	}
 
 	/* ---------- Langkah 1: ide judul ---------- */

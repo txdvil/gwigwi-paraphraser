@@ -18,6 +18,98 @@ class GWP_Planner {
 			add_action( 'wp_ajax_gwp_plan_' . $op, array( __CLASS__, 'ajax_' . $op ) );
 		}
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+		add_action( 'wp_ajax_gwp_plan_auto', array( __CLASS__, 'ajax_auto' ) );
+		add_action( 'gwp_plan_auto_tick', array( __CLASS__, 'auto_tick' ) );
+		if ( self::auto_cfg()['on'] && ! wp_next_scheduled( 'gwp_plan_auto_tick' ) ) {
+			wp_schedule_event( time() + 60, 'hourly', 'gwp_plan_auto_tick' );
+		}
+	}
+
+	/* ---------- Otomatis: rencana hari ini → Ide Artikel → riset → outline → draft ---------- */
+
+	public static function auto_cfg() {
+		$c = get_option( 'gwp_plan_auto', array() );
+		return array(
+			'on'   => ! empty( $c['on'] ),
+			'hour' => isset( $c['hour'] ) ? max( 0, min( 23, (int) $c['hour'] ) ) : 6,
+			'last' => (string) ( $c['last'] ?? '' ),
+			'log'  => (string) ( $c['log'] ?? '' ),
+		);
+	}
+
+	public static function ajax_auto() {
+		self::guard();
+		$c         = self::auto_cfg();
+		$c['on']   = ! empty( $_POST['on'] ); // phpcs:ignore
+		$c['hour'] = max( 0, min( 23, (int) ( $_POST['hour'] ?? 6 ) ) ); // phpcs:ignore
+		update_option( 'gwp_plan_auto', $c, false );
+		wp_clear_scheduled_hook( 'gwp_plan_auto_tick' );
+		if ( $c['on'] ) {
+			wp_schedule_event( time() + 30, 'hourly', 'gwp_plan_auto_tick' );
+			if ( (int) wp_date( 'G' ) >= $c['hour'] ) {
+				self::auto_tick(); // jam mulai sudah lewat: kerjakan rencana hari ini sekarang
+			}
+		}
+		wp_send_json_success( array( 'msg' => self::auto_status() ) );
+	}
+
+	public static function auto_status() {
+		$c = self::auto_cfg();
+		if ( ! $c['on'] ) {
+			return 'Nonaktif.';
+		}
+		return 'Aktif — tiap hari mulai pukul ' . sprintf( '%02d:00', $c['hour'] ) . ' (' . wp_timezone_string() . ').' . ( $c['log'] ? ' Terakhir: ' . $c['log'] : '' );
+	}
+
+	/** Dipanggil tiap jam: rencana untuk hari ini dikirim ke Ide Artikel dan diantrekan sampai jadi draft. */
+	public static function auto_tick() {
+		$c = self::auto_cfg();
+		if ( ! $c['on'] || (int) wp_date( 'G' ) < $c['hour'] || ! GWP_AI::has_key() ) {
+			return;
+		}
+		$today = wp_date( 'Y-m-d' );
+		$p     = self::get();
+		$ids   = array();
+		foreach ( (array) ( $p['items'] ?? array() ) as $k => $it ) {
+			if ( ( $it['date'] ?? '' ) !== $today || 'update' === ( $it['type'] ?? '' ) || ! empty( $it['auto'] ) ) {
+				continue;
+			}
+			if ( 'plan' === $it['status'] ) {
+				$id = self::send( $k );
+				if ( is_wp_error( $id ) ) {
+					continue;
+				}
+			} else {
+				$id = (string) ( $it['idea_id'] ?? '' ); // sudah dikirim manual: ikut diantrekan
+			}
+			if ( $id ) {
+				$ids[] = $id;
+			}
+			$p                         = self::get(); // send() menyimpan rencana; baca ulang
+			$p['items'][ $k ]['auto'] = $today;
+			self::save( $p );
+		}
+		if ( ! $ids ) {
+			return;
+		}
+		$n = GWP_Writer::mutate( function ( &$a ) use ( $ids ) {
+			$n = 0;
+			$t = time();
+			foreach ( $ids as $i => $id ) {
+				$r = $a[ $id ] ?? null;
+				if ( ! $r || ! empty( $r['queued'] ) || ! empty( $r['busy'] ) || ! empty( $r['post_id'] ) ) {
+					continue;
+				}
+				$a[ $id ]['queued'] = $t + $i;
+				$a[ $id ]['error']  = '';
+				$n++;
+			}
+			return $n;
+		} );
+		$c['last'] = $today;
+		$c['log']  = wp_date( 'j M H:i' ) . ', ' . $n . ' rencana diantrekan';
+		update_option( 'gwp_plan_auto', $c, false );
+		GWP_Writer::kick();
 	}
 
 	public static function get() {
@@ -177,6 +269,23 @@ class GWP_Planner {
 					</p>
 				</div>
 			</div>
+			<?php $gwp_ac = self::auto_cfg(); ?>
+			<div class="postbox" style="padding:10px 14px;margin:12px 0">
+				<label><input type="checkbox" id="gwp_pl_auto" <?php checked( $gwp_ac['on'] ); ?>> <strong>Kerjakan otomatis setiap hari</strong>: rencana untuk hari itu dikirim ke Ide Artikel, diriset, dibuatkan outline, lalu ditulis sampai jadi draft di latar belakang</label>
+				&nbsp; mulai pukul <select id="gwp_pl_auto_hour"><?php for ( $h = 0; $h < 24; $h++ ) : ?><option value="<?php echo (int) $h; ?>" <?php selected( $gwp_ac['hour'], $h ); ?>><?php echo esc_html( sprintf( '%02d:00', $h ) ); ?></option><?php endfor; ?></select>
+				<p class="description" style="margin:6px 0 0">Mis. 2 rencana hari ini → keduanya diproses bergiliran sampai jadi draft (muncul di Ide Artikel → Draft siap). Rencana jenis "perbarui artikel" dilewati. Draft tidak pernah terbit otomatis. Butuh WP-Cron berjalan. <span id="gwp_pl_auto_st"><?php echo esc_html( self::auto_status() ); ?></span></p>
+			</div>
+			<script>
+			jQuery(function ($) {
+				function saveAuto() {
+					$('#gwp_pl_auto_st').text('Menyimpan…');
+					$.post(ajaxurl, { action: 'gwp_plan_auto', nonce: <?php echo wp_json_encode( wp_create_nonce( 'gwp_planner' ) ); ?>, on: $('#gwp_pl_auto').is(':checked') ? 1 : 0, hour: $('#gwp_pl_auto_hour').val() })
+						.done(function (r) { $('#gwp_pl_auto_st').text(r && r.success ? r.data.msg : 'Gagal menyimpan.'); })
+						.fail(function () { $('#gwp_pl_auto_st').text('Gagal menghubungi server.'); });
+				}
+				$('#gwp_pl_auto, #gwp_pl_auto_hour').on('change', saveAuto);
+			});
+			</script>
 			<div id="gwp_pl_out"></div>
 		</div>
 		<?php

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.65.0
+Stable tag: 1.65.1
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.65.1 =
+* Rilis ulang 1.65.0 (rilis sebelumnya gagal diterbitkan karena gangguan server GitHub). Isi sama: Content Planner otomatis harian.
 
 = 1.65.0 =
 * Content Planner otomatis: centang "Kerjakan otomatis setiap hari" dan pilih jam mulai. Setiap hari, rencana untuk tanggal itu dikirim ke Ide Artikel, lalu diriset, dibuatkan outline, dan ditulis sampai jadi draft di latar belakang, bergiliran lewat antrian Ide Artikel.

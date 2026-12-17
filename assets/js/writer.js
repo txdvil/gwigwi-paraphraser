@@ -163,12 +163,13 @@
 	function renderReady($l) {
 		$('#gwp_wr_match').text('');
 		if (!ready.length) {
-			$l.append('<p class="description">Belum ada draft yang menunggu. Draft dari Ide Artikel dan Content Planner muncul di sini setelah selesai ditulis, dan hilang dari daftar ini setelah diterbitkan.</p>');
+			$l.append('<p class="description">Belum ada draft yang menunggu. Draft dari Ide Artikel, Content Planner, dan parafrase rilis (Kotak Masuk) muncul di sini setelah selesai ditulis, dan hilang dari daftar ini setelah diterbitkan atau dijadwalkan.</p>');
 			return;
 		}
 		ready.forEach(function (r) {
 			var $c = $('<div class="gwp-wr-card gwp-wr-ready">');
 			var head = '<span class="gwp-wr-fmt">' + (r.status === 'draft' ? 'Draft' : esc(r.status)) + '</span> ' +
+				'<span class="gwp-wr-ev' + (r.src === 'rilis' ? ' is-trend' : '') + '">' + (r.src === 'rilis' ? '📨 Dari Kotak Masuk (parafrase rilis)' : '💡 Dari Ide Artikel') + '</span> ' +
 				(r.seen ? '' : '<span class="gwp-wr-new">Baru</span> ') +
 				'<span class="description">selesai ' + esc(r.time) + ' · ' + esc(r.ago) + '</span>';
 			$c.append('<div class="gwp-wr-head">' + head + '</div>');
@@ -181,8 +182,10 @@
 			if (!r.thumb) { flags.push('belum ada gambar unggulan'); }
 			if (flags.length) { info += '<div style="color:#996800;margin-top:4px">⚠ ' + esc(flags.join(' · ')) + '</div>'; }
 			if (r.note) { info += '<div class="description" style="margin-top:4px">' + esc(r.note) + '</div>'; }
+			if (r.dup) { info += '<div style="color:#b32d2e;margin-top:4px">⚠ Kemungkinan duplikat: sumber yang sama sudah ' + esc(r.dup.status) + ' sebagai <a target="_blank" href="' + esc(r.dup.url) + '">' + esc(r.dup.title) + '</a>.</div>'; }
 			info += '<p style="margin:8px 0 0"><a class="button button-primary" href="' + esc(r.edit_url) + '">Buka draft</a> ' +
-				(r.view_url ? '<a class="button" target="_blank" href="' + esc(r.view_url) + '">Pratinjau</a>' : '') + '</p></div>';
+				(r.view_url ? '<a class="button" target="_blank" href="' + esc(r.view_url) + '">Pratinjau</a>' : '') +
+				(r.dup ? ' <button type="button" class="button-link gwp-wr-trash" data-pid="' + r.pid + '" style="color:#b32d2e">Buang draft duplikat</button>' : '') + '</p></div>';
 			$row.append(info);
 			$c.append($row);
 			$l.append($c);
@@ -433,6 +436,9 @@
 				status('⏳ Masuk antrian. Riset & draft berjalan di server satu per satu; halaman ini boleh ditutup. Draft yang selesai muncul di "Draft siap".', 'ok');
 				return load();
 			}, function (e) { status(esc(e.message), 'error'); load(); });
+		}).on('click', '.gwp-wr-trash', function () {
+			if (!window.confirm('Pindahkan draft ini ke Trash?')) { return; }
+			post('gwp_wr_trash_draft', { pid: $(this).data('pid') }).then(load, function (e) { status(esc(e.message), 'error'); });
 		}).on('click', '.gwp-wr-unqueue', function () {
 			post('gwp_wr_unqueue', { id: $(this).closest('.gwp-wr-card').data('id') }).then(load);
 		}).on('click', '.gwp-wr-draft', function () {

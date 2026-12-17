@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.64.0
+Stable tag: 1.64.1
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.64.1 =
+* Tab "Draft siap" (Ide Artikel) kini menandai asal draft: "📨 Dari Kotak Masuk (parafrase rilis)" atau "💡 Dari Ide Artikel". Draft hasil parafrase rilis memang ikut dicatat di sini sebagai pengaman bila editor ditutup sebelum disimpan.
+* Draft yang sudah dijadwalkan (mis. lewat Masukkan Antrian) keluar dari daftar, sama seperti yang sudah terbit.
+* Draft yang rilis sumbernya sudah terbit/terjadwal sebagai artikel lain ditandai "Kemungkinan duplikat", dengan link ke artikel tersebut dan tombol "Buang draft duplikat" (dipindah ke Trash).
 
 = 1.64.0 =
 * Ide Artikel: tombol "Riset → draft otomatis". Ide masuk antrian; server melakukan riset web, menyusun outline, lalu langsung menulis draft di latar belakang, satu per satu. Halaman boleh ditutup; draft yang selesai muncul di "Draft siap". Ide yang outline-nya sudah ada bisa diantrekan dengan "Antrekan draft". Ada label urutan antrian dan tombol "Batal antri". Antrian dilanjutkan otomatis lewat WP-Cron bila proses terhenti.

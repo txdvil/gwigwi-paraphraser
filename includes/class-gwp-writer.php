@@ -46,6 +46,7 @@ class GWP_Writer {
 		add_action( 'wp_ajax_gwp_wr_delete', array( __CLASS__, 'ajax_delete' ) );
 		add_action( 'wp_ajax_gwp_wr_auto', array( __CLASS__, 'ajax_auto' ) );
 		add_action( 'wp_ajax_gwp_wr_unqueue', array( __CLASS__, 'ajax_unqueue' ) );
+		add_action( 'wp_ajax_gwp_wr_trash_draft', array( __CLASS__, 'ajax_trash_draft' ) );
 		add_action( 'gwp_wr_worker', array( __CLASS__, 'worker' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 	}
@@ -539,6 +540,17 @@ class GWP_Writer {
 		GWP_Ajax::respond_and_continue( array( 'success' => true, 'data' => array( 'queued' => $n ) ) );
 		self::worker();
 		exit;
+	}
+
+	/** Buang draft duplikat dari tab "Draft siap" (hanya draft, bukan artikel terbit). */
+	public static function ajax_trash_draft() {
+		self::guard();
+		$pid = (int) self::param( 'pid' );
+		if ( ! $pid || ! in_array( get_post_status( $pid ), array( 'draft', 'pending', 'auto-draft' ), true ) || ! current_user_can( 'delete_post', $pid ) ) {
+			wp_send_json_error( array( 'message' => 'Hanya draft yang bisa dibuang dari sini.' ) );
+		}
+		wp_trash_post( $pid );
+		wp_send_json_success();
 	}
 
 	public static function ajax_unqueue() {

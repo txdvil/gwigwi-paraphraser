@@ -413,7 +413,7 @@ class GWP_Ajax {
 		update_post_meta( $post_id, '_gwp_server_saved', time() );
 		if ( class_exists( 'GWP_Ready' ) ) {
 			$note = 'Disimpan otomatis di server. Periksa gambar unggulan' . ( ! empty( $d['embargo_info']['future'] ) ? ', dan EMBARGO: ' . $d['embargo_info']['label'] . ' — jangan terbit sebelum waktunya' : '' ) . '.';
-			GWP_Ready::add( $post_id, (string) $d['title'], substr_count( $content, '[CEK' ), substr_count( $content, '[TAMBAHKAN' ), $note );
+			GWP_Ready::add( $post_id, (string) $d['title'], substr_count( $content, '[CEK' ), substr_count( $content, '[TAMBAHKAN' ), $note, 'rilis' );
 		}
 		return $post_id;
 	}

@@ -30,7 +30,7 @@ class GWP_Ready {
 	}
 
 	/** Catat draft baru (dipanggil setelah draft dibuat). */
-	public static function add( $pid, $title, $cek = 0, $todo = 0, $note = '' ) {
+	public static function add( $pid, $title, $cek = 0, $todo = 0, $note = '', $source = 'ide' ) {
 		$a = self::all();
 		unset( $a[ (int) $pid ] );
 		$a = array(
@@ -43,6 +43,7 @@ class GWP_Ready {
 				'note'    => mb_substr( (string) $note, 0, 600 ),
 				'seen'    => 0,
 				'toasted' => 0,
+				'src'     => (string) $source,
 			),
 		) + $a;
 		self::save( $a );
@@ -50,7 +51,7 @@ class GWP_Ready {
 
 	/** Draft yang sudah terbit / dibuang keluar dari daftar. */
 	public static function on_status( $new, $old, $post ) {
-		if ( in_array( $new, array( 'publish', 'trash' ), true ) ) {
+		if ( in_array( $new, array( 'publish', 'future', 'trash' ), true ) ) {
 			$a = self::all();
 			if ( isset( $a[ $post->ID ] ) ) {
 				unset( $a[ $post->ID ] );
@@ -66,11 +67,12 @@ class GWP_Ready {
 		$changed = false;
 		foreach ( $a as $pid => $r ) {
 			$st = get_post_status( $pid );
-			if ( ! $st || in_array( $st, array( 'publish', 'trash' ), true ) ) {
+			if ( ! $st || in_array( $st, array( 'publish', 'future', 'trash' ), true ) ) { // terbit/terjadwal/dibuang
 				unset( $a[ $pid ] );
 				$changed = true;
 				continue;
 			}
+			$dup = self::published_twin( (int) $pid );
 			$out[] = array(
 				'pid'      => (int) $pid,
 				'title'    => html_entity_decode( get_the_title( $pid ), ENT_QUOTES, 'UTF-8' ),
@@ -84,12 +86,40 @@ class GWP_Ready {
 				'edit_url' => get_edit_post_link( $pid, 'raw' ),
 				'view_url' => get_preview_post_link( $pid ),
 				'thumb'    => (string) get_the_post_thumbnail_url( $pid, 'thumbnail' ),
+				'src'      => (string) ( $r['src'] ?? ( get_post_meta( $pid, '_gwp_server_saved', true ) ? 'rilis' : 'ide' ) ),
+				'dup'      => $dup,
 			);
 		}
 		if ( $changed ) {
 			self::save( $a );
 		}
 		return $out;
+	}
+
+	/**
+	 * Artikel lain yang sudah terbit/terjadwal untuk sumber yang sama (mis. rilis RSS yang sama diproses dua kali),
+	 * sehingga draft ini kemungkinan duplikat. @return array|null [title, url, status]
+	 */
+	public static function published_twin( $pid ) {
+		global $wpdb;
+		$src   = (string) get_post_meta( $pid, '_gwp_src_subject', true ); // judul rilis di Kotak Masuk (unik per rilis)
+		$title = (string) get_post_field( 'post_title', $pid, 'raw' );
+		$ids   = array();
+		if ( '' !== trim( $src ) ) {
+			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_gwp_src_subject' WHERE m.meta_value = %s AND p.ID <> %d AND p.post_status IN ('publish','future') LIMIT 1", $src, $pid ) ); // phpcs:ignore
+		}
+		if ( ! $ids && '' !== trim( $title ) ) {
+			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'post' AND post_title = %s AND ID <> %d AND post_status IN ('publish','future') LIMIT 1", $title, $pid ) ); // phpcs:ignore
+		}
+		if ( ! $ids ) {
+			return null;
+		}
+		$t = (int) $ids[0];
+		return array(
+			'title'  => html_entity_decode( get_the_title( $t ), ENT_QUOTES, 'UTF-8' ),
+			'url'    => get_permalink( $t ),
+			'status' => 'future' === get_post_status( $t ) ? 'terjadwal' : 'terbit',
+		);
 	}
 
 	public static function unseen() {

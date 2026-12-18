@@ -1059,6 +1059,7 @@ class GWP_Writer {
 			'tags: 3–8 tag singkat. UTAMAKAN tag yang sudah ada di situs dengan ejaan persis sama.',
 			'category_ids: pilih 1–2 ID kategori yang PALING sesuai, HANYA dari daftar kategori situs. Jangan mengarang ID.',
 		);
+		$rules = array_merge( $rules, GWP_Ajax::geo_rules( false, false ) );
 		// Artikel non-listicle tentang anime yang ada di database: pasang kartu Autonime untuk anime itu.
 		if ( 'listicle_anime' !== $fmt && ! empty( $r['anime'] ) && class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) {
 			$rules[] = 'KARTU ANIME: anime berikut punya halaman di situs: ' . implode( '; ', wp_list_pluck( $r['anime'], 'title' ) ) . '. Untuk anime yang benar-benar dibahas, sisipkan SATU KALI paragraf penanda <p>[[ANIME: judul persis seperti di daftar | ]]</p> tepat setelah paragraf pertama yang membahasnya (maks. 5 penanda). Sistem menggantinya dengan kartu anime dan gambar — jangan menulis gambar sendiri.';

@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.65.1
+Stable tag: 1.66.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,15 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.66.0 =
+* SEO & AI search (Google AI Overviews, ChatGPT Search, Claude, Perplexity):
+  * Paragraf pembuka answer-first: 2–3 kalimat yang langsung menjawab inti berita dan tetap jelas bila dikutip terpisah (parafrase rilis & artikel dari video YouTube).
+  * Subjudul deskriptif, dan kalimat pertama tiap bagian menjawab subjudulnya (juga untuk Ide Artikel / Content Planner).
+  * Bagian "Info Penting" (tanggal, harga, platform, lokasi dalam butir) bila sumber punya minimal 3 fakta keras. Bisa dimatikan di Pengaturan > Tulisan.
+* Schema VideoObject otomatis untuk video YouTube di artikel (judul, deskripsi, thumbnail, tanggal upload, durasi dari YouTube Data API, diambil di latar belakang). Dilewati bila Rank Math/Yoast Video sudah membuatnya.
+* Transkrip video channel sendiri ditampilkan di bawah artikel (bisa dibuka/tutup) dan dimasukkan ke schema.
+* Kotak penulis opsional di akhir artikel (nama, foto, bio dari Profil pengguna). Default mati.
 
 = 1.65.1 =
 * Rilis ulang 1.65.0 (rilis sebelumnya gagal diterbitkan karena gangguan server GitHub). Isi sama: Content Planner otomatis harian.

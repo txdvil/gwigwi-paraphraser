@@ -942,6 +942,7 @@ class GWP_YouTube {
 		if ( $short ) {
 			$rules[] = 'Video ini Shorts (pendek): tulis artikel ringkas dan padat, cukup 1 subjudul atau tanpa subjudul.';
 		}
+		$rules = array_merge( $rules, GWP_Ajax::geo_rules( true, (bool) GWP_Settings::get( 'key_facts' ) ) );
 		$system = GWP_Settings::style_prompt() . "\n\nATURAN:\n- " . implode( "\n- ", $rules );
 
 		$lang   = 'id' === $o['language'] ? 'Bahasa Indonesia' : 'English';

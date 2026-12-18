@@ -69,6 +69,9 @@ class GWP_Settings {
 			'inbox_days'      => 7,
 			'credit_source'   => 1,
 			'opinion_slots'   => 1,
+			'key_facts'       => 1,
+			'author_box'      => 0,
+			'video_schema'    => 1,
 			'auto_draft'      => 0,
 			'chunk_threshold' => 60000,
 			'max_file_mb'     => 15,
@@ -318,6 +321,9 @@ class GWP_Settings {
 		$out['inbox_days']  = isset( $in['inbox_days'] ) ? max( 1, min( 30, (int) $in['inbox_days'] ) ) : (int) ( $old['inbox_days'] ?? $d['inbox_days'] );
 		$out['credit_source']   = empty( $in['credit_source'] ) ? 0 : 1;
 		$out['opinion_slots']   = empty( $in['opinion_slots'] ) ? 0 : 1;
+		$out['key_facts']       = empty( $in['key_facts'] ) ? 0 : 1;
+		$out['author_box']      = empty( $in['author_box'] ) ? 0 : 1;
+		$out['video_schema']    = empty( $in['video_schema'] ) ? 0 : 1;
 		$out['auto_draft']      = empty( $in['auto_draft'] ) ? 0 : 1;
 		$out['chunk_threshold'] = max( 10000, (int) ( $in['chunk_threshold'] ?? $d['chunk_threshold'] ) );
 		$out['max_file_mb']     = min( 50, max( 1, (int) ( $in['max_file_mb'] ?? $d['max_file_mb'] ) ) );
@@ -921,6 +927,15 @@ class GWP_Settings {
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[credit_source]" value="1" <?php checked( $o['credit_source'] ); ?>> Tambahkan baris sumber di akhir artikel</label><br>
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[opinion_slots]" value="1" <?php checked( $o['opinion_slots'] ); ?>> Sisipkan penanda <code>[TAMBAHKAN: …]</code> untuk hands-on/foto yang harus diisi penulis</label><br>
 							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[auto_draft]" value="1" <?php checked( $o['auto_draft'] ); ?>> Otomatis klik "Simpan Draft" setelah hasil masuk ke editor</label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">SEO &amp; AI Search</th>
+						<td>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[key_facts]" value="1" <?php checked( $o['key_facts'] ); ?>> Tulis bagian <strong>Info Penting</strong> (butir tanggal, harga, platform, dll.) bila sumber punya minimal 3 fakta keras</label><br>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[video_schema]" value="1" <?php checked( $o['video_schema'] ); ?>> Tambahkan schema <strong>VideoObject</strong> untuk video YouTube di artikel (dilewati bila Rank Math/Yoast sudah membuatnya)</label><br>
+							<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[author_box]" value="1" <?php checked( $o['author_box'] ); ?>> Tampilkan <strong>kotak penulis</strong> di akhir artikel (nama, foto, bio dari Profil pengguna)</label>
+							<p class="description">Paragraf pembuka answer-first dan subjudul yang bisa dikutip terpisah selalu aktif. Kotak penulis hanya muncul bila Biographical Info di Profil penulis terisi; matikan bila tema Anda sudah punya kotak penulis.</p>
 						</td>
 					</tr>
 					<tr>

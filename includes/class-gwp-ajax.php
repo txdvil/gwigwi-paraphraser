@@ -352,6 +352,25 @@ class GWP_Ajax {
 			. "\n  • Panjang 55–90 karakter. Nama/franchise utama tetap muncul di judul agar mudah dicari.";
 	}
 
+	/**
+	 * Aturan "answer-first" / answer capsule (SEO + GEO): paragraf dan bagian yang tetap utuh
+	 * bila dikutip terpisah oleh Google AI Overviews, ChatGPT Search, Claude, atau Perplexity.
+	 *
+	 * @param bool $lead      Tambah aturan paragraf pembuka (berita/rilis).
+	 * @param bool $key_facts Tambah kotak "Info Penting" bila fakta keras cukup banyak.
+	 */
+	public static function geo_rules( $lead = true, $key_facts = false ) {
+		$r = array();
+		if ( $lead ) {
+			$r[] = 'PARAGRAF PEMBUKA (answer-first): 2–3 kalimat yang langsung menjawab inti berita — apa, siapa, kapan, di mana, dan satu fakta terpenting (harga/tanggal/platform) bila ada. Paragraf ini harus tetap jelas bila dibaca terpisah dari judul: sebut nama produk/judul/tokoh secara lengkap, jangan memakai "ini", "tersebut", atau "game ini" tanpa menyebut namanya lebih dulu. Tetap enak dibaca manusia dan menarik, bukan kalimat kaku untuk bot.';
+		}
+		$r[] = 'BAGIAN MANDIRI: kalimat pertama di bawah setiap <h2> menjawab isi subjudul itu secara langsung dan menyebut subjeknya dengan nama, supaya bagian itu tetap bermakna bila dikutip sendirian oleh mesin pencari atau AI. Subjudul deskriptif (mis. "Harga dan Tanggal Rilis Pokémon Legends Z-A di Indonesia"), bukan label kosong seperti "Detail" atau "Lainnya".';
+		if ( $key_facts ) {
+			$r[] = 'INFO PENTING: bila sumber memuat minimal 3 fakta keras (tanggal rilis/acara, harga, platform, lokasi/venue, durasi, spesifikasi, cara beli), tulis satu bagian <h2>Info Penting</h2> berisi <ul> 3–6 butir singkat "Label: nilai" (mis. "<li><strong>Tanggal rilis:</strong> 12 Maret 2027</li>"), ditaruh setelah 2–3 paragraf pembuka. Hanya fakta yang ada di sumber, tanpa [CEK]. Bila fakta keras kurang dari 3, JANGAN menulis bagian ini.';
+		}
+		return $r;
+	}
+
 	/** Aturan focus keyword yang dinilai Rank Math & Yoast: kata yang PERSIS sama di judul, meta, URL, awal konten, subjudul. */
 	public static function seo_rules() {
 		return array(
@@ -653,7 +672,7 @@ class GWP_Ajax {
 			"image_query: 2–6 kata BAHASA INGGRIS untuk mencari foto yang relevan (nama produk/judul/franchise resmi + jenis gambar, misalnya 'Nintendo Switch 2 console' atau 'Gundam GQuuuuuuX key visual'). image_alt: deskripsi singkat gambar dalam bahasa artikel untuk teks alt, mengandung focus_keyword bila wajar.",
 			"excerpt: 1–2 kalimat ringkasan. tags: 3–8 tag singkat (nama produk, franchise, perusahaan, kategori).",
 		);
-		$rules = array_merge( $rules, array( self::headline_rules() ), self::seo_rules() );
+		$rules = array_merge( $rules, array( self::headline_rules() ), self::seo_rules(), self::geo_rules( true, (bool) $o['key_facts'] ) );
 		$ai_opinion = ! $opinion && $o['opinion_ai'] && ! empty( $_POST['ai_opinion'] ); // phpcs:ignore
 		if ( $o['opinion_slots'] ) {
 			$rules[] = $ai_opinion || $opinion

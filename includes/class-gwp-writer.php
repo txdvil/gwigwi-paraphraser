@@ -141,6 +141,7 @@ class GWP_Writer {
 			'formats' => self::formats(),
 			'hasKey'  => GWP_AI::has_key(),
 			'geos'    => GWP_Trends::geos(),
+			'promo'   => GWP_Promo::available() ? GWP_Promo::name() : '',
 		) );
 	}
 
@@ -184,6 +185,11 @@ class GWP_Writer {
 						<label><input type="checkbox" id="gwp_wr_web" checked> 🌐 Riset web — tren &amp; pertanyaan populer tentang topik (ada biaya pencarian kecil)</label>
 						<?php if ( class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) : ?>
 							<label><input type="checkbox" id="gwp_wr_anime" checked> 🎬 Database anime (CPT Anime, <?php echo (int) wp_count_posts( GWP_Anime::post_type() )->publish; ?> judul) — utamakan anime yang sudah ada di situs</label>
+						<?php endif; ?>
+						<?php if ( GWP_Promo::available() ) : ?>
+							<label class="gwp-wr-promo-opt"><input type="checkbox" id="gwp_wr_promo" <?php checked( GWP_Promo::default_on() ); ?>> 💼 Soft selling <strong><?php echo esc_html( GWP_Promo::name() ); ?></strong> — ide dari kebutuhan calon pelanggan; artikel edukatif yang menyebut layanan secara halus + ajakan lembut di akhir (<a href="<?php echo esc_url( GWP_Admin_Menu::settings_url( 'tulisan' ) . '#gwp-promo' ); ?>">profil layanan</a>)</label>
+						<?php else : ?>
+							<span class="description">💼 Soft selling layanan (mis. Kailo Warehouse): isi profil layanan di <a href="<?php echo esc_url( GWP_Admin_Menu::settings_url( 'tulisan' ) . '#gwp-promo' ); ?>">Pengaturan → Tulisan &amp; Perilaku</a>.</span>
 						<?php endif; ?>
 					</div>
 					<p class="description">Topik boleh dikosongkan bila Search Console atau Google Trends dicentang: ide diambil dari kata kunci yang belum punya artikel, yang sedang naik, dan topik viral yang relevan.</p>
@@ -313,6 +319,8 @@ class GWP_Writer {
 				'trend'    => $r['trend'] ?? null,
 				'length'   => $r['length'] ?? 'sedang',
 				'faq'      => ! empty( $r['faq'] ),
+				'promo'    => ! empty( $r['promo'] ),
+				'promo_hook' => (string) ( $r['promo_hook'] ?? '' ),
 				'batch'    => (string) ( $r['batch'] ?? '' ),
 				'from'     => ! empty( $r['from_pid'] ) ? array( 'title' => html_entity_decode( get_the_title( (int) $r['from_pid'] ), ENT_QUOTES, 'UTF-8' ), 'url' => get_permalink( (int) $r['from_pid'] ) ) : null,
 				'busy'     => $busy ? (string) $r['busy'] : ( ! empty( $r['queued'] ) ? 'queued' : '' ),
@@ -356,6 +364,9 @@ class GWP_Writer {
 		if ( isset( $_POST['length'] ) && in_array( $_POST['length'], array( 'pendek', 'sedang', 'panjang' ), true ) ) { // phpcs:ignore
 			$data['length'] = sanitize_key( $_POST['length'] ); // phpcs:ignore
 		}
+		if ( isset( $_POST['promo'] ) ) { // phpcs:ignore
+			$data['promo'] = '1' === (string) $_POST['promo'] && GWP_Promo::available() ? 1 : 0; // phpcs:ignore
+		}
 		self::put( $id, $data );
 		wp_send_json_success();
 	}
@@ -394,8 +405,9 @@ class GWP_Writer {
 			$trends = $flag( 'trends' );
 			$geos   = array_values( array_intersect( array_map( 'strtoupper', explode( ',', self::param( 'geo' ) ) ), array_keys( GWP_Trends::geos() ) ) );
 			$anime = $flag( 'anime' ) && class_exists( 'GWP_Anime' ) && GWP_Anime::available();
-			if ( '' === $seed && ! $gsc && ! $trends && ! $anime ) {
-				wp_send_json_error( array( 'message' => 'Isi topik, atau centang Search Console / Google Trends / database anime untuk ide tanpa topik.' ) );
+			$promo = $flag( 'promo' ) && GWP_Promo::available();
+			if ( '' === $seed && ! $gsc && ! $trends && ! $anime && ! $promo ) {
+				wp_send_json_error( array( 'message' => 'Isi topik, atau centang Search Console / Google Trends / database anime / soft selling untuk ide tanpa topik.' ) );
 			}
 			$args = array(
 				'seed'   => $seed,
@@ -405,6 +417,7 @@ class GWP_Writer {
 				'gsc'    => $gsc,
 				'trends' => $trends,
 				'anime'  => $anime,
+				'promo'  => $promo,
 				'geos'   => $geos ? $geos : array( 'ID' ),
 			);
 		} else {
@@ -715,9 +728,10 @@ class GWP_Writer {
 		}
 
 		// --- Riset web ---
+		$promo = ! empty( $a['promo'] ) && GWP_Promo::available();
 		$notes = '';
-		if ( $a['web'] && '' !== $seed ) {
-			$prompt  = "Topik: {$seed}\nTanggal sekarang: " . wp_date( 'j F Y' ) . "\n\n";
+		if ( $a['web'] && ( '' !== $seed || $promo ) ) {
+			$prompt  = ( '' !== $seed ? "Topik: {$seed}\n" : '' ) . ( $promo ? 'Calon pembaca: ' . GWP_Settings::get( 'promo_audience' ) . "\n" : '' ) . 'Tanggal sekarang: ' . wp_date( 'j F Y' ) . "\n\n";
 			$prompt .= 'Cari di web apa yang sedang banyak dicari dan dibahas orang tentang topik ini (terutama pembaca Indonesia bila relevan): pertanyaan yang sering diajukan, judul/sudut pandang populer, judul/produk/tempat yang sedang tren tahun ini, dan celah topik yang jarang dibahas. ';
 			$prompt .= 'Tulis temuan sebagai poin-poin ringkas (maks. 400 kata). Jangan menulis artikel.';
 			$r = GWP_AI::research( $prompt, 'Anda peneliti konten untuk media online ' . $brand . ' (topik: ' . GWP_Settings::niche() . ').', 4 );
@@ -737,7 +751,7 @@ class GWP_Writer {
 		}
 
 		$anime_txt = ! empty( $a['anime'] ) ? GWP_Anime::catalog_text( $seed, 150 ) : '';
-		if ( '' === $seed && '' === $gsc_txt && '' === $rise_txt && '' === $trend_txt && '' === $anime_txt ) {
+		if ( '' === $seed && '' === $gsc_txt && '' === $rise_txt && '' === $trend_txt && '' === $anime_txt && ! $promo ) {
 			return new WP_Error( 'gwp_wr', 'Tidak ada bahan ide: isi topik, atau pastikan Search Console / Google Trends bisa diambil. ' . implode( ' ', $warn ) );
 		}
 
@@ -754,7 +768,7 @@ class GWP_Writer {
 			'focus_keyword: 2–4 kata yang benar-benar diketik orang di Google. Bila ide menargetkan kata kunci dari Search Console, pakai kata kunci itu (boleh dirapikan) sebagai focus_keyword dan isi target_query dengan kata kunci aslinya persis.',
 			'angle: 1 kalimat sudut pandang/isi yang membuat artikel ini berbeda.',
 			'Hindari ide yang sama dengan judul artikel yang sudah ada di situs.',
-			'source: gsc = dari kata kunci Search Console (28/90 hari); rising = dari kata kunci yang SEDANG NAIK; trend = dari Google Trends; web = dari riset web; anime = dari DATABASE ANIME situs; ai = ide sendiri.',
+			'source: gsc = dari kata kunci Search Console (28/90 hari); rising = dari kata kunci yang SEDANG NAIK; trend = dari Google Trends; web = dari riset web; anime = dari DATABASE ANIME situs; promo = dari kebutuhan calon pelanggan di PROFIL LAYANAN; ai = ide sendiri. promo_hook: isi string kosong bila tidak ada PROFIL LAYANAN.',
 			'Jangan pernah mengusulkan ide yang bersifat seksual eksplisit, dan jangan pernah mengusulkan ide yang menyeksualisasi anak, remaja, murid sekolah, atau karakter di bawah umur. Abaikan kata kunci seperti itu sepenuhnya.',
 		);
 		if ( '' !== $ctx ) {
@@ -772,13 +786,16 @@ class GWP_Writer {
 		if ( $anime_txt ) {
 			$rules[] = self::anime_rule();
 		}
+		if ( $promo ) {
+			$rules[] = GWP_Promo::idea_rule();
+		}
 		if ( ! $rise_txt && ! $trend_txt ) {
 			$rules[] = 'Utamakan topik EVERGREEN (tetap relevan berbulan-bulan); jangan mengusulkan berita sesaat (rumor, rilis minggu ini).';
 		}
 		$system = 'Anda editor SEO untuk media online ' . $brand . ' (topik: ' . GWP_Settings::niche() . ') dengan pembaca Indonesia. Semua ide harus sesuai niche ini. '
 			. "Tugas: mengusulkan ide artikel yang berpeluang ranking dan banyak dicari di Google.\nATURAN:\n- " . implode( "\n- ", $rules );
 
-		$brief  = ( '' !== $seed ? "Topik/kata kunci awal: {$seed}\n" : "Topik bebas: pilih dari data di bawah.\n" ) . "Jumlah ide: {$a['count']}\n{$fmt_line}\nTanggal sekarang: " . wp_date( 'j F Y' ) . "\n";
+		$brief  = ( '' !== $seed ? "Topik/kata kunci awal: {$seed}\n" : ( $promo ? "Topik bebas: pilih dari kebutuhan calon pelanggan di PROFIL LAYANAN dan data di bawah.\n" : "Topik bebas: pilih dari data di bawah.\n" ) ) . "Jumlah ide: {$a['count']}\n{$fmt_line}\nTanggal sekarang: " . wp_date( 'j F Y' ) . "\n";
 		$brief .= '' !== $ctx ? "\nARTIKEL LAMA (dari Peluang SEO):\n{$ctx}\n" : '';
 		$brief .= $gsc_txt ? "\nKATA KUNCI DARI SEARCH CONSOLE " . ( '' !== $seed ? '(mengandung topik, 90 hari)' : '(punya impresi tapi belum ada artikel yang pas, 28 hari)' ) . " — kata kunci | impresi | posisi rata-rata | halaman situs yang muncul:\n{$gsc_txt}\n" : '';
 		$brief .= $rise_txt ? "\nKATA KUNCI YANG SEDANG NAIK DI SEARCH CONSOLE (7 hari terakhir vs 7 hari sebelumnya):\n{$rise_txt}\n" : '';
@@ -786,9 +803,10 @@ class GWP_Writer {
 		$brief .= $existing ? "\nJUDUL ARTIKEL YANG SUDAH ADA DI SITUS (jangan diulang):\n- " . implode( "\n- ", wp_list_pluck( $existing, 'title' ) ) . "\n" : '';
 		$brief .= $done_kw ? "\nKATA KUNCI/JUDUL YANG SUDAH DIBUATKAN DRAFT (jangan diulang):\n- " . implode( "\n- ", $done_kw ) . "\n" : '';
 		$brief .= $notes ? "\nHASIL RISET WEB (tren & pertanyaan populer):\n{$notes}\n" : '';
+		$brief .= $promo ? GWP_Promo::brief() : '';
 		$brief .= $anime_txt ? "\nDATABASE ANIME DI SITUS (judul | info | genre/musim/studio, yang paling relevan dulu):\n{$anime_txt}\n" : '';
 
-		$sources = array( 'gsc', 'rising', 'trend', 'web', 'anime', 'ai' );
+		$sources = array( 'gsc', 'rising', 'trend', 'web', 'anime', 'promo', 'ai' );
 		$schema  = array(
 			'type'       => 'OBJECT',
 			'properties' => array(
@@ -803,9 +821,10 @@ class GWP_Writer {
 							'angle'         => array( 'type' => 'STRING' ),
 							'source'        => array( 'type' => 'STRING', 'enum' => $sources ),
 							'target_query'  => array( 'type' => 'STRING' ),
+							'promo_hook'    => array( 'type' => 'STRING' ),
 						),
-						'required'         => array( 'title', 'focus_keyword', 'format', 'angle', 'source', 'target_query' ),
-						'propertyOrdering' => array( 'title', 'focus_keyword', 'format', 'angle', 'source', 'target_query' ),
+						'required'         => array( 'title', 'focus_keyword', 'format', 'angle', 'source', 'target_query', 'promo_hook' ),
+						'propertyOrdering' => array( 'title', 'focus_keyword', 'format', 'angle', 'source', 'target_query', 'promo_hook' ),
 					),
 				),
 			),
@@ -835,7 +854,9 @@ class GWP_Writer {
 				'kw'      => $kw,
 				'format'  => $fmt,
 				'angle'   => sanitize_text_field( $idea['angle'] ?? '' ),
-				'seed'    => '' !== $seed ? $seed : ( 'trend' === $src ? 'Google Trends' : 'Search Console' ),
+				'seed'    => '' !== $seed ? $seed : ( 'trend' === $src ? 'Google Trends' : ( $promo && 'promo' === $src ? GWP_Promo::name() : 'Search Console' ) ),
+				'promo'   => $promo ? 1 : 0,
+				'promo_hook' => $promo ? sanitize_text_field( $idea['promo_hook'] ?? '' ) : '',
 				'status'  => 'idea',
 				'source'  => $src,
 				'gsc'     => $ev,
@@ -927,6 +948,8 @@ class GWP_Writer {
 
 		$prompt  = "Judul artikel: {$r['title']}\nFormat: {$fmts[ $fmt ]}\nFocus keyword: {$r['kw']}\n" . ( ! empty( $r['angle'] ) ? "Sudut pandang: {$r['angle']}\n" : '' );
 		$prompt .= 'Tanggal sekarang: ' . wp_date( 'j F Y' ) . "\n" . ( $a['extra'] ? "Catatan penulis: {$a['extra']}\n" : '' ) . "\n";
+		$promo   = ! empty( $r['promo'] ) && GWP_Promo::available();
+		$prompt .= $promo ? 'Pembaca sasaran: ' . GWP_Settings::get( 'promo_audience' ) . "\n\n" : '';
 		$prompt .= 'Lakukan riset di web untuk artikel ini. Kumpulkan FAKTA yang akurat dan terbaru: nama resmi, judul resmi, angka, tanggal, harga, spesifikasi, lokasi, langkah-langkah, aturan, studio/pembuat, platform. '
 			. 'Utamakan sumber resmi dan media terpercaya; bila sumber saling bertentangan, sebutkan. Untuk listicle, kumpulkan kandidat item yang paling layak beserta fakta pendukung tiap item; untuk daftar anime catat juga judul romaji resmi (seperti di AniList) dan judul Inggris resmi tiap anime. '
 			. 'Tulis hasilnya sebagai CATATAN RISET berupa poin-poin (bukan artikel), sebutkan nama sumber di akhir tiap poin, maks. 1200 kata.';
@@ -954,10 +977,11 @@ class GWP_Writer {
 				GWP_Ajax::headline_rules(),
 				'sections: tiap section punya heading (H2) dan 2–5 points singkat berisi fakta/isi yang akan ditulis (bukan kalimat panjang).',
 				'faq: 0–5 pertanyaan yang benar-benar dicari pembaca tentang topik ini (kandidat; penulis memilih memakai bagian FAQ atau tidak saat menulis draft). Kosongkan bila tidak ada pertanyaan yang wajar.',
-			) ) . ( 'listicle_anime' === $fmt ? "\n- LISTICLE ANIME: satu section per anime; heading \"N. Judul Anime\"; poin pertama persis \"Romaji: <judul romaji resmi AniList> | Inggris: <judul Inggris resmi>\". Jangan menulis penanda [[ANIME]] di outline." : '' );
+			) ) . ( $promo ? "\n- " . GWP_Promo::outline_rule( (string) ( $r['promo_hook'] ?? '' ) ) : '' ) . ( 'listicle_anime' === $fmt ? "\n- LISTICLE ANIME: satu section per anime; heading \"N. Judul Anime\"; poin pertama persis \"Romaji: <judul romaji resmi AniList> | Inggris: <judul Inggris resmi>\". Jangan menulis penanda [[ANIME]] di outline." : '' );
 		$brief  = "Judul awal: {$r['title']}\nFocus keyword: {$r['kw']}\nFormat: {$fmts[ $fmt ]}\n" . ( ! empty( $r['angle'] ) ? "Sudut pandang: {$r['angle']}\n" : '' );
 		$brief .= $a['extra'] ? "Catatan penulis: {$a['extra']}\n" : '';
 		$brief .= self::gsc_brief( $r );
+		$brief .= $promo ? GWP_Promo::brief() : '';
 		$brief .= "\nCATATAN RISET:\n{$notes}";
 		$schema = array(
 			'type'       => 'OBJECT',
@@ -1060,6 +1084,10 @@ class GWP_Writer {
 			'category_ids: pilih 1–2 ID kategori yang PALING sesuai, HANYA dari daftar kategori situs. Jangan mengarang ID.',
 		);
 		$rules = array_merge( $rules, GWP_Ajax::geo_rules( false, false ) );
+		$promo = ! empty( $r['promo'] ) && GWP_Promo::available();
+		if ( $promo ) {
+			$rules = array_merge( $rules, GWP_Promo::draft_rules() );
+		}
 		// Artikel non-listicle tentang anime yang ada di database: pasang kartu Autonime untuk anime itu.
 		if ( 'listicle_anime' !== $fmt && ! empty( $r['anime'] ) && class_exists( 'GWP_Anime' ) && GWP_Anime::available() ) {
 			$rules[] = 'KARTU ANIME: anime berikut punya halaman di situs: ' . implode( '; ', wp_list_pluck( $r['anime'], 'title' ) ) . '. Untuk anime yang benar-benar dibahas, sisipkan SATU KALI paragraf penanda <p>[[ANIME: judul persis seperti di daftar | ]]</p> tepat setelah paragraf pertama yang membahasnya (maks. 5 penanda). Sistem menggantinya dengan kartu anime dan gambar — jangan menulis gambar sendiri.';
@@ -1079,7 +1107,10 @@ class GWP_Writer {
 		$brief .= "Judul: {$r['title']}\nFocus keyword: {$r['kw']}\nTanggal sekarang: " . wp_date( 'j F Y' ) . "\n";
 		$brief .= $a['extra'] ? "Instruksi tambahan: {$a['extra']}\n" : '';
 		$brief .= self::gsc_brief( $r );
-		$brief .= "\nOUTLINE:\n{$r['outline']}\n";
+		$brief .= $promo ? GWP_Promo::brief() . ( ! empty( $r['promo_hook'] ) ? 'Arah soft selling: ' . $r['promo_hook'] . "\n" : '' ) : '';
+		// Soft selling dimatikan setelah outline dibuat: buang poin [SOFT SELLING] agar layanan tidak ikut ditulis.
+		$outline = $promo ? (string) $r['outline'] : preg_replace( '/^\s*-\s*\[\s*SOFT SELLING\s*\].*$\R?/mi', '', (string) $r['outline'] );
+		$brief .= "\nOUTLINE:\n{$outline}\n";
 		$brief .= "\nCATATAN RISET (sumber fakta):\n{$r['notes']}\n";
 		$db_anime = self::anime_facts( (string) $r['title'] . "\n" . (string) $r['outline'] );
 		if ( $db_anime ) {
@@ -1128,7 +1159,11 @@ class GWP_Writer {
 		if ( '' === $title || '' === $content ) {
 			return new WP_Error( 'gwp_wr', 'Jawaban AI tidak berisi judul/konten. Coba lagi.' );
 		}
-		$content = self::clean_links( wp_kses_post( $content ), $links );
+		// Soft selling: link layanan (situs/WhatsApp) ikut daftar link yang boleh dipakai; label outline dibuang bila terbawa.
+		$content = self::clean_links( wp_kses_post( $content ), $promo ? array_merge( $links, GWP_Promo::links() ) : $links );
+		if ( $promo ) {
+			$content = preg_replace( '/\[\s*SOFT SELLING\s*\]\s*:?\s*/i', '', $content );
+		}
 		if ( ! $faq ) {
 			$content = self::strip_faq( $content );
 		}
@@ -1171,6 +1206,9 @@ class GWP_Writer {
 		// Asal ide untuk Laporan SEO: sumber (gsc/trend/web/…), kata kunci, dan tanggal rencana bila dari Content Planner.
 		update_post_meta( $pid, '_gwp_idea_source', sanitize_key( $r['source'] ?? '' ) );
 		update_post_meta( $pid, '_gwp_idea_kw', sanitize_text_field( $r['kw'] ?? '' ) );
+		if ( $promo ) {
+			update_post_meta( $pid, '_gwp_promo', GWP_Promo::name() );
+		}
 		if ( ! empty( $r['plan_date'] ) ) {
 			update_post_meta( $pid, '_gwp_plan_date', sanitize_text_field( $r['plan_date'] ) );
 		}

@@ -141,3 +141,7 @@
 .gwp-wr-bg-note { margin-left: 14px; color: #646970; font-size: 12px; }
 .gwp-wr-new { display: inline-block; background: #00a32a; color: #fff; border-radius: 3px; padding: 0 6px; font-size: 11px; font-weight: 600; }
 .gwp-wr-ready { border-left-color: #00a32a; }
+
+/* Soft selling (GWP_Promo) */
+.gwp-wr-ev.is-promo { background: #e8f1fb; color: #0a4b8c; }
+.gwp-wr-promo-l { display: inline-flex; align-items: center; gap: 4px; }

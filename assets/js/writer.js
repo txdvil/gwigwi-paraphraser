@@ -248,6 +248,9 @@
 		} else if (it.source === 'anime') {
 			ev.push($('<span class="gwp-wr-ev is-anime">').text('🎬 Dari database anime'));
 		}
+		if (it.promo && GWPW.promo) {
+			ev.push($('<span class="gwp-wr-ev is-promo">').attr('title', it.promo_hook ? 'Arah soft selling:\n' + it.promo_hook : 'Layanan disebut secara halus + ajakan lembut di akhir').text('💼 Soft selling ' + GWPW.promo));
+		}
 		if (ev.length) { $c.append($('<p class="gwp-wr-evs">').append(ev)); }
 
 		var meta = [];
@@ -298,6 +301,10 @@
 			$act.append('<button type="button" class="button button-primary gwp-wr-draft">Tulis draft</button>');
 			$act.append('<button type="button" class="button gwp-wr-auto" title="Masukkan ke antrian; draft ditulis di latar belakang">Antrekan draft</button>');
 			$act.append('<button type="button" class="button gwp-wr-outline">Riset ulang</button>');
+		}
+		if (GWPW.promo && !busy && (it.status === 'idea' || it.status === 'outlined')) {
+			$act.append($('<label class="gwp-wr-promo-l" title="Sebut layanan secara halus di isi + satu paragraf ajakan lembut di akhir. Ubah sebelum riset/outline agar outline ikut menyesuaikan.">')
+				.append($('<input type="checkbox" class="gwp-wr-promo">').prop('checked', !!it.promo)).append(' 💼 Soft selling ' + GWPW.promo));
 		}
 		if (it.status === 'drafted' && it.edit_url) {
 			$act.append($('<a class="button button-primary" target="_blank">').attr('href', it.edit_url).text(it.post_st === 'publish' ? 'Buka artikel' : 'Buka draft'));
@@ -367,18 +374,20 @@
 			var gsc = $('#gwp_wr_gsc').is(':checked');
 			var trends = $('#gwp_wr_trends').is(':checked');
 			var anime = $('#gwp_wr_anime').is(':checked');
-			if (!seed && !gsc && !trends && !anime) {
-				status('Isi topik, atau centang Search Console / Google Trends / database anime untuk ide tanpa topik.', 'error');
+			var promo = $('#gwp_wr_promo').is(':checked');
+			if (!seed && !gsc && !trends && !anime && !promo) {
+				status('Isi topik, atau centang Search Console / Google Trends / database anime / soft selling untuk ide tanpa topik.', 'error');
 				$('#gwp_wr_seed').trigger('focus');
 				return;
 			}
 			var $b = $(this).prop('disabled', true);
-			var web = $('#gwp_wr_web').is(':checked') && !!seed;
+			var web = $('#gwp_wr_web').is(':checked') && (!!seed || promo);
 			var src = [];
 			if (gsc) { src.push('Search Console'); }
 			if (trends) { src.push('Google Trends'); }
 			if (web) { src.push('riset web'); }
 			if (anime) { src.push('database anime'); }
+			if (promo) { src.push('soft selling ' + GWPW.promo); }
 			var label = 'Mencari ide' + (src.length ? ' (' + src.join(', ') + ')' : '') + '…';
 			status('<span class="spinner is-active"></span> ' + label, 'busy');
 			runJob('gwp_wr_ideas', {
@@ -389,6 +398,7 @@
 				gsc: gsc ? 1 : 0,
 				trends: trends ? 1 : 0,
 				anime: anime ? 1 : 0,
+				promo: promo ? 1 : 0,
 				geo: $('#gwp_wr_geo').val()
 			}, function (sec) {
 				status('<span class="spinner is-active"></span> ' + label + ' ' + sec + ' detik', 'busy');
@@ -460,6 +470,13 @@
 		}).on('change', '.gwp-wr-length', function () {
 			var $c = $(this).closest('.gwp-wr-card');
 			post('gwp_wr_save', { id: $c.data('id'), length: $(this).val() });
+		}).on('change', '.gwp-wr-promo', function () {
+			var $c = $(this).closest('.gwp-wr-card');
+			var on = $(this).is(':checked');
+			post('gwp_wr_save', { id: $c.data('id'), promo: on ? 1 : 0 }).then(function () {
+				var it = find($c.data('id'));
+				if (it) { it.promo = on; render(); }
+			});
 		});
 	});
 })(jQuery);

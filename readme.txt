@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.66.0
+Stable tag: 1.67.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,12 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.67.0 =
+* Baru: Soft selling di Ide Artikel. Isi profil layanan di Pengaturan → Tulisan & Perilaku → Soft selling (ada tombol "Isi data Kailo Warehouse"), lalu centang 💼 Soft selling saat mencari ide.
+* Ide diambil dari kebutuhan calon pelanggan layanan (boleh tanpa topik); tiap ide punya arah soft selling (promo_hook).
+* Outline menandai 1–2 poin [SOFT SELLING] + ajakan lembut di penutup; draft tetap edukatif (≥85% isi netral), menyebut layanan maks. 3 kali, hanya memakai klaim dari profil, tanpa nama layanan di judul/meta/tag, dengan link situs/WhatsApp layanan di paragraf ajakan.
+* Soft selling bisa dinyalakan/dimatikan per ide dari kartu ide; draft mencatat meta _gwp_promo.
 
 = 1.66.0 =
 * SEO & AI search (Google AI Overviews, ChatGPT Search, Claude, Perplexity):

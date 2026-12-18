@@ -40,6 +40,13 @@ class GWP_Settings {
 			'opinion_heading' => '',
 			'opinion_heading_mode' => 'auto', // auto = subjudul dibuat AI dari isi paragrafnya; fixed = judul tetap.
 			'site_niche'      => '',
+			// Soft selling di Ide Artikel (lihat GWP_Promo).
+			'promo_name'      => '',
+			'promo_url'       => '',
+			'promo_wa'        => '',
+			'promo_audience'  => '',
+			'promo_desc'      => '',
+			'promo_default'   => 0,
 			'trends_geo'      => 'ID',
 			'style_prompt'    => "Kamu adalah penulis untuk {media}, media online Indonesia tentang {niche}.\n- Gaya bahasa santai tapi informatif, seperti ngobrol dengan pembaca yang paham topik ini.\n- Pakai istilah yang umum dipakai komunitasnya tanpa berlebihan.\n- Paragraf pendek (2-4 kalimat), gunakan subjudul H2/H3 bila artikel cukup panjang.\n- Judul dibuat memancing rasa penasaran, tapi isi harus menepatinya; jangan melebih-lebihkan fakta.",
 			'temperature'     => 0.7,
@@ -271,6 +278,13 @@ class GWP_Settings {
 		$hm                     = isset( $in['opinion_heading_mode'] ) ? sanitize_key( $in['opinion_heading_mode'] ) : (string) ( $old['opinion_heading_mode'] ?? 'auto' );
 		$out['opinion_heading_mode'] = 'fixed' === $hm ? 'fixed' : 'auto';
 		$out['site_niche']      = isset( $in['site_niche'] ) ? sanitize_text_field( $in['site_niche'] ) : (string) ( $old['site_niche'] ?? '' );
+		$promo_form             = isset( $in['promo_name'] );
+		$out['promo_name']      = $promo_form ? mb_substr( sanitize_text_field( $in['promo_name'] ), 0, 80 ) : (string) ( $old['promo_name'] ?? '' );
+		$out['promo_url']       = $promo_form ? esc_url_raw( trim( (string) ( $in['promo_url'] ?? '' ) ) ) : (string) ( $old['promo_url'] ?? '' );
+		$out['promo_wa']        = $promo_form ? GWP_Promo::wa_number( $in['promo_wa'] ?? '' ) : (string) ( $old['promo_wa'] ?? '' );
+		$out['promo_audience']  = $promo_form ? mb_substr( sanitize_textarea_field( $in['promo_audience'] ?? '' ), 0, 600 ) : (string) ( $old['promo_audience'] ?? '' );
+		$out['promo_desc']      = $promo_form ? mb_substr( sanitize_textarea_field( $in['promo_desc'] ?? '' ), 0, 3000 ) : (string) ( $old['promo_desc'] ?? '' );
+		$out['promo_default']   = $promo_form ? ( empty( $in['promo_default'] ) ? 0 : 1 ) : (int) ( $old['promo_default'] ?? 0 );
 		$tg                     = isset( $in['trends_geo'] ) ? strtoupper( sanitize_text_field( $in['trends_geo'] ) ) : (string) ( $old['trends_geo'] ?? 'ID' );
 		$out['trends_geo']      = preg_match( '/^[A-Z]{2}(,[A-Z]{2})*$/', $tg ) ? $tg : 'ID';
 		$out['style_prompt']    = isset( $in['style_prompt'] ) ? sanitize_textarea_field( $in['style_prompt'] ) : $d['style_prompt'];
@@ -616,6 +630,51 @@ class GWP_Settings {
 						<td><textarea id="gwp_style" name="<?php echo esc_attr( $n ); ?>[style_prompt]" rows="9" class="large-text code"><?php echo esc_textarea( $o['style_prompt'] ); ?></textarea></td>
 					</tr>
 				</table>
+
+				<h2 id="gwp-promo">Soft selling (Ide Artikel)</h2>
+				<p class="description">Isi profil satu layanan yang ingin dipromosikan secara halus. Di halaman <a href="<?php echo esc_url( admin_url( 'admin.php?page=gwp-ideas' ) ); ?>">Ide Artikel</a> akan muncul pilihan 💼 <strong>Soft selling</strong>: AI mencari ide yang dicari calon pelanggan layanan ini, menulis artikel edukatif, menyebut layanan 1–2 kali di bagian yang relevan, lalu satu paragraf ajakan lembut di akhir. Nama layanan tidak dimasukkan ke judul/meta. Kosongkan nama layanan untuk mematikan fitur ini.</p>
+				<?php $gwp_kailo = GWP_Promo::kailo_preset(); ?>
+				<p><button type="button" class="button" id="gwp_promo_kailo" data-preset="<?php echo esc_attr( wp_json_encode( $gwp_kailo ) ); ?>">Isi data Kailo Warehouse</button> <span class="description">lalu periksa &amp; sesuaikan, kemudian Simpan.</span></p>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><label for="gwp_promo_name">Nama layanan</label></th>
+						<td><input type="text" id="gwp_promo_name" name="<?php echo esc_attr( $n ); ?>[promo_name]" value="<?php echo esc_attr( $o['promo_name'] ); ?>" class="regular-text" placeholder="mis. Kailo Warehouse"></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_promo_desc">Tentang layanan</label></th>
+						<td><textarea id="gwp_promo_desc" name="<?php echo esc_attr( $n ); ?>[promo_desc]" rows="7" class="large-text"><?php echo esc_textarea( $o['promo_desc'] ); ?></textarea>
+							<p class="description">Fakta layanan dalam poin-poin. AI <strong>hanya</strong> boleh memakai klaim yang tertulis di sini (tidak mengarang harga, testimoni, atau jaminan).</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_promo_audience">Calon pelanggan</label></th>
+						<td><textarea id="gwp_promo_audience" name="<?php echo esc_attr( $n ); ?>[promo_audience]" rows="2" class="large-text"><?php echo esc_textarea( $o['promo_audience'] ); ?></textarea>
+							<p class="description">Siapa yang ingin dijangkau. Dipakai AI untuk mencari topik yang mereka cari di Google.</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_promo_url">Link situs</label></th>
+						<td><input type="url" id="gwp_promo_url" name="<?php echo esc_attr( $n ); ?>[promo_url]" value="<?php echo esc_attr( $o['promo_url'] ); ?>" class="regular-text" placeholder="https://…"></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="gwp_promo_wa">WhatsApp</label></th>
+						<td><input type="text" id="gwp_promo_wa" name="<?php echo esc_attr( $n ); ?>[promo_wa]" value="<?php echo esc_attr( $o['promo_wa'] ); ?>" class="regular-text" placeholder="0812…">
+							<p class="description">Dipakai untuk link wa.me di paragraf ajakan. Boleh dikosongkan.</p></td>
+					</tr>
+					<tr>
+						<th scope="row">Default</th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[promo_default]" value="1" <?php checked( ! empty( $o['promo_default'] ) ); ?>> Centang 💼 Soft selling otomatis saat membuka Ide Artikel</label></td>
+					</tr>
+				</table>
+				<script>
+				document.getElementById('gwp_promo_kailo').addEventListener('click', function () {
+					var p = JSON.parse(this.getAttribute('data-preset'));
+					var filled = Object.keys(p).some(function (k) { var el = document.getElementById('gwp_' + k); return el && el.value; });
+					if (filled && !window.confirm('Ganti isian soft selling dengan data Kailo Warehouse?')) { return; }
+					Object.keys(p).forEach(function (k) {
+						var el = document.getElementById('gwp_' + k);
+						if (el) { el.value = p[k]; }
+					});
+				});
+				</script>
 
 				</div>
 				<div class="gwp-tab" data-tab="gambar">

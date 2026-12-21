@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.67.0
+Stable tag: 1.67.1
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,11 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.67.1 =
+* GwiGwi Console: setelah Publish atau Schedule di halaman Review draft, aplikasi langsung kembali ke Home.
+* GwiGwi Console: daftar "Running" tidak lagi menampilkan proses yang draftnya sudah terbit/terjadwal/dibuang. "Drafts ready" tidak lagi memuat draft yang rilis sumbernya sudah terbit sebagai artikel lain.
+* Draft siap: status artikel dibaca langsung dari database, sehingga artikel yang baru terbit tidak tertahan oleh cache.
 
 = 1.67.0 =
 * Baru: Soft selling di Ide Artikel. Isi profil layanan di Pengaturan → Tulisan & Perilaku → Soft selling (ada tombol "Isi data Kailo Warehouse"), lalu centang 💼 Soft selling saat mencari ide.

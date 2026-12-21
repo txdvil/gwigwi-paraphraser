@@ -238,7 +238,10 @@ class GWP_Console {
 			'comments'  => (int) ( $cm->moderated ?? 0 ),
 			'updates'   => ( is_object( $upd ) && ! empty( $upd->response ) ) ? count( $upd->response ) : 0,
 			'jobs'      => self::jobs(),
-			'ready'     => class_exists( 'GWP_Ready' ) ? array_slice( GWP_Ready::rows(), 0, 6 ) : array(),
+			// Draft siap yang benar-benar belum terbit: tanpa yang rilisnya sudah terbit sebagai artikel lain (duplikat).
+			'ready'     => class_exists( 'GWP_Ready' ) ? array_slice( array_values( array_filter( GWP_Ready::rows(), function ( $r ) {
+				return empty( $r['dup'] );
+			} ) ), 0, 6 ) : array(),
 		) );
 	}
 
@@ -448,6 +451,12 @@ class GWP_Console {
 		return is_array( $j ) ? $j : array();
 	}
 
+	/** Status post langsung dari database (cache objek bisa basi). */
+	private static function fresh_status( $pid ) {
+		global $wpdb;
+		return (string) $wpdb->get_var( $wpdb->prepare( "SELECT post_status FROM {$wpdb->posts} WHERE ID = %d", $pid ) ); // phpcs:ignore
+	}
+
 	/** Proses yang sedang/baru berjalan (Console + antrian YouTube). */
 	private static function jobs() {
 		$out  = array();
@@ -470,6 +479,12 @@ class GWP_Console {
 				$row['message'] = $st['message'];
 			} else {
 				$row['post_id'] = (int) ( $st['data']['post_id'] ?? 0 );
+				// Draft dari proses ini sudah terbit/terjadwal/dibuang: tidak perlu tampil lagi di "Running".
+				$pst = $row['post_id'] ? self::fresh_status( $row['post_id'] ) : '';
+				if ( in_array( $pst, array( 'publish', 'future', 'trash', '' ), true ) ) {
+					unset( $keep[ $job ] );
+					continue;
+				}
 			}
 			$out[] = $row;
 		}

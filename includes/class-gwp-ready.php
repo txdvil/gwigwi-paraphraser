@@ -66,7 +66,8 @@ class GWP_Ready {
 		$out     = array();
 		$changed = false;
 		foreach ( $a as $pid => $r ) {
-			$st = get_post_status( $pid );
+			global $wpdb;
+			$st = (string) $wpdb->get_var( $wpdb->prepare( "SELECT post_status FROM {$wpdb->posts} WHERE ID = %d", $pid ) ); // phpcs:ignore -- langsung dari DB, bukan cache
 			if ( ! $st || in_array( $st, array( 'publish', 'future', 'trash' ), true ) ) { // terbit/terjadwal/dibuang
 				unset( $a[ $pid ] );
 				$changed = true;

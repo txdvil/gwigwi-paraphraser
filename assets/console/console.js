@@ -601,6 +601,7 @@
 		api('gwp_c_save', { post_id: d.id, do: what, title: title, tags: tags, featured: rv.featured || '', force: force ? 1 : '' }).then(function (nd) {
 			rv = { d: nd, title: nd.title, featured: nd.featured, tags: nd.tags };
 			toast(what === 'publish' ? 'Published.' : what === 'schedule' ? 'Scheduled for ' + nd.date + '.' : 'Draft saved.');
+			if (what === 'publish' || what === 'schedule') { go('#home'); return; } // selesai: kembali ke Home
 			renderReview();
 		}, function (e) {
 			document.querySelectorAll('.actionbar button').forEach(function (b) { b.disabled = false; });

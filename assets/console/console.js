@@ -128,9 +128,15 @@
 		}).join('') + '</nav>';
 	}
 
+	// Render ulang halaman yang sama (mis. pembaruan progres parafrase tiap 4 detik) mempertahankan posisi gulir;
+	// hanya pindah halaman yang kembali ke atas.
+	var lastScreen = '';
 	function screen(top, body, bottom) {
+		var key = location.hash || '#home';
+		var y = window.scrollY;
 		app.innerHTML = '<header class="top">' + top + '</header><main>' + body + '</main>' + (bottom || '');
-		window.scrollTo(0, 0);
+		window.scrollTo(0, key === lastScreen ? y : 0);
+		lastScreen = key;
 	}
 
 	function backTop(title, href, extra) {
@@ -1023,8 +1029,8 @@
 	document.addEventListener('click', function (e) {
 		var el = e.target.closest('[data-act],[data-filter],[data-feed],[data-opt],[data-title],[data-img],[data-f],[data-form]');
 		if (!el) { return; }
-		if (el.hasAttribute('data-filter')) { inboxFilter = el.getAttribute('data-filter'); inboxFeed = ''; viewInbox(); return; }
-		if (el.hasAttribute('data-feed')) { inboxFeed = el.getAttribute('data-feed'); viewInbox(); return; }
+		if (el.hasAttribute('data-filter')) { inboxFilter = el.getAttribute('data-filter'); inboxFeed = ''; lastScreen = ''; viewInbox(); return; }
+		if (el.hasAttribute('data-feed')) { inboxFeed = el.getAttribute('data-feed'); lastScreen = ''; viewInbox(); return; }
 		if (el.hasAttribute('data-f')) { ideaFilter = el.getAttribute('data-f'); renderIdeas(); return; }
 		if (el.hasAttribute('data-form')) {
 			var form = el.getAttribute('data-form');

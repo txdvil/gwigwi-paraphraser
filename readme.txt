@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.67.2
+Stable tag: 1.68.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -37,6 +37,8 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 
 == Changelog ==
 
+= 1.68.0 =
+* Sinkron antar situs: situs pengikut kini memakai API key **Claude/Classai Router** dan **Serper** sendiri; keduanya tidak lagi disalin dari situs sumber (default). Dengan begitu pemakaian Classai terlihat terpisah per situs, dan kuota gratis Serper dihitung per akun. Base URL, model, harga, dan key lain (Gemini, Brave, Jina, Supadata) tetap mengikuti situs sumber. Masing-masing bisa dimatikan lewat centang di bagian Sinkron.
 = 1.67.2 =
 * GwiGwi Console: layar tidak lagi melompat ke atas saat menggulir Inbox ketika ada parafrase berjalan. Pembaruan progres tiap 4 detik kini mempertahankan posisi gulir. Pindah halaman atau ganti filter tetap kembali ke atas.
 

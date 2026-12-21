@@ -41,6 +41,18 @@ class GWP_Sync {
 		return in_array( $r, array( 'source', 'follow' ), true ) ? $r : '';
 	}
 
+	/** Situs pengikut memakai API key Claude/Classai Router sendiri (tidak disalin dari situs sumber). */
+	public static function own_claude_key() {
+		$v = GWP_Settings::get( 'sync_own_claude_key' );
+		return null === $v || '' === $v ? true : (bool) $v;
+	}
+
+	/** Situs pengikut memakai API key Serper sendiri (kuota gratis per akun). */
+	public static function own_serper_key() {
+		$v = GWP_Settings::get( 'sync_own_serper_key' );
+		return null === $v || '' === $v ? true : (bool) $v;
+	}
+
 	public static function is_follower() {
 		return 'follow' === self::role() && GWP_Settings::get( 'sync_source_url' ) && GWP_Settings::get( 'sync_key' );
 	}
@@ -117,6 +129,9 @@ class GWP_Sync {
 		$cur     = (array) get_option( GWP_Settings::OPTION, array() );
 		$changed = array();
 		foreach ( self::keys() as $k ) {
+			if ( ( 'claude_api_key' === $k && self::own_claude_key() ) || ( 'serper_api_key' === $k && self::own_serper_key() ) ) {
+				continue; // situs ini memakai API key sendiri
+			}
 			if ( ! array_key_exists( $k, $data['data']['settings'] ) || null === $data['data']['settings'][ $k ] ) {
 				continue;
 			}
@@ -176,7 +191,10 @@ class GWP_Sync {
 		?>
 		<h2>Sinkron pengaturan API antar situs</h2>
 		<?php if ( self::is_follower() ) : ?>
-			<div class="notice notice-info inline"><p>Pengaturan API di halaman ini (penyedia, API key Claude/Gemini/Serper/Brave, Base URL, model, harga, kurs) <strong>mengikuti <?php echo esc_html( $st['site'] ?? $o['sync_source_url'] ); ?></strong>. Ubah di situs sumber; perubahan di sini akan tertimpa saat sinkron berikutnya. Batas biaya harian tetap per situs.</p></div>
+			<div class="notice notice-info inline"><p>Pengaturan API di halaman ini (penyedia, API key <?php echo esc_html( implode( '/', array_filter( array( self::own_claude_key() ? '' : 'Claude', 'Gemini', self::own_serper_key() ? '' : 'Serper', 'Brave' ) ) ) ); ?>, Base URL, model, harga, kurs) <strong>mengikuti <?php echo esc_html( $st['site'] ?? $o['sync_source_url'] ); ?></strong>. Ubah di situs sumber; perubahan di sini akan tertimpa saat sinkron berikutnya. Batas biaya harian tetap per situs.<?php
+				$own = array_filter( array( self::own_claude_key() ? 'Claude/Classai Router' : '', self::own_serper_key() ? 'Serper' : '' ) );
+				echo $own ? ' <strong>API key ' . esc_html( implode( ' dan ', $own ) ) . ' tidak ikut disinkron</strong>: isi key milik situs ini sendiri.' : '';
+				?></p></div>
 		<?php endif; ?>
 		<table class="form-table" role="presentation">
 			<tr>
@@ -202,6 +220,12 @@ class GWP_Sync {
 			<tr>
 				<th scope="row"><label for="gwp_sync_src">Alamat situs sumber</label></th>
 				<td><input type="url" id="gwp_sync_src" name="<?php echo esc_attr( $n ); ?>[sync_source_url]" value="<?php echo esc_attr( $o['sync_source_url'] ); ?>" class="regular-text" placeholder="https://gwigwi.com"></td>
+			</tr>
+			<tr>
+				<th scope="row">API key milik situs ini</th>
+				<td><label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[sync_own_claude_key]" value="1" <?php checked( self::own_claude_key() ); ?>> Claude / Classai Router: pakai key sendiri (pemakaian tiap situs terlihat terpisah di dasbor Classai)</label><br>
+				<label><input type="checkbox" name="<?php echo esc_attr( $n ); ?>[sync_own_serper_key]" value="1" <?php checked( self::own_serper_key() ); ?>> Serper: pakai key sendiri (kuota gratis dihitung per akun)</label>
+				<p class="description">Key yang dicentang tidak disalin dari situs sumber; isi key milik situs ini di Pengaturan. Base URL, model, harga, dan key lain tetap mengikuti situs sumber.</p></td>
 			</tr>
 			<tr>
 				<th scope="row"><label for="gwp_sync_key">Kunci sinkron</label></th>

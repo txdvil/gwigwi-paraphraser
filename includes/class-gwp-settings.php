@@ -17,6 +17,8 @@ class GWP_Settings {
 			'sync_role'       => '', // '' / source / follow — sinkron pengaturan API antar situs.
 			'sync_key'        => '',
 			'sync_source_url' => '',
+			'sync_own_claude_key' => 1, // situs pengikut memakai API key Claude/Classai Router sendiri (usage terpisah per situs)
+			'sync_own_serper_key' => 1, // situs pengikut memakai API key Serper sendiri (kuota gratis per akun)
 			'price_router_in'  => 0.11,
 			'price_router_out' => 0.39,
 			'claude_model'    => 'claude-sonnet-5-5',
@@ -238,6 +240,8 @@ class GWP_Settings {
 				$out['sync_key'] = ( '' === $keep || ! empty( $in['sync_key_new'] ) ) ? wp_generate_password( 40, false ) : $keep;
 			} elseif ( 'follow' === $role ) {
 				$out['sync_key'] = '' !== $sk ? $sk : ( 'follow' === ( $old['sync_role'] ?? '' ) ? (string) ( $old['sync_key'] ?? '' ) : '' );
+				$out['sync_own_claude_key'] = empty( $in['sync_own_claude_key'] ) ? 0 : 1;
+				$out['sync_own_serper_key'] = empty( $in['sync_own_serper_key'] ) ? 0 : 1;
 			} else {
 				$out['sync_key'] = '';
 			}
@@ -245,6 +249,8 @@ class GWP_Settings {
 			foreach ( array( 'sync_role', 'sync_key', 'sync_source_url' ) as $sk2 ) {
 				$out[ $sk2 ] = $old[ $sk2 ] ?? '';
 			}
+			$out['sync_own_claude_key'] = (int) ( $old['sync_own_claude_key'] ?? 1 );
+			$out['sync_own_serper_key'] = (int) ( $old['sync_own_serper_key'] ?? 1 );
 		}
 		$out['router_model'] = isset( $in['router_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-\/:]/', '', $in['router_model'] ) : (string) ( $old['router_model'] ?? '' );
 		$cm                            = isset( $in['claude_model'] ) ? preg_replace( '/[^a-zA-Z0-9._\-]/', '', $in['claude_model'] ) : '';

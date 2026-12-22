@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.68.0
+Stable tag: 1.68.1
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.68.1 =
+* Draft siap: deteksi duplikat lebih pintar. Draft cadangan hasil parafrase rilis kini dikenali sebagai duplikat walau judul artikel yang sudah terbit sudah diedit. Syaratnya, judulnya sangat mirip dengan nama/angka khas yang sama dan terbit tak lama setelah draft dibuat. Draft baru juga langsung ditautkan ke rilis Kotak Masuk-nya.
+* Draft siap: setiap kartu punya tombol "Buang draft" (pindah ke Trash) dan "Sembunyikan dari daftar" (draft tetap ada di Posts).
 
 = 1.68.0 =
 * Sinkron antar situs: situs pengikut kini memakai API key **Claude/Classai Router** dan **Serper** sendiri; keduanya tidak lagi disalin dari situs sumber (default). Dengan begitu pemakaian Classai terlihat terpisah per situs, dan kuota gratis Serper dihitung per akun. Base URL, model, harga, dan key lain (Gemini, Brave, Jina, Supadata) tetap mengikuti situs sumber. Masing-masing bisa dimatikan lewat centang di bagian Sinkron.

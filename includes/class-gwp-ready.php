@@ -103,14 +103,53 @@ class GWP_Ready {
 	 */
 	public static function published_twin( $pid ) {
 		global $wpdb;
-		$src   = (string) get_post_meta( $pid, '_gwp_src_subject', true ); // judul rilis di Kotak Masuk (unik per rilis)
+		$src   = (string) get_post_meta( $pid, '_gwp_src_subject', true );
 		$title = (string) get_post_field( 'post_title', $pid, 'raw' );
 		$ids   = array();
+		// 1) Rilis Kotak Masuk yang sama (judul rilis asli).
 		if ( '' !== trim( $src ) ) {
 			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_gwp_src_subject' WHERE m.meta_value = %s AND p.ID <> %d AND p.post_status IN ('publish','future') LIMIT 1", $src, $pid ) ); // phpcs:ignore
 		}
+		// 2) Judul persis sama.
 		if ( ! $ids && '' !== trim( $title ) ) {
 			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'post' AND post_title = %s AND ID <> %d AND post_status IN ('publish','future') LIMIT 1", $title, $pid ) ); // phpcs:ignore
+		}
+		// 3) Judul sangat mirip (nama/angka yang sama) dan terbit tak lama setelah draft dibuat:
+		//    rilis yang sama diparafrase ulang lalu diterbitkan sebagai post lain, judulnya sudah diedit.
+		if ( ! $ids && '' !== trim( $title ) ) {
+			$mine = self::tokens( $title );
+			if ( count( $mine ) >= 3 ) {
+				$from = gmdate( 'Y-m-d H:i:s', strtotime( get_post_field( 'post_date_gmt', $pid ) . ' UTC' ) - 2 * DAY_IN_SECONDS );
+				$cand = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title FROM {$wpdb->posts} WHERE post_type = 'post' AND ID <> %d AND post_status IN ('publish','future') AND post_date_gmt >= %s ORDER BY post_date_gmt ASC LIMIT 300", $pid, $from ) ); // phpcs:ignore
+				$best = 0;
+				$bsc  = 0;
+				$toks = array();
+				$df   = array(); // seberapa umum sebuah kata di judul-judul terbaru (kata umum tidak dihitung sebagai bukti)
+				foreach ( $cand as $c ) {
+					$toks[ $c->ID ] = self::tokens( $c->post_title );
+					foreach ( $toks[ $c->ID ] as $w => $one ) {
+						$df[ $w ] = ( $df[ $w ] ?? 0 ) + 1;
+					}
+				}
+				foreach ( $cand as $c ) {
+					$th    = $toks[ $c->ID ];
+					$inter = array_intersect_key( $mine, $th );
+					$rare  = array_filter( array_keys( $inter ), function ( $w ) use ( $df ) {
+						return ( $df[ $w ] ?? 0 ) <= 3 && ! preg_match( '/^\d{1,4}$/', $w );
+					} );
+					if ( count( $inter ) < 2 || count( $rare ) < 2 ) {
+						continue;
+					}
+					$sc = count( $inter ) / max( 1, min( count( $mine ), count( $th ) ) );
+					if ( $sc > $bsc ) {
+						$bsc  = $sc;
+						$best = (int) $c->ID;
+					}
+				}
+				if ( $best && $bsc >= 0.6 ) {
+					$ids = array( $best );
+				}
+			}
 		}
 		if ( ! $ids ) {
 			return null;
@@ -121,6 +160,31 @@ class GWP_Ready {
 			'url'    => get_permalink( $t ),
 			'status' => 'future' === get_post_status( $t ) ? 'terjadwal' : 'terbit',
 		);
+	}
+
+	/** Kata bermakna dari judul (tanpa kata umum), untuk membandingkan judul. */
+	private static function tokens( $s ) {
+		static $stop = null;
+		if ( null === $stop ) {
+			$stop = array_flip( explode( ' ', 'dan yang di ke dari untuk dengan ini itu ada akan juga pada dalam atau jadi bisa lebih baru resmi kini sudah telah hingga serta the of and a an to in for on with new is are at by' ) );
+		}
+		$s   = remove_accents( mb_strtolower( html_entity_decode( (string) $s, ENT_QUOTES, 'UTF-8' ) ) );
+		$out = array();
+		foreach ( preg_split( '/[^\p{L}\p{N}]+/u', $s ) as $w ) {
+			if ( mb_strlen( $w ) >= 2 && ! isset( $stop[ $w ] ) ) {
+				$out[ $w ] = 1;
+			}
+		}
+		return $out;
+	}
+
+	/** Keluarkan draft dari daftar "Draft siap" tanpa menghapus draft-nya. */
+	public static function hide( $pid ) {
+		$a = self::all();
+		if ( isset( $a[ $pid ] ) ) {
+			unset( $a[ $pid ] );
+			update_option( self::OPT, $a, false );
+		}
 	}
 
 	public static function unseen() {

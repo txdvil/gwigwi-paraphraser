@@ -430,6 +430,11 @@ class GWP_Ajax {
 			update_post_meta( $post_id, '_gwp_source', sanitize_text_field( (string) $d['source'] ) );
 		}
 		update_post_meta( $post_id, '_gwp_server_saved', time() );
+		// Tautkan draft ke rilis Kotak Masuk-nya, agar duplikat (rilis yang sama terbit sebagai post lain) bisa dikenali.
+		$inbox_id = isset( $_POST['inbox_id'] ) ? (int) $_POST['inbox_id'] : 0; // phpcs:ignore
+		if ( $inbox_id && class_exists( 'GWP_Inbox' ) && GWP_Inbox::CPT === get_post_type( $inbox_id ) && ! get_post_meta( $post_id, '_gwp_src_subject', true ) ) {
+			update_post_meta( $post_id, '_gwp_src_subject', get_the_title( $inbox_id ) );
+		}
 		if ( class_exists( 'GWP_Ready' ) ) {
 			$note = 'Disimpan otomatis di server. Periksa gambar unggulan' . ( ! empty( $d['embargo_info']['future'] ) ? ', dan EMBARGO: ' . $d['embargo_info']['label'] . ' — jangan terbit sebelum waktunya' : '' ) . '.';
 			GWP_Ready::add( $post_id, (string) $d['title'], substr_count( $content, '[CEK' ), substr_count( $content, '[TAMBAHKAN' ), $note, 'rilis' );

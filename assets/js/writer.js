@@ -185,7 +185,8 @@
 			if (r.dup) { info += '<div style="color:#b32d2e;margin-top:4px">⚠ Kemungkinan duplikat: sumber yang sama sudah ' + esc(r.dup.status) + ' sebagai <a target="_blank" href="' + esc(r.dup.url) + '">' + esc(r.dup.title) + '</a>.</div>'; }
 			info += '<p style="margin:8px 0 0"><a class="button button-primary" href="' + esc(r.edit_url) + '">Buka draft</a> ' +
 				(r.view_url ? '<a class="button" target="_blank" href="' + esc(r.view_url) + '">Pratinjau</a>' : '') +
-				(r.dup ? ' <button type="button" class="button-link gwp-wr-trash" data-pid="' + r.pid + '" style="color:#b32d2e">Buang draft duplikat</button>' : '') + '</p></div>';
+				' <button type="button" class="button-link gwp-wr-trash" data-pid="' + r.pid + '" style="color:#b32d2e">' + (r.dup ? 'Buang draft duplikat' : 'Buang draft') + '</button>' +
+				' <button type="button" class="button-link gwp-wr-hide" data-pid="' + r.pid + '">Sembunyikan dari daftar</button></p></div>';
 			$row.append(info);
 			$c.append($row);
 			$l.append($c);
@@ -449,6 +450,8 @@
 		}).on('click', '.gwp-wr-trash', function () {
 			if (!window.confirm('Pindahkan draft ini ke Trash?')) { return; }
 			post('gwp_wr_trash_draft', { pid: $(this).data('pid') }).then(load, function (e) { status(esc(e.message), 'error'); });
+		}).on('click', '.gwp-wr-hide', function () {
+			post('gwp_wr_ready_hide', { pid: $(this).data('pid') }).then(load, function (e) { status(esc(e.message), 'error'); });
 		}).on('click', '.gwp-wr-unqueue', function () {
 			post('gwp_wr_unqueue', { id: $(this).closest('.gwp-wr-card').data('id') }).then(load);
 		}).on('click', '.gwp-wr-draft', function () {

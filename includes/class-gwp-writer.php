@@ -47,6 +47,7 @@ class GWP_Writer {
 		add_action( 'wp_ajax_gwp_wr_auto', array( __CLASS__, 'ajax_auto' ) );
 		add_action( 'wp_ajax_gwp_wr_unqueue', array( __CLASS__, 'ajax_unqueue' ) );
 		add_action( 'wp_ajax_gwp_wr_trash_draft', array( __CLASS__, 'ajax_trash_draft' ) );
+		add_action( 'wp_ajax_gwp_wr_ready_hide', array( __CLASS__, 'ajax_ready_hide' ) );
 		add_action( 'gwp_wr_worker', array( __CLASS__, 'worker' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 	}
@@ -563,6 +564,13 @@ class GWP_Writer {
 			wp_send_json_error( array( 'message' => 'Hanya draft yang bisa dibuang dari sini.' ) );
 		}
 		wp_trash_post( $pid );
+		wp_send_json_success();
+	}
+
+	/** Keluarkan draft dari tab "Draft siap" (draft-nya tetap ada di Posts). */
+	public static function ajax_ready_hide() {
+		self::guard();
+		GWP_Ready::hide( (int) self::param( 'pid' ) );
 		wp_send_json_success();
 	}
 

@@ -125,7 +125,7 @@ class GWP_Ajax {
 		}
 
 		$job = strtolower( wp_generate_password( 20, false, false ) );
-		set_transient( 'gwp_job_' . $job, array( 'status' => 'running', 'user' => get_current_user_id(), 'started' => time() ), HOUR_IN_SECONDS );
+		self::job_set( $job, array( 'status' => 'running', 'user' => get_current_user_id(), 'started' => time() ) );
 
 		self::respond_and_continue( array( 'success' => true, 'data' => array( 'job' => $job ) ) );
 
@@ -140,7 +140,7 @@ class GWP_Ajax {
 			}
 			$e   = error_get_last();
 			$msg = 'Proses di server terhenti sebelum selesai' . ( $e && in_array( $e['type'], array( E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR ), true ) ? ' (' . mb_strimwidth( $e['message'], 0, 200, '…' ) . ')' : ' (kemungkinan batas waktu PHP/server)' ) . '. Coba ulangi.';
-			set_transient( 'gwp_job_' . $job, array( 'status' => 'error', 'message' => $msg, 'user' => $uid ), HOUR_IN_SECONDS );
+			self::job_set( $job, array( 'status' => 'error', 'message' => $msg, 'user' => $uid ) );
 		} );
 		try {
 			if ( 'fetch_url' === $task ) {
@@ -163,7 +163,7 @@ class GWP_Ajax {
 			? array( 'status' => 'error', 'message' => $result->get_error_message() )
 			: array( 'status' => 'done', 'data' => $result );
 		$state['user'] = get_current_user_id();
-		set_transient( 'gwp_job_' . $job, $state, HOUR_IN_SECONDS );
+		self::job_set( $job, $state );
 		$finished = true;
 		exit;
 	}
@@ -174,7 +174,7 @@ class GWP_Ajax {
 			wp_send_json_error( array( 'message' => 'Hanya administrator.' ), 403 );
 		}
 		$job   = isset( $_POST['job'] ) ? preg_replace( '/[^a-z0-9]/', '', strtolower( wp_unslash( $_POST['job'] ) ) ) : ''; // phpcs:ignore
-		$state = $job ? get_transient( 'gwp_job_' . $job ) : false;
+		$state = $job ? self::job_get( $job ) : false;
 		if ( ! $state || (int) $state['user'] !== get_current_user_id() ) {
 			wp_send_json_error( array( 'message' => 'Proses tidak ditemukan atau sudah kedaluwarsa. Coba ulangi.' ) );
 		}
@@ -287,6 +287,61 @@ class GWP_Ajax {
 			$assumed = true;
 		}
 		return $dt;
+	}
+
+	/* ---------- Status proses latar: disimpan di database, bukan transient ----------
+	 * Transient ikut hilang bila cache objek (Redis/Memcached/LiteSpeed) di-flush atau penuh,
+	 * misalnya saat plugin cache membersihkan cache ketika draft disimpan. Akibatnya polling
+	 * mendapat "Proses tidak ditemukan". Option di database tetap ada walau cache dibersihkan.
+	 */
+	const JOB_TTL = HOUR_IN_SECONDS;
+
+	public static function job_set( $job, $state ) {
+		$job = preg_replace( '/[^a-z0-9]/', '', strtolower( (string) $job ) );
+		if ( '' === $job ) {
+			return;
+		}
+		$state['exp'] = time() + self::JOB_TTL;
+		$name         = 'gwp_job_' . $job;
+		if ( false === add_option( $name, $state, '', 'no' ) ) {
+			update_option( $name, $state, 'no' );
+		}
+		wp_cache_delete( $name, 'options' );
+		if ( 1 === wp_rand( 1, 25 ) ) {
+			self::job_cleanup();
+		}
+	}
+
+	public static function job_get( $job ) {
+		global $wpdb;
+		$job = preg_replace( '/[^a-z0-9]/', '', strtolower( (string) $job ) );
+		if ( '' === $job ) {
+			return false;
+		}
+		$name = 'gwp_job_' . $job;
+		// Baca langsung dari tabel: cache objek bisa basi atau sudah di-flush.
+		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", $name ) ); // phpcs:ignore
+		if ( null === $raw ) {
+			$old = get_transient( $name ); // proses lama yang dimulai sebelum update plugin
+			return is_array( $old ) ? $old : false;
+		}
+		$state = maybe_unserialize( $raw );
+		if ( ! is_array( $state ) || ( ! empty( $state['exp'] ) && (int) $state['exp'] < time() ) ) {
+			return false;
+		}
+		return $state;
+	}
+
+	/** Hapus status proses yang sudah lewat 1 jam. */
+	public static function job_cleanup() {
+		global $wpdb;
+		$rows = $wpdb->get_results( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE 'gwp\\_job\\_%' LIMIT 500" ); // phpcs:ignore
+		foreach ( (array) $rows as $r ) {
+			$st = maybe_unserialize( $r->option_value );
+			if ( ! is_array( $st ) || empty( $st['exp'] ) || (int) $st['exp'] < time() ) {
+				delete_option( $r->option_name );
+			}
+		}
 	}
 
 	public static function respond_and_continue( $payload ) {

@@ -403,7 +403,7 @@ class GWP_Console {
 
 		$uid = get_current_user_id();
 		$job = strtolower( wp_generate_password( 20, false, false ) );
-		set_transient( 'gwp_job_' . $job, array( 'status' => 'running', 'user' => $uid, 'started' => time(), 'step' => 'Menyiapkan sumber…' ), HOUR_IN_SECONDS );
+		GWP_Ajax::job_set( $job, array( 'status' => 'running', 'user' => $uid, 'started' => time(), 'step' => 'Menyiapkan sumber…' ) );
 		$jobs         = self::job_list();
 		$jobs[ $job ] = array( 'label' => $label, 'started' => time() );
 		update_user_meta( $uid, self::JOBS_META, array_slice( $jobs, -10, null, true ) );
@@ -419,7 +419,7 @@ class GWP_Console {
 			}
 			$e   = error_get_last();
 			$msg = 'Proses di server terhenti sebelum selesai' . ( $e && in_array( $e['type'], array( E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR ), true ) ? ' (' . mb_strimwidth( $e['message'], 0, 200, '…' ) . ')' : ' (kemungkinan batas waktu PHP/server)' ) . '. Coba ulangi.';
-			set_transient( 'gwp_job_' . $job, array( 'status' => 'error', 'message' => $msg, 'user' => $uid ), HOUR_IN_SECONDS );
+			GWP_Ajax::job_set( $job, array( 'status' => 'error', 'message' => $msg, 'user' => $uid ) );
 		} );
 		try {
 			$result = self::run( $args, $job );
@@ -433,16 +433,16 @@ class GWP_Console {
 			? array( 'status' => 'error', 'message' => $result->get_error_message() )
 			: array( 'status' => 'done', 'data' => $result );
 		$state['user'] = $uid;
-		set_transient( 'gwp_job_' . $job, $state, HOUR_IN_SECONDS );
+		GWP_Ajax::job_set( $job, $state );
 		$finished = true;
 		exit;
 	}
 
 	private static function step( $job, $msg ) {
-		$st = get_transient( 'gwp_job_' . $job );
+		$st = GWP_Ajax::job_get( $job );
 		if ( is_array( $st ) && 'running' === $st['status'] ) {
 			$st['step'] = $msg;
-			set_transient( 'gwp_job_' . $job, $st, HOUR_IN_SECONDS );
+			GWP_Ajax::job_set( $job, $st );
 		}
 	}
 
@@ -462,7 +462,7 @@ class GWP_Console {
 		$out  = array();
 		$keep = array();
 		foreach ( self::job_list() as $job => $j ) {
-			$st = get_transient( 'gwp_job_' . $job );
+			$st = GWP_Ajax::job_get( $job );
 			if ( ! is_array( $st ) ) {
 				continue; // kedaluwarsa (1 jam)
 			}

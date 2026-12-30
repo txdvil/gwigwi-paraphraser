@@ -1081,7 +1081,7 @@ class GWP_Writer {
 			'Ikuti OUTLINE (urutan dan heading boleh dihaluskan bahasanya). Abaikan baris outline yang tidak didukung catatan riset.',
 			'AKURASI: gunakan hanya fakta dari CATATAN RISET dan DATA DATABASE ANIME (bila ada; data itu sudah terverifikasi, pakai tanpa [CEK]). Jangan mengarang angka, tanggal, harga, nama, atau kutipan. Detail yang tidak ada di sumber itu LEWATI saja — jangan menulis bahwa datanya tidak ada. Penanda [CEK: klaim] hanya untuk klaim penting yang wajib ada tapi belum didukung sumber, maks. 3 per artikel.',
 			'SUARA PEMBACA: artikel ditulis untuk pembaca, bukan laporan riset. DILARANG menyebut proses riset, verifikasi, atau kelengkapan data di teks maupun judul — mis. "perlu diverifikasi", "perlu dicek", "belum tersedia dalam hasil riset", "berdasarkan hasil riset", "data belum lengkap", "bukan jaminan". Tulis dengan yakin tentang hal yang didukung sumber, dan diam tentang yang tidak.',
-			'PENGALAMAN PRIBADI: artikel ini akan dilengkapi penulis. Sisipkan 1–2 penanda <p><strong>[TAMBAHKAN: …]</strong></p> di tempat yang paling cocok untuk pengalaman, foto, atau opini pribadi penulis (mis. "[TAMBAHKAN: pengalaman kamu memakai JR Pass]"). Jangan mengaku punya pengalaman yang tidak ada.',
+			'Artikel harus siap terbit: JANGAN menulis penanda, catatan, atau tempat kosong untuk diisi penulis (mis. "[TAMBAHKAN: …]", "[isi di sini]"). Jangan mengaku punya pengalaman pribadi yang tidak ada.',
 			'Tulis untuk manusia: pembuka 2–3 kalimat yang langsung menjawab maksud pencarian, paragraf pendek (2–4 kalimat), bahasa natural, tanpa basa-basi dan tanpa kalimat klise AI.',
 			'focus_keyword muncul alami di paragraf pertama dan di salah satu subjudul. Jangan diulang berlebihan.',
 			'LINK INTERNAL: bila relevan, tautkan 2–4 artikel dari daftar ARTIKEL TERKAIT DI SITUS memakai <a href="URL persis dari daftar">teks jangkar alami</a>. Teks jangkar WAJIB memuat nama (tokoh, grup, judul, produk) yang juga tertulis di judul artikel tujuan, dan kalimatnya harus membahas hal yang sama dengan artikel itu; jangan menautkan sebuah nama ke artikel tentang orang/hal lain. Link yang tidak memenuhi ini dihapus sistem. Jangan membuat URL lain dan jangan menulis link ke situs luar (referensi ditambahkan otomatis oleh sistem).',
@@ -1175,6 +1175,9 @@ class GWP_Writer {
 		if ( ! $faq ) {
 			$content = self::strip_faq( $content );
 		}
+		// Draft Ide Artikel tanpa penanda [TAMBAHKAN: …] (bila AI tetap menulisnya, dibuang).
+		$content = preg_replace( '~<p>\s*(?:<(?:strong|em|b)>\s*)*\[TAMBAHKAN:[^\]]*\]\s*(?:</(?:strong|em|b)>\s*)*</p>\s*~iu', '', $content );
+		$content = preg_replace( '~\s*\[TAMBAHKAN:[^\]]*\]~iu', '', $content );
 		$content = GWP_Metabox::mark_cek( $content );
 		$content .= self::references( (array) ( $r['sources'] ?? array() ), $o['language'] );
 

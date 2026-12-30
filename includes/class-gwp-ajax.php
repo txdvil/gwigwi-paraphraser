@@ -445,6 +445,9 @@ class GWP_Ajax {
 	 *
 	 * @return int ID post bila disimpan, 0 bila tidak.
 	 */
+	/** Console memasang gambar sendiri setelah draft disimpan: penanda [GAMBAR:n] dibiarkan dulu. */
+	public static $keep_img_marks = false;
+
 	public static function server_save( $post_id, $d ) {
 		$post = $post_id ? get_post( $post_id ) : null;
 		if ( ! $post || ! current_user_can( 'edit_post', $post_id ) ) {
@@ -455,6 +458,9 @@ class GWP_Ajax {
 			return 0;
 		}
 		$content = self::embed_videos( (string) $d['content'], (array) ( $d['video_ids'] ?? array() ), (string) ( $d['opinion_heading'] ?? '' ) );
+		if ( ! self::$keep_img_marks ) {
+			$content = GWP_Images::strip_marks( $content ); // draft cadangan: gambar dipasang editor/Console
+		}
 		$arr     = array(
 			'ID'           => $post_id,
 			'post_title'   => (string) $d['title'],
@@ -783,6 +789,19 @@ class GWP_Ajax {
 		$video_ids = array_slice( array_unique( $video_ids ), 0, 10 );
 		if ( $video_ids ) {
 			$rules[] = 'Sumber menyertakan video YouTube dengan ID: ' . implode( ', ', $video_ids ) . '. Sisipkan setiap video tepat satu kali sebagai paragraf tersendiri dengan format persis <p>[VIDEO:ID]</p> di tempat paling relevan (misalnya setelah paragraf yang membahas trailer/pengumuman). Jangan menulis URL atau tag iframe sendiri.';
+		}
+
+		// Gambar dari artikel sumber (RSS): AI menandai posisi tiap gambar sesuai pembahasannya.
+		$img_ctx = array();
+		foreach ( array_slice( (array) ( $_POST['images_ctx'] ?? array() ), 0, 15 ) as $c ) { // phpcs:ignore
+			$img_ctx[] = mb_substr( sanitize_textarea_field( wp_unslash( (string) $c ) ), 0, 600 );
+		}
+		if ( $img_ctx ) {
+			$lst = array();
+			foreach ( $img_ctx as $i => $c ) {
+				$lst[] = 'GAMBAR ' . ( $i + 1 ) . ': ' . ( '' !== trim( $c ) ? $c : '(tanpa keterangan; letaknya ke-' . ( $i + 1 ) . ' dari ' . count( $img_ctx ) . ' di artikel sumber)' );
+			}
+			$rules[] = 'GAMBAR SUMBER: artikel sumber memuat ' . count( $img_ctx ) . ' gambar berikut (urut sesuai letaknya di sumber, beserta alt, keterangan, dan teks di sekitarnya di sumber):' . "\n  " . implode( "\n  ", $lst ) . "\n  " . 'Sisipkan SETIAP gambar tepat satu kali sebagai paragraf tersendiri dengan format persis <p>[GAMBAR:n]</p> (n = nomor gambar) tepat setelah paragraf artikelmu yang membahas hal yang ditunjukkan gambar itu (tokoh, adegan, produk, poster, jadwal, dll.). Bila konteksnya kurang jelas, ikuti urutan letaknya di sumber. Jangan menaruh penanda sebelum paragraf pertama, jangan langsung di bawah subjudul, dan sebisa mungkin jangan dua gambar berturut-turut tanpa paragraf di antaranya. Jangan menulis tag <img> atau URL gambar sendiri.';
 		}
 
 		$cats = GWP_YouTube::categories();

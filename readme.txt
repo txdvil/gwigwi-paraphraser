@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.69.0
+Stable tag: 1.70.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,10 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.70.0 =
+* Artikel dari RSS kini memakai SEMUA gambar dari artikel sumber (maks. 12, gambar ganda dibuang). Gambar pertama jadi featured image, sisanya disisipkan di dalam artikel. AI menerima daftar gambar beserta alt, keterangan, dan teks di sekitarnya di halaman sumber, lalu menaruh tiap gambar tepat setelah paragraf yang membahasnya. Gambar yang tidak ditandai AI disebar mengikuti urutan sumber (tidak di bawah subjudul, tidak di paling atas atau paling bawah). Berlaku di editor dan GwiGwi Console.
+* Ide Artikel: draft tidak lagi berisi penanda [TAMBAHKAN: …]. AI diminta menulis artikel siap terbit, dan penanda yang masih muncul dibuang otomatis.
 
 = 1.69.0 =
 * GwiGwi Console: tombol "Masukkan Antrian" di halaman Review draft (sebelumnya hanya ikon jam kecil). Sebelum disimpan, Console menampilkan waktu terbit acak yang akan dipakai (hari yang sama, mengikuti pengaturan antrian dan embargo), dan artikel dijadwalkan tepat di waktu yang disetujui itu. Ada juga peringatan bila masih ada penanda [CEK]/[TAMBAHKAN].

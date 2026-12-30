@@ -735,4 +735,135 @@ class GWP_Images {
 		}
 		return new WP_Error( 'gwp_img', 'Gambar tidak bisa diambil (situs memblokir atau tautannya bukan file gambar: ' . $last->get_error_message() . '). Coba gambar lain.' );
 	}
+
+	/* ---------- Penanda [GAMBAR:n] dari parafrase RSS ---------- */
+
+	public static function strip_marks( $html ) {
+		$html = preg_replace( '~<p>\s*(?:<strong>)?\s*\[GAMBAR:\s*\d+\s*\]\s*(?:</strong>)?\s*</p>\s*~i', '', (string) $html );
+		return preg_replace( '~\[GAMBAR:\s*\d+\s*\]~i', '', $html );
+	}
+
+	/**
+	 * Ganti penanda [GAMBAR:n] dengan HTML gambar. Gambar yang penandanya tidak ditulis AI disebar
+	 * di antara paragraf sesuai urutannya di sumber (tidak di bawah subjudul, tidak sebelum paragraf pertama).
+	 *
+	 * @param string $html
+	 * @param array  $figs n (mulai 1) => HTML gambar
+	 */
+	public static function place_marks( $html, $figs ) {
+		$html  = (string) $html;
+		$total = max( array_merge( array( 0 ), array_keys( $figs ) ) );
+		$used  = array();
+		ksort( $figs );
+		$html  = preg_replace_callback( '~<p>\s*(?:<strong>)?\s*\[GAMBAR:\s*(\d+)\s*\]\s*(?:</strong>)?\s*</p>~i', function ( $m ) use ( $figs, &$used ) {
+			$n = (int) $m[1];
+			if ( empty( $figs[ $n ] ) || isset( $used[ $n ] ) ) {
+				return '';
+			}
+			$used[ $n ] = 1;
+			return $figs[ $n ];
+		}, $html );
+		$html = preg_replace( '~\[GAMBAR:\s*\d+\s*\]~i', '', $html );
+		$left = array();
+		foreach ( $figs as $n => $f ) {
+			if ( ! isset( $used[ $n ] ) && $f ) {
+				$left[ $n ] = $f;
+			}
+		}
+		if ( ! $left ) {
+			return $html;
+		}
+		// Titik sisip: setelah </p> yang bukan paragraf pertama dan tidak diikuti/didahului gambar lain.
+		preg_match_all( '~</p>~i', $html, $mm, PREG_OFFSET_CAPTURE );
+		$slots = array();
+		foreach ( $mm[0] as $k => $m ) {
+			if ( 0 === $k ) {
+				continue;
+			}
+			$start = strripos( substr( $html, 0, $m[1] ), '<p' );
+			$para  = false === $start ? '' : substr( $html, $start, $m[1] - $start );
+			$next  = ltrim( substr( $html, $m[1] + 4, 200 ) );
+			if ( false !== stripos( $para, '<img' ) || preg_match( '~^(?:<p>\s*<img|\[caption|<figure)~i', $next ) ) {
+				continue; // paragraf gambar, atau tepat sebelum gambar lain
+			}
+			$slots[] = $m[1] + 4;
+		}
+		if ( ! $slots ) {
+			return $html . "\n" . implode( "\n", $left );
+		}
+		if ( count( $slots ) > 1 && trim( substr( $html, end( $slots ) ) ) === '' ) {
+			array_pop( $slots ); // jangan menaruh gambar di paling bawah artikel
+		}
+		// Posisi gambar yang sudah ditempatkan AI: gambar sisa diletakkan di antara tetangganya agar urutan sumber terjaga.
+		$placed = array();
+		foreach ( $used as $n => $one ) {
+			$at = strpos( $html, $figs[ $n ] );
+			if ( false !== $at ) {
+				$placed[ $n ] = $at;
+			}
+		}
+		$ins   = array();
+		$cnt   = count( $slots );
+		$taken = array();
+		$prev  = -1;
+		foreach ( $left as $n => $f ) {
+			$lo = $prev;
+			$hi = PHP_INT_MAX;
+			foreach ( $placed as $pn => $at ) {
+				if ( $pn < $n ) {
+					$lo = max( $lo, $at );
+				} elseif ( $pn > $n ) {
+					$hi = min( $hi, $at );
+				}
+			}
+			$want = ( $n - 0.5 ) / max( 1, $total ) * $cnt;
+			$best = -1;
+			$bd   = PHP_INT_MAX;
+			foreach ( $slots as $k => $off ) {
+				if ( $off <= $lo || $off >= $hi || isset( $taken[ $off ] ) ) {
+					continue;
+				}
+				$d = abs( $k - $want );
+				if ( $d < $bd ) {
+					$bd   = $d;
+					$best = $off;
+				}
+			}
+			if ( $best < 0 && PHP_INT_MAX !== $hi ) { // tidak ada ruang: tepat sebelum gambar tetangga berikutnya
+				$best = $hi;
+			}
+			if ( $best < 0 ) { // slot terdekat setelah batas bawah
+				foreach ( $slots as $off ) {
+					if ( $off > $lo ) {
+						$best = $off;
+						break;
+					}
+				}
+				if ( $best < 0 ) {
+					$best = end( $slots );
+				}
+			}
+			$taken[ $best ]  = 1;
+			$prev            = $best;
+			$ins[ $best ][]  = $f;
+		}
+		krsort( $ins );
+		foreach ( $ins as $pos => $list ) {
+			$html = substr( $html, 0, $pos ) . "\n" . implode( "\n", $list ) . substr( $html, $pos );
+		}
+		return $html;
+	}
+
+	/** HTML gambar seperti yang disisipkan editor (dengan keterangan sumber bila ada). */
+	public static function figure_html( $att_id, $caption = '' ) {
+		$src = wp_get_attachment_image_src( $att_id, 'large' );
+		if ( ! $src ) {
+			return '';
+		}
+		$alt = (string) get_post_meta( $att_id, '_wp_attachment_image_alt', true );
+		$img = '<img class="size-large wp-image-' . (int) $att_id . ' aligncenter" src="' . esc_url( $src[0] ) . '" alt="' . esc_attr( $alt ) . '" width="' . (int) $src[1] . '" height="' . (int) $src[2] . '" />';
+		return $caption
+			? '[caption id="attachment_' . (int) $att_id . '" align="aligncenter" width="' . (int) $src[1] . '"]' . $img . ' ' . esc_html( $caption ) . '[/caption]'
+			: '<p>' . $img . '</p>';
+	}
 }

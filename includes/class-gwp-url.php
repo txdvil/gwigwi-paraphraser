@@ -395,6 +395,13 @@ class GWP_Url {
 			$imgs[] = $src;
 		}
 		$imgs   = array_slice( array_values( array_unique( array_filter( $imgs ) ) ), 0, 12 );
+		// Konteks tiap gambar (alt, keterangan, teks di sekitarnya) agar AI bisa menaruhnya di bagian yang membahasnya.
+		$ctx_map = self::image_contexts( $main, $url );
+		$imgs    = self::dedupe_images( $imgs );
+		$img_ctx = array();
+		foreach ( $imgs as $i => $u ) {
+			$img_ctx[] = ( 0 === $i && $ogimg && self::abs( $ogimg, $url ) === $u && ! isset( $ctx_map[ $u ] ) ) ? '' : (string) ( $ctx_map[ $u ] ?? '' );
+		}
 		if ( $from_json && $script_blob ) {
 			$urls[] = $script_blob; // video YouTube yang disebut di data JSON artikel
 		}
@@ -408,6 +415,7 @@ class GWP_Url {
 			'date'   => sanitize_text_field( $date ),
 			'text'   => $text,
 			'images' => $imgs,
+			'img_ctx' => $img_ctx,
 			'videos' => array_slice( $videos, 0, 10 ),
 			'words'  => self::words( $text ),
 			'thin'   => self::words( $text ) < 100,
@@ -791,5 +799,96 @@ class GWP_Url {
 		$host = preg_replace( '/^(www|news|press|newsroom|media|id|en)\./i', '', (string) wp_parse_url( $url, PHP_URL_HOST ) );
 		$base = explode( '.', $host );
 		return $base ? ucfirst( $base[0] ) : $host;
+	}
+
+	/** Kunci gambar tanpa ukuran/kueri, untuk membuang gambar ganda (og:image = gambar pertama di isi). */
+	public static function image_key( $u ) {
+		$path = (string) wp_parse_url( (string) $u, PHP_URL_PATH );
+		$base = strtolower( basename( $path ) );
+		$base = preg_replace( '/-(\d{2,4})x(\d{2,4})(?=\.[a-z0-9]+$)/', '', $base );
+		$base = preg_replace( '/-(scaled|large|medium|thumb|thumbnail)(?=\.[a-z0-9]+$)/', '', $base );
+		return $base ? $base : (string) $u;
+	}
+
+	public static function dedupe_images( $imgs ) {
+		$seen = array();
+		$out  = array();
+		foreach ( (array) $imgs as $u ) {
+			$k = self::image_key( $u );
+			if ( isset( $seen[ $k ] ) ) {
+				continue;
+			}
+			$seen[ $k ] = 1;
+			$out[]      = $u;
+		}
+		return $out;
+	}
+
+	/**
+	 * Konteks setiap <img> di isi utama: alt + keterangan (figcaption) + ±250 karakter teks sebelum dan sesudahnya.
+	 * @return array url => konteks
+	 */
+	public static function image_contexts( $main, $url ) {
+		$buf  = '';
+		$hits = array();
+		$walk = function ( $node ) use ( &$walk, &$buf, &$hits, $url ) {
+			foreach ( $node->childNodes as $c ) {
+				if ( XML_TEXT_NODE === $c->nodeType ) {
+					$t = preg_replace( '/\s+/u', ' ', $c->nodeValue );
+					if ( '' !== trim( $t ) ) {
+						$buf .= $t;
+					}
+					continue;
+				}
+				if ( XML_ELEMENT_NODE !== $c->nodeType ) {
+					continue;
+				}
+				$tag = strtolower( $c->nodeName );
+				if ( 'img' === $tag ) {
+					$src = self::best_src( $c, $url );
+					if ( $src ) {
+						$cap = '';
+						for ( $a = $c->parentNode, $d = 0; $a && $d < 4; $a = $a->parentNode, $d++ ) {
+							if ( XML_ELEMENT_NODE === $a->nodeType && 'figure' === strtolower( $a->nodeName ) ) {
+								foreach ( $a->getElementsByTagName( 'figcaption' ) as $fc ) {
+									$cap = trim( preg_replace( '/\s+/u', ' ', $fc->textContent ) );
+								}
+								break;
+							}
+						}
+						$hits[] = array( $src, trim( (string) $c->getAttribute( 'alt' ) ), $cap, mb_strlen( $buf ) );
+					}
+					continue;
+				}
+				if ( in_array( $tag, array( 'p', 'div', 'h1', 'h2', 'h3', 'h4', 'li', 'figure', 'section', 'br', 'tr' ), true ) ) {
+					$buf .= ' ';
+				}
+				$walk( $c );
+				if ( in_array( $tag, array( 'p', 'h1', 'h2', 'h3', 'h4', 'li' ), true ) ) {
+					$buf .= ' / ';
+				}
+			}
+		};
+		$walk( $main );
+		$out = array();
+		foreach ( $hits as $h ) {
+			list( $src, $alt, $cap, $at ) = $h;
+			if ( isset( $out[ $src ] ) ) {
+				continue;
+			}
+			$before = trim( mb_substr( $buf, max( 0, $at - 180 ), min( 180, $at ) ) );
+			$after  = trim( mb_substr( $buf, $at, 150 ) );
+			$parts  = array();
+			if ( $alt ) {
+				$parts[] = 'alt: ' . mb_substr( $alt, 0, 150 );
+			}
+			if ( $cap && $cap !== $alt ) {
+				$parts[] = 'keterangan: ' . mb_substr( $cap, 0, 150 );
+			}
+			$parts[]      = 'teks sebelum: …' . $before;
+			$parts[]      = 'teks sesudah: ' . $after . '…';
+			$out[ $src ]  = implode( ' | ', $parts );
+		}
+		return $out;
 	}
 }

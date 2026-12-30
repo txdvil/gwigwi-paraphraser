@@ -16,6 +16,7 @@ class GWP_Console {
 	const JOBS_META = 'gwp_console_jobs';
 	const SITE_META = 'gwp_console_sites';
 	const MAX_IMG   = 4;
+	const MAX_RSS_IMG = 12;
 
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'rewrite' ) );
@@ -518,6 +519,8 @@ class GWP_Console {
 		$kind     = 'file';
 		$inbox_id = 0;
 		$hint     = $a['title'];
+		$rss      = false;
+		$rss_imgs = array(); // url => konteks di halaman sumber
 
 		if ( 'inbox' === $a['src'] ) {
 			$inbox_id = $a['id'];
@@ -526,12 +529,18 @@ class GWP_Console {
 			$it   = GWP_Inbox::console_detail( $inbox_id );
 			$hint = (string) $it['subject'];
 			if ( 'rss' === $it['kind'] ) {
+				$rss   = true;
 				$kind  = 'web';
 				$label = (string) $it['from'];
 				if ( $it['url'] ) {
 					$src_urls[] = $it['url'];
 					self::step( $job, 'Membaca halaman ' . $it['from'] . '…' );
 					$page = GWP_Url::fetch_full( $it['url'] );
+					if ( is_array( $page ) && ! empty( $page['images'] ) ) {
+						foreach ( array_values( (array) $page['images'] ) as $ii => $u ) {
+							$rss_imgs[ $u ] = (string) ( $page['img_ctx'][ $ii ] ?? '' );
+						}
+					}
 					$ok   = self::add_page( $page, $it['from'], $sources, $b64, $videos, $img_urls, $warn );
 					if ( ( ! $ok || ! empty( $page['thin'] ) ) && '' !== trim( (string) $it['body'] ) ) {
 						$sources[] = array( 'RINGKASAN FEED (' . $it['from'] . ')', 'Judul: ' . $it['subject'] . "\nURL: " . $it['url'] . "\n\n" . $it['body'] );
@@ -611,6 +620,22 @@ class GWP_Console {
 			$is_notes = true;
 		}
 
+		// RSS: semua gambar dari sumber ikut masuk artikel. Gambar pertama jadi featured image, sisanya
+		// ditandai AI dengan [GAMBAR:n] di bagian yang membahasnya.
+		$rss_list = array();
+		if ( $rss && ! $img_path ) {
+			foreach ( (array) $img_urls as $u ) {
+				if ( ! isset( $rss_imgs[ $u ] ) ) {
+					$rss_imgs[ $u ] = '';
+				}
+			}
+			$rss_list = array_slice( GWP_Url::dedupe_images( array_keys( $rss_imgs ) ), 0, self::MAX_RSS_IMG );
+		}
+		$inline_ctx = array();
+		foreach ( array_slice( $rss_list, 1 ) as $u ) {
+			$inline_ctx[] = $rss_imgs[ $u ];
+		}
+
 		require_once ABSPATH . 'wp-admin/includes/post.php';
 		$post = get_default_post_to_edit( 'post', true );
 		$pid  = (int) $post->ID;
@@ -638,6 +663,7 @@ class GWP_Console {
 			'video_ids'     => array_values( array_unique( $videos ) ),
 			'source_urls'   => $src_urls,
 			'topic_hint'    => $hint,
+			'images_ctx'    => $inline_ctx,
 		) );
 		$res   = GWP_Ajax::do_generate();
 		$_POST = array();
@@ -645,7 +671,10 @@ class GWP_Console {
 			wp_delete_post( $pid, true );
 			return $res;
 		}
-		if ( ! GWP_Ajax::server_save( $pid, $res ) ) {
+		GWP_Ajax::$keep_img_marks = (bool) $inline_ctx;
+		$saved                    = GWP_Ajax::server_save( $pid, $res );
+		GWP_Ajax::$keep_img_marks = false;
+		if ( ! $saved ) {
 			wp_delete_post( $pid, true );
 			return new WP_Error( 'gwp_c', 'Artikel jadi, tapi gagal disimpan sebagai draft.' );
 		}
@@ -660,7 +689,9 @@ class GWP_Console {
 		update_option( 'gwp_history', array_slice( $hist, -300 ), false );
 
 		self::step( $job, 'Memasang gambar…' );
-		$n_img = self::attach_images( $pid, $res, $img_path, $img_urls, $src_urls ? $src_urls[0] : '' );
+		$n_img = $rss_list
+			? self::attach_rss_images( $pid, $res, $rss_list, $src_urls ? $src_urls[0] : '', $label )
+			: self::attach_images( $pid, $res, $img_path, $img_urls, $src_urls ? $src_urls[0] : '' );
 		if ( ! $n_img ) {
 			$warn[] = 'Belum ada gambar unggulan.';
 		}
@@ -850,6 +881,43 @@ class GWP_Console {
 			GWP_Collage::set_featured( $pid, $ids[0] );
 		}
 		return count( $ids );
+	}
+
+	/**
+	 * RSS: semua gambar sumber diunduh. Pertama = featured image, sisanya menggantikan penanda [GAMBAR:n]
+	 * yang ditulis AI (yang tidak ditandai disebar sesuai urutan sumber).
+	 *
+	 * @return int jumlah gambar terpasang.
+	 */
+	private static function attach_rss_images( $pid, $res, $urls, $ref, $label ) {
+		$title = (string) $res['title'];
+		$alt   = (string) ( $res['image_alt'] ? $res['image_alt'] : $title );
+		$cap   = 'Foto: ' . ( $label ? $label : 'sumber' );
+		$figs  = array();
+		$n_ok  = 0;
+		foreach ( array_values( $urls ) as $i => $u ) {
+			$id = GWP_Images::sideload( array( $u ), $pid, '', $alt, $cap, $title, $ref );
+			if ( is_wp_error( $id ) ) {
+				continue;
+			}
+			$n_ok++;
+			if ( 0 === $i ) {
+				if ( ! has_post_thumbnail( $pid ) ) {
+					GWP_Collage::set_featured( $pid, $id );
+				}
+				continue;
+			}
+			$figs[ $i ] = GWP_Images::figure_html( $id, $cap );
+		}
+		$content = (string) get_post_field( 'post_content', $pid );
+		$new     = $figs ? GWP_Images::place_marks( $content, $figs ) : GWP_Images::strip_marks( $content );
+		if ( $new !== $content ) {
+			wp_update_post( wp_slash( array( 'ID' => $pid, 'post_content' => $new ) ) );
+		}
+		if ( ! $n_ok ) { // semua gagal diunduh: coba cara lama (pencarian gambar)
+			return self::attach_images( $pid, $res, array(), array(), $ref );
+		}
+		return $n_ok;
 	}
 
 	/* ---------- Review & terbit ---------- */

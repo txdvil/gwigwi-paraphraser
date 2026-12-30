@@ -84,7 +84,7 @@
 				state.thinWarn = d.words;
 			}
 		}
-		return remoteImages(d.images, d.url || it.url).then(function (l) { state.remoteImgs = state.remoteImgs.concat(l); });
+		return remoteImages(d.images, d.url || it.url, d.img_ctx, true).then(function (l) { state.remoteImgs = state.remoteImgs.concat(l); });
 	}
 
 	// Tombol "Coba lagi" pada peringatan halaman gagal: ambil ulang halaman dan ganti ringkasan feed.
@@ -699,13 +699,88 @@
 	// Gambar yang di-link di HTML email (dihosting pengirim): cek ukuran di browser.
 	// Gambar dari halaman/email. Yang gagal dimuat browser (diblokir anti-hotlink) tetap dipakai:
 	// server yang mengunduhnya dengan Referer halaman asli. Gambar pertama (og:image) selalu dipertahankan.
-	function remoteImages(urls, ref) {
+	// all = true (artikel RSS): semua gambar yang gagal dimuat browser tetap dipakai (diunduh server dengan Referer).
+	function remoteImages(urls, ref, ctx, all) {
 		return Promise.all((urls || []).slice(0, 12).map(function (u, i) {
+			var c = ctx && ctx[i] ? String(ctx[i]) : '';
 			return loadImg(u).then(function (im) {
-				if (!im) { return ref && i < 4 ? { url: u, w: 0, h: 0, ref: ref } : null; }
-				return (im.naturalWidth >= MIN_W && im.naturalHeight >= MIN_H) || (i === 0 && im.naturalWidth >= 200) ? { url: u, w: im.naturalWidth, h: im.naturalHeight, ref: ref || '' } : null;
+				if (!im) { return ref && (all || i < 4) ? { url: u, w: 0, h: 0, ref: ref, ctx: c } : null; }
+				return (im.naturalWidth >= MIN_W && im.naturalHeight >= MIN_H) || (i === 0 && im.naturalWidth >= 200) ? { url: u, w: im.naturalWidth, h: im.naturalHeight, ref: ref || '', ctx: c } : null;
 			});
 		})).then(function (l) { return l.filter(Boolean); });
+	}
+
+	// Kunci gambar tanpa ukuran/kueri (og:image sering sama dengan gambar pertama di isi).
+	function imgKey(u) {
+		var b = String(u || '').split('?')[0].split('#')[0].split('/').pop().toLowerCase();
+		return b.replace(/-\d{2,4}x\d{2,4}(?=\.[a-z0-9]+$)/, '').replace(/-(scaled|large|medium|thumb|thumbnail)(?=\.[a-z0-9]+$)/, '') || u;
+	}
+
+	// Daftar gambar RSS yang dipakai: pertama = featured, sisanya disisipkan di artikel ([GAMBAR:n]).
+	function rssList() {
+		var seen = {}, out = [];
+		(state.remoteImgs || []).forEach(function (im) {
+			var k = imgKey(im.url);
+			if (seen[k] || out.length >= 12) { return; }
+			seen[k] = 1; out.push(im);
+		});
+		return out;
+	}
+
+	var MARK_P = /<p>\s*(?:<strong>)?\s*\[GAMBAR:\s*(\d+)\s*\]\s*(?:<\/strong>)?\s*<\/p>\s*/gi;
+	function stripMarks(html) { return String(html).replace(MARK_P, '').replace(/\[GAMBAR:\s*\d+\s*\]/gi, ''); }
+
+	// Versi editor dari GWP_Images::place_marks(): ganti [GAMBAR:n] dengan gambar; yang tidak ditandai AI
+	// disebar di antara paragraf dengan urutan sumber tetap terjaga.
+	function placeMarks(html, figs, total) {
+		var used = {};
+		html = String(html).replace(MARK_P, function (m, n) {
+			n = parseInt(n, 10);
+			if (!figs[n] || used[n]) { return ''; }
+			used[n] = 1;
+			return figs[n] + '\n';
+		}).replace(/\[GAMBAR:\s*\d+\s*\]/gi, '');
+		var left = Object.keys(figs).map(Number).filter(function (n) { return !used[n]; }).sort(function (a, b) { return a - b; });
+		if (!left.length) { return html; }
+		var slots = [], re = /<\/p>/gi, m, k = 0;
+		while ((m = re.exec(html))) {
+			if (k++ === 0) { continue; }
+			var start = html.toLowerCase().lastIndexOf('<p', m.index);
+			var para = start < 0 ? '' : html.slice(start, m.index);
+			var next = html.slice(m.index + 4, m.index + 204).replace(/^\s+/, '');
+			if (/<img/i.test(para) || /^(<p>\s*<img|\[caption|<figure)/i.test(next)) { continue; }
+			slots.push(m.index + 4);
+		}
+		if (slots.length > 1 && !html.slice(slots[slots.length - 1]).trim()) { slots.pop(); } // jangan di paling bawah artikel
+		var placed = {};
+		Object.keys(used).forEach(function (n) { var at = html.indexOf(figs[n]); if (at >= 0) { placed[n] = at; } });
+		var ins = {}, taken = {}, prev = -1;
+		left.forEach(function (n) {
+			var lo = prev, hi = Infinity;
+			Object.keys(placed).forEach(function (pn) { pn = Number(pn); if (pn < n) { lo = Math.max(lo, placed[pn]); } else if (pn > n) { hi = Math.min(hi, placed[pn]); } });
+			var want = (n - 0.5) / Math.max(1, total) * slots.length, best = -1, bd = Infinity;
+			slots.forEach(function (off, i) {
+				if (off <= lo || off >= hi || taken[off]) { return; }
+				if (Math.abs(i - want) < bd) { bd = Math.abs(i - want); best = off; }
+			});
+			if (best < 0 && hi !== Infinity) { best = hi; }
+			if (best < 0) { for (var j = 0; j < slots.length; j++) { if (slots[j] > lo) { best = slots[j]; break; } } }
+			if (best < 0) { best = slots.length ? slots[slots.length - 1] : html.length; }
+			taken[best] = 1; prev = best;
+			(ins[best] = ins[best] || []).push(figs[n]);
+		});
+		Object.keys(ins).map(Number).sort(function (a, b) { return b - a; }).forEach(function (pos) {
+			html = html.slice(0, pos) + '\n' + ins[pos].join('\n') + html.slice(pos);
+		});
+		return html;
+	}
+
+	function editorHtml(next) {
+		var ed = window.tinymce && tinymce.get('content');
+		var visual = ed && !ed.isHidden();
+		if (next === undefined) { return visual ? ed.getContent() : $('#content').val(); }
+		if (visual) { ed.setContent(next); ed.save(); ed.fire('change'); }
+		$('#content').val(next).trigger('change');
 	}
 
 	// Panel detail rilis aktif: link cloud (+password), lampiran bermasalah, file tambahan.
@@ -768,6 +843,7 @@
 			state.sourceSure = co.sure;
 			state.srcKind = isRss ? 'web' : 'email';
 			state.file = { name: (it.subject || 'rilis').slice(0, 80) };
+			state.rssMode = isRss;
 			if (isRss && it.url) {
 				addSrcUrl(it.url);
 				// Item RSS: ambil halaman aslinya utuh; ringkasan feed hanya cadangan.
@@ -1341,6 +1417,10 @@
 		$('#gwp_img_q').val(d.image_query || '');
 		renderImages();
 
+		var rss = state.rssImgs || [];
+		if (rss.length) { return placeRssImages(rss); }
+		if (/\[GAMBAR:/i.test(editorHtml() || '')) { editorHtml(stripMarks(editorHtml())); }
+
 		var need = imgState.cands.length < 2 ? searchImages(d.image_query) : $.Deferred().resolve([]).promise();
 		return need.then(function () {
 			if (!GWP.imageAuto) { imgNote(imgState.cands.length ? 'pilih gambar dengan ★ / ＋' : 'tidak ada gambar'); return; }
@@ -1355,6 +1435,33 @@
 				var warn = !imgState.cands[fi].safe || !imgState.cands[bi].safe;
 				imgNote(warn ? 'terpasang. Gambar dari web: periksa hak cipta sebelum terbit!' : 'featured + 1 gambar artikel terpasang');
 			}, function (e) { imgNote('gagal: ' + e.message); });
+		});
+	}
+
+	// RSS: gambar pertama jadi featured, semua gambar lain dari sumber disisipkan di bagian yang membahasnya.
+	function placeRssImages(rss) {
+		var idx = rss.map(function (im) {
+			for (var i = 0; i < imgState.cands.length; i++) { if (imgState.cands[i].full === im.url) { return i; } }
+			return -1;
+		});
+		var figs = {}, ok = 0, total = rss.length - 1;
+		var chain = idx[0] >= 0 ? setFeatured(idx[0]).then(function () { ok++; }, function () {}) : $.Deferred().resolve().promise();
+		idx.slice(1).forEach(function (ci, j) {
+			if (ci < 0) { return; }
+			chain = chain.then(function () {
+				imgNote('menyisipkan gambar sumber ' + (j + 1) + '/' + total + '…');
+				return uploadCand(imgState.cands[ci], false).then(function (att) {
+					figs[j + 1] = figureHtml(att);
+					imgState.cands[ci].inserted = true;
+					ok++;
+				}, function () {});
+			});
+		});
+		return chain.then(function () {
+			editorHtml(Object.keys(figs).length ? placeMarks(editorHtml(), figs, total) : stripMarks(editorHtml()));
+			renderImages();
+			var n = Object.keys(figs).length;
+			imgNote(ok ? 'featured + ' + n + ' gambar dari sumber disisipkan sesuai pembahasan' + (n < total ? ' (' + (total - n) + ' gagal diunduh)' : '') : 'gambar sumber gagal diunduh, cari manual di bawah');
 		});
 	}
 
@@ -1482,6 +1589,11 @@
 					ai_opinion: $('#gwp_ai_opinion').is(':checked') ? 1 : 0,
 					multi_source: state.multi || state.sources.length > 1 ? 1 : 0,
 					video_ids: state.videos.slice(0, 10),
+					images_ctx: (function () {
+						// RSS: gambar ke-2 dst. ikut dikirim ke AI agar posisinya ditandai [GAMBAR:n] sesuai pembahasan.
+						state.rssImgs = state.rssMode && GWP.imageAuto ? rssList() : [];
+						return state.rssImgs.slice(1).map(function (im) { return im.ctx || ''; });
+					})(),
 					source_urls: state.srcUrls.slice(0, 3)
 				}), label);
 			})

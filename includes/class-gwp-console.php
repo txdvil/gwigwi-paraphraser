@@ -24,7 +24,7 @@ class GWP_Console {
 			return $v;
 		} );
 		add_action( 'template_redirect', array( __CLASS__, 'route' ), 0 );
-		foreach ( array( 'summary', 'inbox', 'dismiss', 'process', 'post', 'save', 'posts', 'sites', 'plan' ) as $a ) {
+		foreach ( array( 'summary', 'inbox', 'dismiss', 'process', 'post', 'save', 'posts', 'sites', 'plan', 'slot' ) as $a ) {
 			add_action( 'wp_ajax_gwp_c_' . $a, array( __CLASS__, 'ajax_' . $a ) );
 		}
 		add_action( 'admin_bar_menu', array( __CLASS__, 'admin_bar' ), 90 );
@@ -951,7 +951,9 @@ class GWP_Console {
 			$arr['post_date_gmt'] = current_time( 'mysql', true );
 			$arr['edit_date']     = true;
 		} elseif ( 'schedule' === $do ) {
-			$ts = GWP_Queue::next_slot( $pid );
+			// Pakai waktu yang sudah ditampilkan & disetujui di konfirmasi, bila masih masuk akal.
+			$want = isset( $_POST['ts'] ) ? (int) $_POST['ts'] : 0; // phpcs:ignore
+			$ts   = ( $want > time() + 60 && $want < time() + DAY_IN_SECONDS && $want >= $emb ) ? $want - $want % 60 : GWP_Queue::next_slot( $pid );
 			if ( is_wp_error( $ts ) ) {
 				wp_send_json_error( array( 'message' => $ts->get_error_message() ) );
 			}
@@ -967,6 +969,20 @@ class GWP_Console {
 			wp_send_json_error( array( 'message' => $r->get_error_message() ) );
 		}
 		wp_send_json_success( self::detail( $pid ) );
+	}
+
+	/** Perkiraan waktu terbit untuk tombol "Masukkan Antrian" (acak, hari yang sama). */
+	public static function ajax_slot() {
+		self::guard();
+		$pid = self::post_id();
+		if ( ! current_user_can( 'publish_posts' ) ) {
+			wp_send_json_error( array( 'message' => 'Tidak diizinkan.' ), 403 );
+		}
+		$ts = GWP_Queue::next_slot( $pid );
+		if ( is_wp_error( $ts ) ) {
+			wp_send_json_error( array( 'message' => $ts->get_error_message() ) );
+		}
+		wp_send_json_success( array( 'ts' => $ts, 'label' => GWP_Queue::label( $ts ) ) );
 	}
 
 	public static function ajax_posts() {

@@ -590,10 +590,10 @@
 
 		var bar = d.status === 'publish'
 			? '<a class="btn primary" href="' + esc(d.link) + '" target="_blank" rel="noopener">View article</a>'
-			: '<button class="btn" data-act="save" data-do="draft">Save draft</button>'
-				+ '<button class="icon-btn" data-act="save" data-do="schedule" aria-label="Schedule in the publishing queue">' + icon('clock') + '</button>'
-				+ '<button class="btn primary wide" data-act="save" data-do="publish">Publish</button>';
-		screen(backTop('Review draft', '#posts', st), body, '<div class="actionbar"><div class="actionbar-inner">' + bar + '</div></div>');
+			: '<div class="actionbar-row"><button class="btn" data-act="save" data-do="draft">Save draft</button>'
+				+ '<button class="btn" data-act="save" data-do="schedule">' + icon('clock') + 'Masukkan Antrian</button></div>'
+				+ '<button class="btn primary" data-act="save" data-do="publish">Publish</button>';
+		screen(backTop('Review draft', '#posts', st), body + (d.status === 'publish' ? '' : '<div class="bar-space"></div>'), '<div class="actionbar"><div class="actionbar-inner' + (d.status === 'publish' ? '' : ' two') + '">' + bar + '</div></div>');
 	}
 
 	function save(btn, force) {
@@ -603,10 +603,25 @@
 		var tags = document.getElementById('r_tags') ? document.getElementById('r_tags').value : rv.tags;
 		if (what === 'publish' && !force && (d.cek || d.todo) && !window.confirm('There are still ' + (d.cek + d.todo) + ' [CEK]/[TAMBAHKAN] marker(s) in the article. Publish anyway?')) { return; }
 		if (what === 'publish' && !force && !window.confirm('Publish "' + title + '" now on ' + C.host + '?')) { return; }
-		document.querySelectorAll('.actionbar button').forEach(function (b) { b.disabled = true; });
-		api('gwp_c_save', { post_id: d.id, do: what, title: title, tags: tags, featured: rv.featured || '', force: force ? 1 : '' }).then(function (nd) {
+		var bars = document.querySelectorAll('.actionbar button');
+		bars.forEach(function (b) { b.disabled = true; });
+		var unlock = function () { bars.forEach(function (b) { b.disabled = false; }); };
+		if (what === 'schedule' && !btn.getAttribute('data-ts')) {
+			// Tampilkan dulu waktu acak yang akan dipakai, baru simpan setelah disetujui.
+			api('gwp_c_slot', { post_id: d.id }).then(function (sl) {
+				unlock();
+				if ((d.cek || d.todo) && !window.confirm('There are still ' + (d.cek + d.todo) + ' [CEK]/[TAMBAHKAN] marker(s) in the article. Queue anyway?')) { return; }
+				if (!window.confirm('Masukkan "' + title + '" ke antrian?\n\nAkan terbit otomatis: ' + sl.label + '.')) { return; }
+				btn.setAttribute('data-ts', sl.ts);
+				save(btn, force);
+			}, function (e) { unlock(); toast(e.message); });
+			return;
+		}
+		var ts = btn.getAttribute('data-ts') || '';
+		btn.removeAttribute('data-ts');
+		api('gwp_c_save', { post_id: d.id, do: what, title: title, tags: tags, featured: rv.featured || '', force: force ? 1 : '', ts: ts }).then(function (nd) {
 			rv = { d: nd, title: nd.title, featured: nd.featured, tags: nd.tags };
-			toast(what === 'publish' ? 'Published.' : what === 'schedule' ? 'Scheduled for ' + nd.date + '.' : 'Draft saved.');
+			toast(what === 'publish' ? 'Published.' : what === 'schedule' ? 'Masuk antrian, terbit ' + nd.date + '.' : 'Draft saved.');
 			if (what === 'publish' || what === 'schedule') { go('#home'); return; } // selesai: kembali ke Home
 			renderReview();
 		}, function (e) {

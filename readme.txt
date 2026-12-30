@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.68.2
+Stable tag: 1.69.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.69.0 =
+* GwiGwi Console: tombol "Masukkan Antrian" di halaman Review draft (sebelumnya hanya ikon jam kecil). Sebelum disimpan, Console menampilkan waktu terbit acak yang akan dipakai (hari yang sama, mengikuti pengaturan antrian dan embargo), dan artikel dijadwalkan tepat di waktu yang disetujui itu. Ada juga peringatan bila masih ada penanda [CEK]/[TAMBAHKAN].
 
 = 1.68.2 =
 * Perbaikan error "Proses tidak ditemukan atau sudah kedaluwarsa" yang sering muncul di situs dengan cache objek (Redis/Memcached/LiteSpeed). Status proses parafrase di latar kini disimpan di database, bukan di cache, sehingga tidak hilang saat plugin cache membersihkan cache (misalnya ketika draft disimpan). Berlaku juga untuk proses di GwiGwi Console. Status lama otomatis dibersihkan setelah 1 jam.

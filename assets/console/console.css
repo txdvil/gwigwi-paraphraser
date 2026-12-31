@@ -162,3 +162,55 @@ html[data-theme] .toast-action a { color: inherit; text-decoration: underline; }
 .tr-banner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tr-banner svg { flex: none; }
 .link-btn { border: none; background: none; padding: 6px 0; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }
+
+/* ---------- Mobile: kolom Home tampil berurutan ---------- */
+.col { display: flex; flex-direction: column; gap: 16px; }
+.tablet-only { display: none; }
+
+/* ---------- Tablet (iPad dan sejenisnya) ---------- */
+@media (min-width: 768px) {
+	#app { max-width: none; }
+	#app > .top, #app > main { width: 100%; max-width: 980px; margin-left: auto; margin-right: auto; }
+	#app.detail > .top, #app.detail > main { max-width: 760px; }
+	#app > .top { padding-left: 24px; padding-right: 24px; }
+	main { padding: 8px 24px 40px; }
+	#app.has-tabs { padding-left: 96px; }
+
+	/* Menu bawah jadi menu samping */
+	nav.tabs { top: 0; right: auto; width: 96px; height: auto; flex-direction: column; justify-content: flex-start; gap: 6px; padding: calc(20px + env(safe-area-inset-top)) 0 20px; border-top: none; border-right: 1px solid var(--line); }
+	nav.tabs a { width: 80px; min-height: 64px; border-radius: 14px; font-size: 12px; }
+	nav.tabs a.on { background: var(--accent-soft); }
+	nav.tabs .badge { top: 6px; margin-left: 4px; }
+
+	.grid2.stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+	.list.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+	.shortcuts { display: none; } /* sudah ada di menu samping */
+	.tablet-only { display: block; }
+	.big { font-size: 28px; }
+
+	.actionbar { left: 0; }
+	.actionbar-inner { max-width: 712px; }
+	.actionbar-inner.two { flex-direction: row; }
+	.actionbar-inner.two .actionbar-row { flex: 2; }
+	.actionbar-inner.two > .btn.primary { flex: 1; }
+	.bar-space { display: none; }
+	#app.has-tabs .actionbar { left: 96px; }
+
+	.sheet-bg { align-items: center; padding: 24px; }
+	.sheet { border-radius: 18px; max-height: 85vh; overflow: auto; padding-bottom: 20px; }
+	.toast { bottom: 24px; max-width: 480px; }
+	#app.has-tabs ~ .toast { left: 112px; }
+	.img-opt { width: 140px; height: 96px; }
+}
+
+/* Tablet landscape: Home dua kolom (ringkasan kiri, proses & draft kanan) */
+@media (min-width: 1024px) {
+	#app > .top, #app > main { max-width: 1120px; }
+	main.home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; column-gap: 24px; }
+	main.home .grid2.stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	main.home .col-b .list.cards { grid-template-columns: minmax(0, 1fr); }
+	.list.cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+	.list.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

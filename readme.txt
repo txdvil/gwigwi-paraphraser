@@ -1,7 +1,7 @@
 === GwiGwi Paraphraser ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.70.0
+Stable tag: 1.71.0
 License: GPLv2 or later
 
 Upload PDF/DOCX di Classic Editor, parafrase dengan Google Gemini, lalu judul, konten, excerpt, tag, dan meta SEO terisi otomatis.
@@ -36,6 +36,9 @@ Ikuti panduan di Settings → GwiGwi Paraphraser → Kotak Masuk Gmail. Lampiran
 * mammoth.js (BSD-2-Clause), lihat assets/vendor/LICENSE-mammoth.txt
 
 == Changelog ==
+
+= 1.71.0 =
+* GwiGwi Console mendukung layar tablet (iPad dan sejenisnya). Mulai lebar 768px, menu bawah pindah ke samping kiri, konten melebar, kartu (Inbox, Ideas, Planner, Posts, Drafts ready) tampil 2–3 kolom, dan ringkasan angka tampil sebaris. Di tablet landscape, Home dibagi dua kolom: ringkasan di kiri, proses berjalan dan draft siap di kanan. Halaman Review dan form dibuat selebar 760px agar nyaman dibaca, dengan tombol Save draft, Masukkan Antrian, dan Publish dalam satu baris. Pilihan (sheet) tampil sebagai jendela di tengah layar. Tampilan di HP tidak berubah.
 
 = 1.70.0 =
 * Artikel dari RSS kini memakai SEMUA gambar dari artikel sumber (maks. 12, gambar ganda dibuang). Gambar pertama jadi featured image, sisanya disisipkan di dalam artikel. AI menerima daftar gambar beserta alt, keterangan, dan teks di sekitarnya di halaman sumber, lalu menaruh tiap gambar tepat setelah paragraf yang membahasnya. Gambar yang tidak ditandai AI disebar mengikuti urutan sumber (tidak di bawah subjudul, tidak di paling atas atau paling bawah). Berlaku di editor dan GwiGwi Console.

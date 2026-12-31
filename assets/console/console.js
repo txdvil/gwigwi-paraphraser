@@ -134,7 +134,10 @@
 	function screen(top, body, bottom) {
 		var key = location.hash || '#home';
 		var y = window.scrollY;
-		app.innerHTML = '<header class="top">' + top + '</header><main>' + body + '</main>' + (bottom || '');
+		var hasTabs = !!bottom && bottom.indexOf('class="tabs"') >= 0;
+		// Tablet: halaman dengan menu tampil lebar dengan menu di samping; halaman detail (review, form) dibuat sempit agar enak dibaca.
+		app.className = hasTabs ? 'has-tabs' : 'detail';
+		app.innerHTML = '<header class="top">' + top + '</header><main class="' + (key === '#home' || key === '#' ? 'home' : '') + '">' + body + '</main>' + (bottom || '');
 		window.scrollTo(0, key === lastScreen ? y : 0);
 		lastScreen = key;
 	}
@@ -157,17 +160,18 @@
 		var s = cache.summary;
 		var greet = new Date().getHours();
 		greet = greet < 11 ? 'Good morning' : greet < 15 ? 'Good afternoon' : greet < 19 ? 'Good evening' : 'Good night';
-		var body = '<div><div class="hello">' + greet + ', ' + esc(C.user) + '</div><h2 class="big">' + (s ? (s.inbox ? s.inbox + ' new item' + (s.inbox > 1 ? 's' : '') + ' to process' : 'Inbox is clear') : '…') + '</h2></div>'
+		var body = '<div class="col col-a"><div><div class="hello">' + greet + ', ' + esc(C.user) + '</div><h2 class="big">' + (s ? (s.inbox ? s.inbox + ' new item' + (s.inbox > 1 ? 's' : '') + ' to process' : 'Inbox is clear') : '…') + '</h2></div>'
 			+ '<a class="btn primary" href="#inbox">' + icon('inbox', '#fff') + 'Open Inbox</a>'
 			+ '<a class="btn dashed" href="#new">' + icon('link') + 'Paste URL or press release</a>';
-		if (installEvt) { body += '<button class="btn small" data-act="install">Install app on this phone</button>'; }
+		if (installEvt) { body += '<button class="btn small" data-act="install">Install app on this device</button>'; }
 		if (s) {
-			body += '<div class="grid2">'
+			body += '<div class="grid2 stats">'
 				+ '<a class="card stat" href="#posts"><span>Drafts</span><b>' + s.drafts + '</b></a>'
 				+ '<a class="card stat" href="#posts"><span>Scheduled</span><b>' + s.scheduled + '</b></a>'
 				+ '<a class="card stat" href="' + esc(C.admin) + 'edit-comments.php?comment_status=moderated"><span>Comments</span><b>' + s.comments + '</b></a>'
 				+ '<a class="card stat" href="' + esc(C.admin) + 'plugins.php?plugin_status=upgrade"><span>Plugin updates</span><b>' + s.updates + '</b></a>'
 				+ '</div>';
+			body += '</div><div class="col col-b">';
 			if (s.jobs.length) {
 				body += '<div class="card list"><div class="label">Running</div>' + s.jobs.map(function (j) {
 					var dot = j.status === 'done' ? 'ok' : j.status === 'error' ? 'err' : '';
@@ -179,14 +183,18 @@
 				}).join('') + '</div>';
 			}
 			if (s.ready.length) {
-				body += '<div class="label">Drafts ready</div><div class="list">' + s.ready.map(postRow).join('') + '</div>';
+				body += '<div class="label">Drafts ready</div><div class="list cards">' + s.ready.map(postRow).join('') + '</div>';
+			}
+			if (!s.jobs.length && !s.ready.length) {
+				body += '<div class="card empty small tablet-only">No running processes and no drafts waiting for review.</div>';
 			}
 		} else {
-			body += loading();
+			body += loading() + '</div><div class="col col-b">';
 		}
 		var others = (C.sites || []).map(function (x) { return '<a class="site-pill" href="' + esc(siteUrl(x)) + '">' + siteDot(x.host) + esc(x.host) + '</a>'; }).join('');
-		body += '<div class="grid2"><a class="btn" href="#ideas">' + icon('ideas') + 'Ideas</a><a class="btn" href="#plan">' + icon('plan') + 'Planner</a></div>';
+		body += '<div class="grid2 shortcuts"><a class="btn" href="#ideas">' + icon('ideas') + 'Ideas</a><a class="btn" href="#plan">' + icon('plan') + 'Planner</a></div>';
 		if (others) { body += '<div><div class="label" style="margin-bottom:8px">Other sites</div><div class="sites">' + others + '</div></div>'; }
+		body += '</div>';
 
 		screen(siteBtn() + '<span class="spacer"></span><button class="icon-btn" data-act="reload" aria-label="Refresh">' + icon('refresh') + '</button>', body, tabs('home', s && s.inbox));
 		var running = s && s.jobs.some(function (j) { return j.status === 'running'; });
@@ -248,7 +256,7 @@
 			body += running.filter(match).map(cardHtml).join('') + loading();
 		} else {
 			var list = running.filter(match).concat(all.filter(match));
-			body += list.length ? '<div class="list">' + list.map(cardHtml).join('') + '</div>' : '<div class="empty">Nothing here. New press releases from Gmail, RSS and your YouTube videos show up automatically.</div>';
+			body += list.length ? '<div class="list cards">' + list.map(cardHtml).join('') + '</div>' : '<div class="empty">Nothing here. New press releases from Gmail, RSS and your YouTube videos show up automatically.</div>';
 		}
 		screen('<h1>Inbox</h1><button class="icon-btn" data-act="reload" aria-label="Refresh">' + icon('refresh') + '</button>', body, tabs('inbox', items ? counts.all : 0));
 	}
@@ -733,7 +741,7 @@
 		if (!box || !ideaCache) { return; }
 		document.querySelectorAll('#idea_chips .chip').forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-f') === ideaFilter); });
 		if (ideaFilter === 'ready') {
-			box.innerHTML = ideaCache.ready.length ? '<div class="list">' + ideaCache.ready.map(postRow).join('') + '</div>' : '<div class="empty">No drafts waiting.</div>';
+			box.innerHTML = ideaCache.ready.length ? '<div class="list cards">' + ideaCache.ready.map(postRow).join('') + '</div>' : '<div class="empty">No drafts waiting.</div>';
 			return;
 		}
 		var list = ideaCache.items.filter(function (x) {
@@ -741,7 +749,7 @@
 			if (ideaFilter === 'outlined') { return x.outline && !x.post_id; }
 			return true;
 		});
-		box.innerHTML = list.length ? '<div class="list">' + list.map(function (x) {
+		box.innerHTML = list.length ? '<div class="list cards">' + list.map(function (x) {
 			var st = x.busy ? '<span class="tag t-blue">' + (x.busy === 'draft' ? 'Writing draft…' : 'Researching…') + '</span>'
 				: x.error ? '<span class="tag t-email">Error</span>'
 				: x.post_id ? '<span class="tag t-ok">Draft</span>'
@@ -914,7 +922,7 @@
 		p.days.forEach(function (d) {
 			var day = items.filter(function (it) { return it.date === d.date; }).sort(function (a, c) { return a.seq - c.seq; });
 			if (!day.length) { return; }
-			h += '<div class="label" style="margin-top:4px">' + esc(d.label) + '</div><div class="list">' + day.map(planCard).join('') + '</div>';
+			h += '<div class="label" style="margin-top:4px">' + esc(d.label) + '</div><div class="list cards">' + day.map(planCard).join('') + '</div>';
 		});
 		main.innerHTML = h;
 	}
@@ -995,7 +1003,7 @@
 		screen('<h1>Posts</h1><a class="icon-btn" href="' + esc(C.admin) + 'edit.php" aria-label="Open posts in WordPress">' + icon('ext') + '</a>', loading(), tabs('posts', cache.summary && cache.summary.inbox));
 		api('gwp_c_posts').then(function (l) {
 			if (currentView() !== 'posts') { return; }
-			document.querySelector('main').innerHTML = l.length ? '<div class="label">Drafts &amp; scheduled</div><div class="list">' + l.map(postRow).join('') + '</div>' : '<div class="empty">No drafts yet.</div>';
+			document.querySelector('main').innerHTML = l.length ? '<div class="label">Drafts &amp; scheduled</div><div class="list cards">' + l.map(postRow).join('') + '</div>' : '<div class="empty">No drafts yet.</div>';
 		}, function (e) { document.querySelector('main').innerHTML = errorBox(e); });
 	}
 

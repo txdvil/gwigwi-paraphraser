@@ -166,6 +166,7 @@ html[data-theme] .toast-action a { color: inherit; text-decoration: underline; }
 /* ---------- Mobile: kolom Home tampil berurutan ---------- */
 .col { display: flex; flex-direction: column; gap: 16px; }
 .tablet-only { display: none; }
+.ex-long { display: none; font-size: 15px; line-height: 1.6; white-space: pre-line; }
 
 /* ---------- Tablet (iPad dan sejenisnya) ---------- */
 @media (min-width: 768px) {
@@ -201,6 +202,18 @@ html[data-theme] .toast-action a { color: inherit; text-decoration: underline; }
 	.toast { bottom: 24px; max-width: 480px; }
 	#app.has-tabs ~ .toast { left: 112px; }
 	.img-opt { width: 140px; height: 96px; }
+}
+
+/* Tablet landscape: Review dua kolom (judul & artikel kiri, gambar & SEO kanan) */
+@media (min-width: 1024px) {
+	#app.detail.wide > .top, #app.detail.wide > main { max-width: 1120px; }
+	main.review { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; column-gap: 24px; }
+	main.review > .notice { grid-column: 1 / -1; }
+	main.review .imgs { flex-wrap: wrap; overflow: visible; }
+	main.review .img-opt { width: calc((100% - 16px) / 3); height: auto; aspect-ratio: 3 / 2; }
+	main.review .ex-short { display: none; }
+	main.review .ex-long { display: block; }
+	#app.detail.wide .actionbar-inner { max-width: 1072px; }
 }
 
 /* Tablet landscape: Home dua kolom (ringkasan kiri, proses & draft kanan) */

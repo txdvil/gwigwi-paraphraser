@@ -934,6 +934,9 @@ class GWP_Console {
 		$p       = get_post( $pid );
 		$content = (string) $p->post_content;
 		$plain   = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( strip_shortcodes( $content ) ) ) );
+		// Versi berparagraf untuk cuplikan panjang di tablet.
+		$paras = preg_replace( '~</(p|h[1-6]|li|blockquote)>~i', "\n\n", strip_shortcodes( preg_replace( '~\[caption[^\]]*\].*?\[/caption\]~is', '', $content ) ) );
+		$paras = trim( preg_replace( "/\n{3,}/", "\n\n", preg_replace( '/[ \t]+/u', ' ', preg_replace( "/ *\n */", "\n", wp_strip_all_tags( $paras ) ) ) ) );
 		$alts    = get_post_meta( $pid, '_gwp_title_alts', true );
 		$thumb   = (int) get_post_thumbnail_id( $pid );
 		$imgs    = array();
@@ -956,6 +959,7 @@ class GWP_Console {
 			'status'     => $p->post_status,
 			'date'       => 'future' === $p->post_status ? wp_date( 'j M H:i', strtotime( $p->post_date_gmt . ' UTC' ) ) : '',
 			'excerpt'    => mb_strimwidth( $plain, 0, 420, '…' ),
+			'excerpt_long' => mb_strimwidth( $paras, 0, 1800, '…' ), // tablet: cuplikan lebih panjang
 			'words'      => '' === $plain ? 0 : count( preg_split( '/\s+/u', $plain ) ),
 			'cek'        => substr_count( $content, '[CEK' ),
 			'todo'       => substr_count( $content, '[TAMBAHKAN' ),

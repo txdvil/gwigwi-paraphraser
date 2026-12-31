@@ -137,7 +137,9 @@
 		var hasTabs = !!bottom && bottom.indexOf('class="tabs"') >= 0;
 		// Tablet: halaman dengan menu tampil lebar dengan menu di samping; halaman detail (review, form) dibuat sempit agar enak dibaca.
 		app.className = hasTabs ? 'has-tabs' : 'detail';
-		app.innerHTML = '<header class="top">' + top + '</header><main class="' + (key === '#home' || key === '#' ? 'home' : '') + '">' + body + '</main>' + (bottom || '');
+		var mcls = key === '#home' || key === '#' ? 'home' : key.indexOf('#review/') === 0 ? 'review' : '';
+		if (mcls === 'review') { app.className += ' wide'; }
+		app.innerHTML = '<header class="top">' + top + '</header><main class="' + mcls + '">' + body + '</main>' + (bottom || '');
 		window.scrollTo(0, key === lastScreen ? y : 0);
 		lastScreen = key;
 	}
@@ -576,17 +578,20 @@
 		if (d.cek || d.todo) { body += '<div class="notice warn">' + (d.cek ? d.cek + ' claim(s) marked [CEK] ' : '') + (d.cek && d.todo ? 'and ' : '') + (d.todo ? d.todo + ' [TAMBAHKAN] placeholder(s) ' : '') + 'still in the text. Fix them in the editor before publishing.</div>'; }
 		if (warn.length) { body += '<div class="notice warn">' + warn.map(esc).join('<br>') + '</div>'; }
 
+		// Tablet landscape: dua kolom (judul & artikel kiri, gambar & SEO kanan). Di HP tetap berurutan.
+		body += '<div class="col col-a">';
 		body += '<div class="list" style="gap:6px"><div class="label">Pick a title</div><div class="titles">' + titles.map(function (t) {
 			return '<button class="title-opt ' + (rv.title === t ? 'on' : '') + '" data-title="' + esc(t) + '">' + esc(t) + ' <small>(' + t.length + ')</small></button>';
 		}).join('') + '</div><label class="small muted" for="r_title">Edit title</label><input type="text" id="r_title" value="' + esc(rv.title) + '" aria-label="Title"></div>';
 
+		body += '<div class="card list" style="gap:8px"><div class="row" style="align-items:center"><span class="label" style="flex:1">Article · ' + d.words + ' words</span>'
+			+ '<a class="btn small" href="' + esc(d.edit) + '" style="flex:none">Edit text</a></div><div class="small ex-short" style="color:var(--ink2)">' + esc(d.excerpt) + '</div><div class="ex-long" style="color:var(--ink2)">' + esc(d.excerpt_long || d.excerpt) + '</div>'
+			+ '<a class="small" href="' + esc(d.preview) + '" target="_blank" rel="noopener" style="color:var(--accent-text);font-weight:600">Preview on site ' + icon('ext') + '</a></div>';
+
+		body += '</div><div class="col col-b">';
 		body += '<div class="list" style="gap:6px"><div class="label">Featured image</div>' + (d.images.length ? '<div class="imgs">' + d.images.map(function (im) {
 			return '<button class="img-opt ' + (rv.featured === im.id ? 'on' : '') + '" data-img="' + im.id + '" aria-label="Use image ' + im.id + '" aria-pressed="' + (rv.featured === im.id) + '"><img src="' + esc(im.url) + '" alt="" loading="lazy"></button>';
 		}).join('') + '</div>' : '<div class="notice warn">No image yet. Add one in the editor.</div>') + '</div>';
-
-		body += '<div class="card list" style="gap:8px"><div class="row" style="align-items:center"><span class="label" style="flex:1">Article · ' + d.words + ' words</span>'
-			+ '<a class="btn small" href="' + esc(d.edit) + '" style="flex:none">Edit text</a></div><div class="small" style="color:var(--ink2)">' + esc(d.excerpt) + '</div>'
-			+ '<a class="small" href="' + esc(d.preview) + '" target="_blank" rel="noopener" style="color:var(--accent-text);font-weight:600">Preview on site ' + icon('ext') + '</a></div>';
 
 		var mlen = (d.meta || '').length;
 		body += '<div class="card list" style="gap:8px"><div class="label">SEO</div>'
@@ -595,6 +600,7 @@
 			+ (d.cats.length ? '<div class="kv"><span>Category:</span> ' + esc(d.cats.join(', ')) + '</div>' : '')
 			+ '<label class="list" style="gap:6px"><span class="kv"><span>Tags (comma separated)</span></span><input type="text" id="r_tags" value="' + esc(rv.tags) + '"></label>'
 			+ (d.source ? '<div class="kv"><span>Source:</span> ' + esc(d.source) + '</div>' : '') + '</div>';
+		body += '</div>';
 
 		var bar = d.status === 'publish'
 			? '<a class="btn primary" href="' + esc(d.link) + '" target="_blank" rel="noopener">View article</a>'
